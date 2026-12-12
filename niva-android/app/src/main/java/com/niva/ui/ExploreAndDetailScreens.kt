@@ -881,59 +881,49 @@ fun ExploreScreen(
             Spacer(Modifier.height(14.dp))
         }
 
-        // Context-Aware Portion Presets + Centered Inline Editable Stepper + kcal/kJ
+        // Unified Single-Row Portion Control: Inline Stepper + Quick Presets (zero duplicate rows!)
         item(key = "exp_portions") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    presets.forEach { preset ->
-                        NivaChip(
-                            active = ui.grams == preset.grams,
-                            onClick = {
-                                focusManager.clearFocus()
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.setGrams(preset.grams)
-                            },
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text(
-                                text = preset.label,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
-                                color = if (ui.grams == preset.grams) p.accInk else p.inkSub,
-                                modifier = Modifier.padding(horizontal = 11.dp)
-                            )
-                        }
+            val isTab = IfctMath.isTabletSupplement(food)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                InlineQuantityStepper(
+                    grams = ui.grams,
+                    isTablet = isTab,
+                    onStep = { delta ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val step = if (isTab) (if (delta > 0) 50 else -50) else delta
+                        vm.setGrams((ui.grams + step).coerceAtLeast(if (isTab) 50 else 1))
+                    },
+                    onDirectChange = { vm.setGrams(it) }
+                )
+                presets.forEach { preset ->
+                    NivaChip(
+                        active = ui.grams == preset.grams,
+                        onClick = {
+                            focusManager.clearFocus()
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.setGrams(preset.grams)
+                        },
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(
+                            text = preset.label,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            color = if (ui.grams == preset.grams) p.accInk else p.inkSub,
+                            modifier = Modifier.padding(horizontal = 11.dp)
+                        )
                     }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val isTab = IfctMath.isTabletSupplement(food)
-                    InlineQuantityStepper(
-                        grams = ui.grams,
-                        isTablet = isTab,
-                        onStep = { delta ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val step = if (isTab) (if (delta > 0) 50 else -50) else delta
-                            vm.setGrams((ui.grams + step).coerceAtLeast(if (isTab) 50 else 1))
-                        },
-                        onDirectChange = { vm.setGrams(it) }
-                    )
-
-
-                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(22.dp))
         }
 
         // Open-Canvas Hero Macros (Niva Bowl Arc only — zero duplicate bar!)
@@ -988,15 +978,17 @@ fun ExploreScreen(
                                 )
                             }
                         }
-                        Text(
-                            text = altEnergyText,
-                            style = TextStyle(
-                                fontFamily = NivaFonts.Manrope,
-                                fontSize = 13.5.sp,
-                                fontFeatureSettings = "tnum",
-                                color = p.inkSub
+                        if (!ui.useKcal) {
+                            Text(
+                                text = altEnergyText,
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 13.5.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkSub
+                                )
                             )
-                        )
+                        }
                     }
                     NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
                 }

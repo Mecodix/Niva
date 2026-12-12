@@ -443,31 +443,7 @@ fun ThaliHomeScreen(
                             color = p.inkDim
                         )
                     }
-                    if (ui.thali.isNotEmpty()) {
-                        NivaChip(
-                            active = true,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.setSearchExpanded(true)
-                            },
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Add, null, tint = p.accInk, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(3.dp))
-                                Text(
-                                    text = "Add",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.5.sp,
-                                    color = p.accInk
-                                )
-                            }
-                        }
-                    }
+
                 }
                 Spacer(Modifier.height(4.dp))
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = p.sep.copy(alpha = 0.65f))
@@ -548,12 +524,11 @@ fun ThaliHomeScreen(
                                 letterSpacing = 0.9.sp,
                                 color = p.inkDim
                             )
-                            Text(
-                                text = "+ Add",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.5.sp,
-                                color = p.acc.copy(alpha = 0.85f)
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add to ${slot.label}",
+                                tint = p.inkSub,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.6.dp, color = p.sep)

@@ -121,6 +121,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.niva.model.FoodItem
 import com.niva.model.IfctMath
+import com.niva.model.MealSlot
 import com.niva.ui.theme.DotGridBackground
 import com.niva.ui.theme.FoodMetaText
 import com.niva.ui.theme.NivaChip
@@ -821,6 +822,49 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
             .animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f))
             .clickable(enabled = false) {}
     ) {
+        // Explicit 1-row target meal selector (never silently guesses where logged foods go)
+        if (!ui.recipePickerMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "LOG TO",
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.8.sp,
+                    color = p.inkDim,
+                    modifier = Modifier.padding(end = 2.dp)
+                )
+                MealSlot.values().forEach { slot ->
+                    val active = ui.activeMealSlot == slot
+                    NivaChip(
+                        active = active,
+                        backgroundColor = if (active) p.accBg else p.tonal2.copy(alpha = 0.7f),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.setActiveMealSlot(slot)
+                        },
+                        modifier = Modifier.height(27.dp)
+                    ) {
+                        Text(
+                            text = slot.label,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = if (active) p.acc else p.inkSub,
+                            modifier = Modifier.padding(horizontal = 9.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Horizontal 5-Source Switcher: IFCT | Recipes | USDA | Supplements | Packaged
         Row(
             modifier = Modifier
