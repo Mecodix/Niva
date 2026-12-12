@@ -617,7 +617,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val nextThali = when {
                 addToLogNow -> {
                     thaliSynced = true
-                    s.thali + ThaliEntry(item.code, perServingGrams)
+                    s.thali + ThaliEntry(item.code, perServingGrams, meal = s.activeMealSlot.id)
                 }
                 oldItem != null && oldItem.defaultGrams != perServingGrams &&
                     s.thali.any { it.code == item.code && it.grams == oldItem.defaultGrams } -> {
@@ -630,7 +630,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (thaliSynced) repo.saveThaliForDate(s.selectedDateIso, nextThali)
             val msg = when {
-                addToLogNow -> "Saved & logged $cleanName"
+                addToLogNow -> "Saved & logged $cleanName to ${s.activeMealSlot.label}"
                 thaliSynced -> "Updated $cleanName & today's log"
                 oldItem != null -> "Updated $cleanName"
                 else -> "Saved $cleanName"
@@ -1160,10 +1160,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun stepThaliItem(code: String, delta: Int) {
-        val cur = _ui.value.thali.firstOrNull { it.code == code } ?: return
+    fun stepThaliItem(code: String, delta: Int, meal: String? = null) {
+        val cur = _ui.value.thali.firstOrNull { it.code == code && (meal == null || it.meal == meal) } ?: return
         val next = (cur.grams + delta).coerceIn(1, 2000)
-        setThaliItemGrams(code, next)
+        setThaliItemGrams(code, next, cur.meal)
     }
 
     fun moveThaliItem(fromIndex: Int, toIndex: Int) {
@@ -1335,8 +1335,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 addAll(s.cachedOnlineFoods)
                 s.db?.foods?.let { addAll(it) }
             }
-            val nextThali = if (addToThaliNow && s.thali.none { it.code == code }) {
-                s.thali + ThaliEntry(code, serv)
+            val nextThali = if (addToThaliNow && s.thali.none { it.code == code && it.meal == s.activeMealSlot.id }) {
+                s.thali + ThaliEntry(code, serv, meal = s.activeMealSlot.id)
             } else s.thali
             if (addToThaliNow) repo.saveThaliForDate(_ui.value.selectedDateIso, nextThali)
             recomputeThaliMetrics(
@@ -1403,9 +1403,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             repo.saveCustomFoods(nextCustom); scheduleAutoDriveSync()
             val merged = buildList {
                 addAll(nextCustom)
+                addAll(s.cachedOnlineFoods)
                 s.db?.foods?.let { addAll(it) }
             }
-            val nextThali = if (addToThaliNow) s.thali + ThaliEntry(code, serv) else s.thali
+            val nextThali = if (addToThaliNow) s.thali + ThaliEntry(code, serv, meal = s.activeMealSlot.id) else s.thali
             if (addToThaliNow) repo.saveThaliForDate(_ui.value.selectedDateIso, nextThali)
             recomputeThaliMetrics(
                 s.copy(

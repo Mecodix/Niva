@@ -120,10 +120,10 @@ fun buildNivaPalette(mode: String, accent: String): NivaPalette {
         }
     } else {
         when (accent) {
-            "cardamom" -> Triple(Color(0xFF47C488), Color(0x2047C488), Color(0xFF061B11))
-            "terracotta" -> Triple(Color(0xFFE6674C), Color(0x22E6674C), Color(0xFF1F0905))
-            "jamun" -> Triple(Color(0xFF8190F5), Color(0x228190F5), Color(0xFF0A0E24))
-            else -> Triple(Color(0xFFECA83A), Color(0x20ECA83A), Color(0xFF1A1102))
+            "cardamom" -> Triple(Color(0xFF5FB88A), Color(0x165FB88A), Color(0xFF061B11))
+            "terracotta" -> Triple(Color(0xFFD4725B), Color(0x16D4725B), Color(0xFF1F0905))
+            "jamun" -> Triple(Color(0xFF8C97E0), Color(0x168C97E0), Color(0xFF0A0E24))
+            else -> Triple(Color(0xFFD4A85A), Color(0x16D4A85A), Color(0xFF1A1102))
         }
     }
 

@@ -178,7 +178,7 @@ data class ResolvedTargets(
 @Immutable
 data class NutritionRules(
     val version: String = "2025.1",
-    val source: String = "ICMR-NIN 2024 · FAO 2013 · EFSA 2025",
+    val source: String = "ICMR-NIN 2024, FAO 2013, EFSA 2025",
     val proteinPerKg: Double = 0.83,
     val carbsG: Double = 130.0,
     val fatEnergyPct: Double = 25.0,
@@ -235,7 +235,7 @@ data class NutritionRules(
                 }
                 NutritionRules(
                     version = root.optString("version", "2024.1").ifBlank { "2024.1" },
-                    source = root.optString("source", "ICMR-NIN 2024 · FAO 2013 · EFSA/WHO"),
+                    source = root.optString("source", "ICMR-NIN 2024, FAO 2013, EFSA/WHO"),
                     proteinPerKg = mac?.optDouble("proteinPerKg", 0.83)?.takeIf { it > 0.2 } ?: 0.83,
                     carbsG = mac?.optDouble("carbsG", 130.0)?.takeIf { it > 20.0 } ?: 130.0,
                     fatEnergyPct = mac?.optDouble("fatEnergyPct", 25.0)?.takeIf { it in 10.0..50.0 } ?: 25.0,
@@ -353,8 +353,8 @@ object IfctConstants {
 
     val ICMR_PROFILES = listOf(
         IcmrProfile(
-            key = "male_sed", shortLabel = "Male · Sed", title = "Indian Male · Sedentary",
-            subtitle = "65 kg · 2,110 kcal · 30g Fiber", weightKg = 65.0, kcalTarget = 2110,
+            key = "male_sed", shortLabel = "Male Sed", title = "Indian Male, Sedentary",
+            subtitle = "65 kg, 2,110 kcal, 30g Fiber", weightKg = 65.0, kcalTarget = 2110,
             rda = mapOf(
                 "fibtg" to 30.0, "vita" to 1000e-6, "thia" to 1.4e-3, "ribf" to 2.0e-3, "nia" to 14e-3, "pantac" to 5e-3,
                 "vitb6c" to 1.9e-3, "biot" to 30e-6, "folsum" to 300e-6, "vitb12" to 2.4e-6, "choln" to 0.55, "vitc" to 80e-3, "vitd" to 15e-6, "vite" to 15e-3, "vitk" to 55e-6,
@@ -363,8 +363,8 @@ object IfctConstants {
             )
         ),
         IcmrProfile(
-            key = "male_mod", shortLabel = "Male · Mod", title = "Indian Male · Moderate",
-            subtitle = "65 kg · 2,710 kcal · 40g Fiber", weightKg = 65.0, kcalTarget = 2710,
+            key = "male_mod", shortLabel = "Male Mod", title = "Indian Male, Moderate",
+            subtitle = "65 kg, 2,710 kcal, 40g Fiber", weightKg = 65.0, kcalTarget = 2710,
             rda = mapOf(
                 "fibtg" to 40.0, "vita" to 1000e-6, "thia" to 1.8e-3, "ribf" to 2.5e-3, "nia" to 18e-3, "pantac" to 5e-3,
                 "vitb6c" to 2.4e-3, "biot" to 30e-6, "folsum" to 300e-6, "vitb12" to 2.4e-6, "choln" to 0.55, "vitc" to 80e-3, "vitd" to 15e-6, "vite" to 15e-3, "vitk" to 55e-6,
@@ -373,8 +373,8 @@ object IfctConstants {
             )
         ),
         IcmrProfile(
-            key = "fem_sed", shortLabel = "Female · Sed", title = "Indian Female · Sedentary",
-            subtitle = "55 kg · 1,660 kcal · 25g Fiber", weightKg = 55.0, kcalTarget = 1660,
+            key = "fem_sed", shortLabel = "Female Sed", title = "Indian Female, Sedentary",
+            subtitle = "55 kg, 1,660 kcal, 25g Fiber", weightKg = 55.0, kcalTarget = 1660,
             rda = mapOf(
                 "fibtg" to 25.0, "vita" to 840e-6, "thia" to 1.4e-3, "ribf" to 1.9e-3, "nia" to 11e-3, "pantac" to 5e-3,
                 "vitb6c" to 1.9e-3, "biot" to 30e-6, "folsum" to 220e-6, "vitb12" to 2.4e-6, "choln" to 0.425, "vitc" to 65e-3, "vitd" to 15e-6, "vite" to 15e-3, "vitk" to 55e-6,
@@ -383,8 +383,8 @@ object IfctConstants {
             )
         ),
         IcmrProfile(
-            key = "fem_mod", shortLabel = "Female · Mod", title = "Indian Female · Moderate",
-            subtitle = "55 kg · 2,130 kcal · 30g Fiber", weightKg = 55.0, kcalTarget = 2130,
+            key = "fem_mod", shortLabel = "Female Mod", title = "Indian Female, Moderate",
+            subtitle = "55 kg, 2,130 kcal, 30g Fiber", weightKg = 55.0, kcalTarget = 2130,
             rda = mapOf(
                 "fibtg" to 30.0, "vita" to 840e-6, "thia" to 1.7e-3, "ribf" to 2.4e-3, "nia" to 14e-3, "pantac" to 5e-3,
                 "vitb6c" to 1.9e-3, "biot" to 30e-6, "folsum" to 220e-6, "vitb12" to 2.4e-6, "choln" to 0.425, "vitc" to 65e-3, "vitd" to 15e-6, "vite" to 15e-3, "vitk" to 55e-6,
@@ -1033,7 +1033,7 @@ object IfctMath {
             "gain" -> "Lean Gain"
             else -> "Maintain"
         }
-        val summary = "${String.format(Locale.US, "%,d", finalKcal)} kcal · ${finalProt.roundToInt()}g P · $goalLabel"
+        val summary = "${String.format(Locale.US, "%,d", finalKcal)} kcal, ${finalProt.roundToInt()}g P, $goalLabel"
 
         return ResolvedTargets(
             kcalTarget = finalKcal,

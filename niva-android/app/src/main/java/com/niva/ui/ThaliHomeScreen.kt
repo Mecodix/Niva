@@ -389,6 +389,7 @@ fun ThaliHomeScreen(
                                 ui = ui,
                                 onDietChange = { vm.setGapDiet(it) },
                                 onBudgetChange = { vm.setGapCalBudget(it) },
+                                onMealChange = { vm.setActiveMealSlot(it) },
                                 onTapDeficit = { nutCode ->
                                     focusManager.clearFocus()
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -450,55 +451,8 @@ fun ThaliHomeScreen(
             }
         }
 
-        // EDGE-TO-EDGE HAIRLINE LEDGER ROWS (Checkmark ○ -> ✓ + Long-Press Reorder + Swipe-to-Delete)
-        if (ui.thali.isEmpty()) {
-            item(key = "empty_thali") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "No foods for ${ui.selectedDateLabel}",
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = p.ink
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Start fresh or repeat your most recent logged day.",
-                        fontFamily = NivaFonts.Manrope,
-                        fontSize = 13.5.sp,
-                        color = p.inkDim
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NivaChip(
-                            active = true,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.setSearchExpanded(true)
-                            },
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text("+ Add Food", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = p.accInk, modifier = Modifier.padding(horizontal = 14.dp))
-                        }
-                        NivaChip(
-                            backgroundColor = p.tonal1,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.copyPreviousDayToCurrent()
-                            },
-                            modifier = Modifier.height(36.dp).border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
-                        ) {
-                            Text("Copy Previous Day", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = p.inkSub, modifier = Modifier.padding(horizontal = 14.dp))
-                        }
-                    }
-                }
-            }
-        } else {
+        // EDGE-TO-EDGE HAIRLINE LEDGER ROWS (Always show Breakfast/Lunch/Dinner/Snacks so every + targets a clear meal)
+        if (true) {
             val entriesByMeal = ui.thali.groupBy { MealSlot.fromId(it.meal) }
             for (slot in MealSlot.values()) {
                 val mealEntries = entriesByMeal[slot].orEmpty()
@@ -726,6 +680,36 @@ fun ThaliHomeScreen(
 
                     item(key = "meal_div_${ui.selectedDateIso}_${slot.id}") {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), thickness = 0.75.dp, color = p.sep)
+                    }
+                }
+            }
+            if (ui.thali.isEmpty()) {
+                item(key = "copy_prev_day_${ui.selectedDateIso}") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NivaChip(
+                            backgroundColor = p.tonal1,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.copyPreviousDayToCurrent()
+                            },
+                            modifier = Modifier
+                                .height(36.dp)
+                                .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
+                        ) {
+                            Text(
+                                text = "Copy Previous Day",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = p.inkSub,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1111,6 +1095,7 @@ private fun CloseYourGapsInlineContent(
     ui: NivaUiState,
     onDietChange: (String) -> Unit,
     onBudgetChange: (Int) -> Unit,
+    onMealChange: (MealSlot) -> Unit,
     onTapDeficit: (String) -> Unit,
     onAddFood: (GapSuggestion) -> Unit,
     onInspectFood: (GapSuggestion) -> Unit,
@@ -1149,6 +1134,11 @@ private fun CloseYourGapsInlineContent(
                 val budgetLabel = if (ui.gapCalBudget >= 9000) "Any kcal" else "≤${ui.gapCalBudget} kcal"
                 NivaChip(backgroundColor = p.tonal1, onClick = { onBudgetChange(nextBudget) }, modifier = Modifier.height(26.dp).border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))) {
                     Text(budgetLabel, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = p.inkSub, modifier = Modifier.padding(horizontal = 9.dp))
+                }
+                val meals = MealSlot.values()
+                val nextMeal = meals[(meals.indexOf(ui.activeMealSlot) + 1) % meals.size]
+                NivaChip(backgroundColor = p.acc.copy(alpha = 0.14f), onClick = { onMealChange(nextMeal) }, modifier = Modifier.height(26.dp).border(0.75.dp, p.acc.copy(alpha = 0.35f), RoundedCornerShape(10.dp))) {
+                    Text(ui.activeMealSlot.label, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = p.acc, modifier = Modifier.padding(horizontal = 9.dp))
                 }
             }
         }

@@ -107,9 +107,9 @@ object OnlineFoodSearchService {
         val item = FoodItem(
             code = "DSLD_${hit.id}",
             name = if (brand.isNotEmpty() && !fullName.contains(brand, ignoreCase = true)) "$brand $fullName" else fullName,
-            scientificName = "NIH DSLD · $formDesc",
+            scientificName = "NIH DSLD - $formDesc",
             localNames = "",
-            groupName = if (brand.isNotEmpty()) "Supplements · $brand" else "Supplements",
+            groupName = if (brand.isNotEmpty()) "Supplements - $brand" else "Supplements",
             regions = 0,
             tags = "vegetarian veg",
             values = values,

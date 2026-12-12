@@ -156,6 +156,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.niva.model.FoodItem
+import com.niva.model.MealSlot
 import com.niva.model.IfctConstants
 import com.niva.model.IfctMath
 import com.niva.ui.theme.FoodMetaText
@@ -1575,11 +1576,36 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         )
                     }
 
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    ) {
+                        val meals = MealSlot.values()
+                        val nextMeal = meals[(meals.indexOf(ui.activeMealSlot) + 1) % meals.size]
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(p.tonal1)
+                                .border(0.75.dp, p.hairline, RoundedCornerShape(50))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.setActiveMealSlot(nextMeal)
+                                }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "Log to ${ui.activeMealSlot.label}",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                color = p.inkSub
+                            )
+                        }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
-                            .padding(bottom = 4.dp)
                             .clip(RoundedCornerShape(50))
                             .background(p.tonal1)
                             .border(0.75.dp, p.hairline, RoundedCornerShape(50))
@@ -1608,92 +1634,80 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Icon(
                             imageVector = Icons.Rounded.SwapHoriz,
                             contentDescription = "Switch per 100g / per 100 kcal",
-                            tint = p.acc,
+                            tint = p.inkSub,
                             modifier = Modifier.size(15.dp)
                         )
+                    }
                     }
                 }
 
                 Spacer(Modifier.height(18.dp))
 
-                // Always-visible Color-Coded Nutrient Pills + "All 209" Search Trigger (with Right-Edge Fade)
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = 20.dp, end = 34.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        colorPicks.forEach { (code, label, dotColor) ->
-                            val active = ui.leaderNutrient == code
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (active) p.accBg else p.tonal1)
-                                    .border(
-                                        width = if (active) 1.dp else 0.75.dp,
-                                        color = if (active) p.acc.copy(alpha = 0.55f) else p.hairline,
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.setLeaderNutrient(code)
-                                        nutSearchActive = false
-                                        nutQuery = ""
-                                        focusManager.clearFocus()
-                                    }
-                                    .padding(horizontal = 13.dp, vertical = 8.dp)
-                            ) {
-                                Box(Modifier.size(6.5.dp).clip(CircleShape).background(dotColor))
-                                Text(
-                                    text = label,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = if (active) p.ink else p.inkDim
-                                )
-                            }
-                        }
-
-                        // "Search 209" pill to browse all 209 nutrients
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                // Clean Monochrome Nutrient Pills (zero colored dots, zero edge clutter)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    colorPicks.forEach { (code, label, _) ->
+                        val active = ui.leaderNutrient == code
+                        Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (nutSearchActive) p.accBg else p.tonal1)
+                                .background(if (active) p.ink else p.tonal1)
                                 .border(
-                                    width = if (nutSearchActive) 1.dp else 0.75.dp,
-                                    color = if (nutSearchActive) p.acc.copy(alpha = 0.55f) else p.hairline,
+                                    width = 0.75.dp,
+                                    color = if (active) p.ink else p.hairline,
                                     shape = RoundedCornerShape(50)
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    nutSearchActive = !nutSearchActive
+                                    vm.setLeaderNutrient(code)
+                                    nutSearchActive = false
+                                    nutQuery = ""
+                                    focusManager.clearFocus()
                                 }
-                                .padding(horizontal = 13.dp, vertical = 8.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Rounded.Search, "All nutrients", tint = if (nutSearchActive) p.acc else p.inkDim, modifier = Modifier.size(14.dp))
                             Text(
-                                text = "All ${ui.db?.nutrients?.size ?: 209}",
+                                text = label,
                                 fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 13.sp,
-                                color = if (nutSearchActive) p.ink else p.inkDim
+                                color = if (active) p.bg else p.inkSub
                             )
                         }
                     }
-                    Box(
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(34.dp)
-                            .height(36.dp)
-                            .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
-                    )
+                            .clip(RoundedCornerShape(50))
+                            .background(if (nutSearchActive) p.ink else p.tonal1)
+                            .border(
+                                width = 0.75.dp,
+                                color = if (nutSearchActive) p.ink else p.hairline,
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                nutSearchActive = !nutSearchActive
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Search, "All nutrients", tint = if (nutSearchActive) p.bg else p.inkDim, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = "All ${ui.db?.nutrients?.size ?: 209}",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = if (nutSearchActive) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
+                            color = if (nutSearchActive) p.bg else p.inkSub
+                        )
+                    }
                 }
 
                 // Expandable 209-Nutrient Search Drawer (revealed cleanly on tap)
@@ -1873,9 +1887,9 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Text(
                             text = "${idx + 1}",
                             fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = if (idx < 3) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 13.5.sp,
-                            color = if (idx < 3) p.acc else p.inkDim,
+                            color = if (idx < 3) p.ink else p.inkDim,
                             modifier = Modifier.width(24.dp)
                         )
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
@@ -1900,21 +1914,22 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         } ?: fmt.value
                         Text(
                             text = "$cleanVal ${fmt.unit}",
-                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, fontFeatureSettings = "tnum", color = p.good)
+                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, fontFeatureSettings = "tnum", color = p.ink)
                         )
                         Spacer(Modifier.width(10.dp))
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(p.accBg)
+                                .background(p.tonal1)
+                                .border(0.75.dp, p.hairline, RoundedCornerShape(8.dp))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     vm.cacheCatalogFood(food); vm.addToThali(food.code, IfctMath.realisticServingGrams(food))
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Add, "Add", tint = p.acc, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Add, "Add", tint = p.inkSub, modifier = Modifier.size(16.dp))
                         }
                     }
 
@@ -1932,7 +1947,7 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 .fillMaxWidth(relFrac)
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (idx < 3) p.acc else p.good.copy(alpha = 0.75f))
+                                .background(if (idx < 3) p.ink.copy(alpha = 0.65f) else p.inkDim.copy(alpha = 0.35f))
                         )
                     }
                 }
@@ -3734,7 +3749,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                     .background(p.accBg)
                                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Active", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = p.acc)
+                                                Text("Active", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = p.acc)
                                             }
                                         }
                                     }

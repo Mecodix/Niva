@@ -54,6 +54,9 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.niva.model.MealSlot
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,6 +81,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -171,6 +175,58 @@ fun ThaliDetailScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (ui.thali.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp)
+                        .padding(bottom = navBottom + 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    NivaBowlArc(0, 0, 0, hasData = false)
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "Your food diary is empty",
+                        fontFamily = NivaFonts.Signature,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 23.sp,
+                        color = p.ink,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Log a meal to unlock your full micronutrient and bioavailability breakdown.",
+                        fontFamily = NivaFonts.Manrope,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = p.inkDim,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 270.dp)
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(p.ink)
+                            .clickable {
+                                vm.navigateBack()
+                                vm.setSearchExpanded(true)
+                            }
+                            .padding(horizontal = 22.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Log a Food",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = p.bg
+                        )
+                    }
+                }
+            } else {
             LazyColumn(
                 state = detailListState,
                 modifier = Modifier.fillMaxSize(),
@@ -390,6 +446,7 @@ fun ThaliDetailScreen(
             }
         )
             }
+            }
             TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
         }
     }
@@ -435,7 +492,7 @@ private fun InlineNutrientContributors(
                 text = "SOURCES IN YOUR DAY",
                 fontFamily = NivaFonts.Manrope,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 letterSpacing = 0.8.sp,
                 color = p.inkDim
             )
@@ -564,7 +621,8 @@ fun ExploreScreen(
         if (listState.isScrollInProgress) focusManager.clearFocus()
     }
 
-    val existingEntry = ui.thali.firstOrNull { it.code == food.code }
+    val existingEntry = ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id }
+    var mealMenuOpen by remember { mutableStateOf(false) }
     val presets = remember(food.code) { IfctMath.portionPresetsForFood(food) }
 
     val energyRaw = IfctMath.scaledValue(food, "enerc", ui.grams).coerceAtLeast(0.0)
@@ -584,12 +642,6 @@ fun ExploreScreen(
         String.format(Locale.US, "%,d", safeAnimEnergy.roundToInt())
     }
     val primaryEnergyUnit = if (ui.useKcal) "kcal" else "kJ"
-    val altEnergyText = if (!ui.useKcal) {
-        if (useDecimalKcal) "${String.format(Locale.US, "%.1f", animKcalVal).removeSuffix(".0")} kcal"
-        else "${String.format(Locale.US, "%,d", animKcalVal.roundToInt())} kcal"
-    } else {
-        "${String.format(Locale.US, "%,d", safeAnimEnergy.roundToInt())} kJ"
-    }
     val protG = IfctMath.scaledValue(food, "protcnt", ui.grams)
     val carbG = IfctMath.scaledValue(food, "choavldf", ui.grams)
     val fatG = IfctMath.scaledValue(food, "fatce", ui.grams)
@@ -705,6 +757,58 @@ fun ExploreScreen(
                         ) {
                             Icon(Icons.Rounded.EditNote, "Customize food", tint = p.inkSub, modifier = Modifier.size(18.dp))
                         }
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(p.tonal1)
+                                    .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
+                                    .clickable { mealMenuOpen = true }
+                                    .padding(start = 10.dp, end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = ui.activeMealSlot.label,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = p.inkSub
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ExpandMore,
+                                    contentDescription = "Choose meal",
+                                    tint = p.inkDim,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = mealMenuOpen,
+                                onDismissRequest = { mealMenuOpen = false },
+                                containerColor = p.tonal1
+                            ) {
+                                MealSlot.values().forEach { slot ->
+                                    val selected = slot == ui.activeMealSlot
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = slot.label,
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = 13.5.sp,
+                                                color = if (selected) p.acc else p.ink
+                                            )
+                                        },
+                                        onClick = {
+                                            mealMenuOpen = false
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            vm.setActiveMealSlot(slot)
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     if (existingEntry != null) {
                         val changed = existingEntry.grams != ui.grams
                         val chipBg by animateColorAsState(
@@ -817,37 +921,28 @@ fun ExploreScreen(
                     lineHeight = 32.sp
                 )
 
-                // Horizontal scrollable regional names when expanded (never tall vertical wall!)
+                // Borderless inline regional names (zero height jump when expanding/collapsing!)
                 if (regional.isNotEmpty()) {
                     if (ui.expandRegional) {
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            regional.forEach { rn ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(p.tonal1)
-                                        .border(0.6.dp, p.hairline, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "${rn.language}: ${rn.name}",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontSize = 12.5.sp,
-                                        color = p.inkSub
-                                    )
-                                }
-                            }
+                            Text(
+                                text = regional.joinToString(", ") { "${it.language}: ${it.name}" },
+                                fontFamily = NivaFonts.Manrope,
+                                fontSize = 13.5.sp,
+                                color = p.inkSub,
+                                maxLines = 1
+                            )
                             Text(
                                 text = "Less",
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp,
-                                color = p.acc,
-                                modifier = Modifier.clickable { vm.toggleExpandRegional() }.padding(horizontal = 4.dp)
+                                color = p.ink,
+                                modifier = Modifier.clickable { vm.toggleExpandRegional() }
                             )
                         }
                     } else {
@@ -978,17 +1073,7 @@ fun ExploreScreen(
                                 )
                             }
                         }
-                        if (!ui.useKcal) {
-                            Text(
-                                text = altEnergyText,
-                                style = TextStyle(
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontSize = 13.5.sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = p.inkSub
-                                )
-                            )
-                        }
+
                     }
                     NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
                 }
@@ -1107,11 +1192,7 @@ fun ModernSlidingTabSwitcher(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (p.isDark) p.tonal1 else p.tonal2)
-            .border(0.75.dp, p.hairline, RoundedCornerShape(12.dp))
-            .padding(3.dp)
+            .height(40.dp)
     ) {
         val halfW: Dp = maxWidth / 2
         val indicatorOffset: Dp by animateDpAsState(
@@ -1120,14 +1201,20 @@ fun ModernSlidingTabSwitcher(
             label = "tabSlide"
         )
 
+        HorizontalDivider(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            thickness = 0.75.dp,
+            color = p.sep
+        )
+
         Box(
             modifier = Modifier
+                .align(Alignment.BottomStart)
                 .offset(x = indicatorOffset)
                 .width(halfW)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(9.dp))
-                .background(if (p.isDark) p.tonal2 else p.tonal1)
-                .border(0.75.dp, p.hairline, RoundedCornerShape(9.dp))
+                .height(2.dp)
+                .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                .background(p.ink)
         )
 
         Row(modifier = Modifier.fillMaxSize()) {
@@ -1142,14 +1229,13 @@ fun ModernSlidingTabSwitcher(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(9.dp))
                         .clickable { onSelect(idx) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 14.sp,
                         color = textColor
                     )
@@ -1639,7 +1725,7 @@ private fun MiniBadge(text: String, bg: Color, fg: Color) {
             text = text,
             fontFamily = NivaFonts.Manrope,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
             letterSpacing = 0.4.sp,
             color = fg
         )

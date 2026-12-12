@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.niva.model.CookingMethod
 import com.niva.model.FoodItem
+import com.niva.model.MealSlot
 import com.niva.model.RecipeRetentionEngine
 import com.niva.model.IfctConstants
 import com.niva.model.IfctMath
@@ -455,7 +456,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     style = TextStyle(
                                         fontFamily = NivaFonts.Manrope,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 11.sp,
+                                        fontSize = 11.5.sp,
                                         fontFeatureSettings = "tnum",
                                         color = p.inkDim
                                     )
@@ -925,6 +926,45 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                             }
                         }
                     } else {
+                        item(key = "rec_meal_target") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "LOG TO",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 0.8.sp,
+                                    color = p.inkDim
+                                )
+                                MealSlot.values().forEach { slot ->
+                                    val selected = ui.activeMealSlot == slot
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) p.acc.copy(alpha = 0.16f) else Color.Transparent)
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                vm.setActiveMealSlot(slot)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = slot.label,
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 12.sp,
+                                            color = if (selected) p.acc else p.inkSub
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         itemsIndexed(savedRecipes, key = { _, item -> "rec_${item.code}" }) { idx, item ->
                             val serv = item.defaultGrams ?: 100
                             val kc = (IfctMath.scaledValue(item, "enerc", serv) / 4.184).roundToInt()
@@ -1168,13 +1208,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         color = p.ink
                                     )
                                 }
-                                Text(
-                                    text = "Search or scan",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 12.5.sp,
-                                    color = p.inkDim
-                                )
+
                             }
                             Spacer(Modifier.height(8.dp))
                         }

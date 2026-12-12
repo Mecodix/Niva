@@ -471,19 +471,19 @@ class NivaCatalogDb(private val context: Context) {
         private const val ASSET_SCHEMA_VERSION = 1
 
         val NON_WHOLE_USDA_GROUPS = setOf(
-            "USDA · Baby Foods",
-            "USDA · Fast Foods",
-            "USDA · Restaurant Foods",
-            "USDA · Breakfast Cereals",
-            "USDA · Snacks",
-            "USDA · Sweets",
-            "USDA · Beverages",
-            "USDA · Baked Products",
-            "USDA · Meals, Entrees, and Side Dishes",
-            "USDA · Soups, Sauces, and Gravies",
-            "USDA · Sausages and Luncheon Meats",
-            "USDA · Spices and Herbs",
-            "USDA · American Indian/Alaska Native Foods"
+            "USDA - Baby Foods",
+            "USDA - Fast Foods",
+            "USDA - Restaurant Foods",
+            "USDA - Breakfast Cereals",
+            "USDA - Snacks",
+            "USDA - Sweets",
+            "USDA - Beverages",
+            "USDA - Baked Products",
+            "USDA - Meals, Entrees, and Side Dishes",
+            "USDA - Soups, Sauces, and Gravies",
+            "USDA - Sausages and Luncheon Meats",
+            "USDA - Spices and Herbs",
+            "USDA - American Indian/Alaska Native Foods"
         )
     }
 }

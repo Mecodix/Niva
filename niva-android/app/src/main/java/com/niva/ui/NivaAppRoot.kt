@@ -836,7 +836,7 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
                     text = "LOG TO",
                     fontFamily = NivaFonts.Manrope,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     letterSpacing = 0.8.sp,
                     color = p.inkDim,
                     modifier = Modifier.padding(end = 2.dp)
@@ -1527,7 +1527,7 @@ fun DatabaseSourceBadge(label: String) {
             text = label,
             fontFamily = NivaFonts.Manrope,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
             letterSpacing = 0.2.sp,
             color = fg,
             maxLines = 1
