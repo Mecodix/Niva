@@ -61,11 +61,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -133,6 +135,7 @@ fun ThaliHomeScreen(
     var draggingCode by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var draggingIndex by remember { mutableIntStateOf(-1) }
+    val collapsedMeals = remember { mutableStateMapOf<String, Boolean>() }
 
     val targets = IfctMath.effectiveTargets(ui.profileKey, ui.bodyProfile)
     val kcalTarget = targets.kcalTarget
@@ -498,22 +501,43 @@ fun ThaliHomeScreen(
                     }.roundToInt()
                     val mealMicroNote = IfctMath.computeMealMicroNote(mealEntries, ui.foodsByCode)
 
+                    val isMealCollapsed = collapsedMeals[slot.id] == true
                     item(key = "meal_hdr_${ui.selectedDateIso}_${slot.id}") {
+                        val chevronAngle by animateFloatAsState(
+                            targetValue = if (isMealCollapsed) -90f else 0f,
+                            animationSpec = tween(180, easing = NivaEasing),
+                            label = "mealChev_${slot.id}"
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 6.dp),
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    collapsedMeals[slot.id] = !isMealCollapsed
+                                }
+                                .padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = if (isMealCollapsed) 14.dp else 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = slot.label.uppercase(Locale.US),
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.9.sp,
-                                color = p.inkDim
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = slot.label.uppercase(Locale.US),
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 0.9.sp,
+                                    color = p.inkDim
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ExpandMore,
+                                    contentDescription = if (isMealCollapsed) "Expand ${slot.label}" else "Collapse ${slot.label}",
+                                    tint = p.inkDim,
+                                    modifier = Modifier.size(16.dp).rotate(chevronAngle)
+                                )
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -542,14 +566,15 @@ fun ThaliHomeScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = "Add to ${slot.label}",
-                                        tint = p.acc,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = p.inkSub,
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
                             }
                         }
                     }
 
+                    if (!isMealCollapsed) {
                     itemsIndexed(mealEntries, key = { _, entry -> "thali_${ui.selectedDateIso}_${entry.meal}_${entry.code}" }) { index, entry ->
                         val food = ui.foodsByCode[entry.code]
                         if (food != null) {
@@ -678,6 +703,7 @@ fun ThaliHomeScreen(
                         }
                     }
 
+                    }
                     item(key = "meal_div_${ui.selectedDateIso}_${slot.id}") {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), thickness = 0.75.dp, color = p.sep)
                     }
@@ -685,31 +711,42 @@ fun ThaliHomeScreen(
             }
             if (ui.thali.isEmpty()) {
                 item(key = "copy_prev_day_${ui.selectedDateIso}") {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        NivaChip(
-                            backgroundColor = p.tonal1,
-                            onClick = {
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(p.tonal1)
+                            .border(0.75.dp, p.hairline, RoundedCornerShape(14.dp))
+                            .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.copyPreviousDayToCurrent()
-                            },
-                            modifier = Modifier
-                                .height(36.dp)
-                                .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
-                        ) {
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Copy Previous Day",
+                                text = "Repeat previous day",
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = p.inkSub,
-                                modifier = Modifier.padding(horizontal = 16.dp)
+                                fontSize = 14.sp,
+                                color = p.ink
+                            )
+                            Text(
+                                text = "Copy all meals from your last logged day",
+                                fontFamily = NivaFonts.Manrope,
+                                fontSize = 12.5.sp,
+                                color = p.inkDim
                             )
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "Copy previous day",
+                            tint = p.inkDim,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

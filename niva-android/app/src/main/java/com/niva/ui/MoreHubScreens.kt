@@ -1576,36 +1576,11 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         )
                     }
 
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    ) {
-                        val meals = MealSlot.values()
-                        val nextMeal = meals[(meals.indexOf(ui.activeMealSlot) + 1) % meals.size]
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(p.tonal1)
-                                .border(0.75.dp, p.hairline, RoundedCornerShape(50))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.setActiveMealSlot(nextMeal)
-                                }
-                                .padding(horizontal = 11.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = "Log to ${ui.activeMealSlot.label}",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp,
-                                color = p.inkSub
-                            )
-                        }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
+                            .padding(bottom = 4.dp)
                             .clip(RoundedCornerShape(50))
                             .background(p.tonal1)
                             .border(0.75.dp, p.hairline, RoundedCornerShape(50))
@@ -1634,16 +1609,15 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Icon(
                             imageVector = Icons.Rounded.SwapHoriz,
                             contentDescription = "Switch per 100g / per 100 kcal",
-                            tint = p.inkSub,
+                            tint = p.acc,
                             modifier = Modifier.size(15.dp)
                         )
-                    }
                     }
                 }
 
                 Spacer(Modifier.height(18.dp))
 
-                // Clean Monochrome Nutrient Pills (zero colored dots, zero edge clutter)
+                // Clean Accent-Consistent Nutrient Pills (zero colored dots)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1657,10 +1631,10 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) p.ink else p.tonal1)
+                                .background(if (active) p.acc else p.tonal1)
                                 .border(
                                     width = 0.75.dp,
-                                    color = if (active) p.ink else p.hairline,
+                                    color = if (active) p.acc else p.hairline,
                                     shape = RoundedCornerShape(50)
                                 )
                                 .clickable {
@@ -1677,7 +1651,7 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 13.sp,
-                                color = if (active) p.bg else p.inkSub
+                                color = if (active) p.accInk else p.inkSub
                             )
                         }
                     }
@@ -1687,10 +1661,10 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (nutSearchActive) p.ink else p.tonal1)
+                            .background(if (nutSearchActive) p.acc else p.tonal1)
                             .border(
                                 width = 0.75.dp,
-                                color = if (nutSearchActive) p.ink else p.hairline,
+                                color = if (nutSearchActive) p.acc else p.hairline,
                                 shape = RoundedCornerShape(50)
                             )
                             .clickable {
@@ -1699,13 +1673,13 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                             }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        Icon(Icons.Rounded.Search, "All nutrients", tint = if (nutSearchActive) p.bg else p.inkDim, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Search, "All nutrients", tint = if (nutSearchActive) p.accInk else p.inkDim, modifier = Modifier.size(14.dp))
                         Text(
                             text = "All ${ui.db?.nutrients?.size ?: 209}",
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = if (nutSearchActive) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 13.sp,
-                            color = if (nutSearchActive) p.bg else p.inkSub
+                            color = if (nutSearchActive) p.accInk else p.inkSub
                         )
                     }
                 }
@@ -1889,7 +1863,7 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = if (idx < 3) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 13.5.sp,
-                            color = if (idx < 3) p.ink else p.inkDim,
+                            color = if (idx < 3) p.acc else p.inkDim,
                             modifier = Modifier.width(24.dp)
                         )
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
@@ -1916,21 +1890,6 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                             text = "$cleanVal ${fmt.unit}",
                             style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, fontFeatureSettings = "tnum", color = p.ink)
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(p.tonal1)
-                                .border(0.75.dp, p.hairline, RoundedCornerShape(8.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    vm.cacheCatalogFood(food); vm.addToThali(food.code, IfctMath.realisticServingGrams(food))
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Add, "Add", tint = p.inkSub, modifier = Modifier.size(16.dp))
-                        }
                     }
 
                     Spacer(Modifier.height(7.dp))
@@ -1947,7 +1906,7 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 .fillMaxWidth(relFrac)
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (idx < 3) p.ink.copy(alpha = 0.65f) else p.inkDim.copy(alpha = 0.35f))
+                                .background(if (idx < 3) p.acc else p.acc.copy(alpha = 0.42f))
                         )
                     }
                 }

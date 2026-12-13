@@ -209,7 +209,7 @@ fun ThaliDetailScreen(
                         modifier = Modifier
                             .height(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(p.ink)
+                            .background(p.acc)
                             .clickable {
                                 vm.navigateBack()
                                 vm.setSearchExpanded(true)
@@ -222,7 +222,7 @@ fun ThaliDetailScreen(
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = p.bg
+                            color = p.accInk
                         )
                     }
                 }
@@ -1214,7 +1214,7 @@ fun ModernSlidingTabSwitcher(
                 .width(halfW)
                 .height(2.dp)
                 .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
-                .background(p.ink)
+                .background(p.acc)
         )
 
         Row(modifier = Modifier.fillMaxSize()) {

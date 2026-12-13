@@ -120,10 +120,10 @@ fun buildNivaPalette(mode: String, accent: String): NivaPalette {
         }
     } else {
         when (accent) {
-            "cardamom" -> Triple(Color(0xFF5FB88A), Color(0x165FB88A), Color(0xFF061B11))
-            "terracotta" -> Triple(Color(0xFFD4725B), Color(0x16D4725B), Color(0xFF1F0905))
-            "jamun" -> Triple(Color(0xFF8C97E0), Color(0x168C97E0), Color(0xFF0A0E24))
-            else -> Triple(Color(0xFFD4A85A), Color(0x16D4A85A), Color(0xFF1A1102))
+            "cardamom" -> Triple(Color(0xFF4CD295), Color(0x1E4CD295), Color(0xFF061B11))
+            "terracotta" -> Triple(Color(0xFFF07156), Color(0x1EF07156), Color(0xFF1F0905))
+            "jamun" -> Triple(Color(0xFF8B9AF8), Color(0x1E8B9AF8), Color(0xFF0A0E24))
+            else -> Triple(Color(0xFFF2B142), Color(0x1EF2B142), Color(0xFF1A1102))
         }
     }
 
@@ -148,10 +148,10 @@ fun buildNivaPalette(mode: String, accent: String): NivaPalette {
             mProt = Color(0xFF3A8261), mCarb = Color(0xFF5968A8), mFat = Color(0xFFA8654C)
         )
         else -> NivaPalette(
-            isDark = true, bg = Color(0xFF0F0F0E), tonal1 = Color(0xFF1A1918), tonal2 = Color(0xFF232220),
-            tonalHover = Color(0xFF2C2B28), hairline = Color(0xFF22211F),
-            ink = Color(0xFFFAF6F0), inkSub = Color(0xFFDDD7CE), inkDim = Color(0xFFA8A196),
-            track = Color(0xFF22211F), sep = Color(0xFF22211F),
+            isDark = true, bg = Color(0xFF0C0C0B), tonal1 = Color(0xFF161514), tonal2 = Color(0xFF201E1C),
+            tonalHover = Color(0xFF2A2825), hairline = Color(0xFF262421),
+            ink = Color(0xFFFBF8F3), inkSub = Color(0xFFD9D3C9), inkDim = Color(0xFF9C958B),
+            track = Color(0xFF22201E), sep = Color(0xFF1F1D1B),
             acc = accPair.first, accBg = accPair.second, accInk = accPair.third,
             good = Color(0xFF5FB88A), warn = Color(0xFFD9A24E), danger = Color(0xFFE5645C),
             mProt = Color(0xFF6BAE8C), mCarb = Color(0xFF8794C8), mFat = Color(0xFFC7886F)

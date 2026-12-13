@@ -805,7 +805,7 @@ object IfctMath {
                 PortionPreset(100, "100ml"), PortionPreset(150, "150ml cup"), PortionPreset(250, "250ml glass"), PortionPreset(500, "500ml")
             )
             else -> listOf(
-                PortionPreset(30, "30g"), PortionPreset(50, "50g"), PortionPreset(100, "100g"), PortionPreset(150, "150g katori"), PortionPreset(200, "200g")
+                PortionPreset(30, "30g"), PortionPreset(50, "50g"), PortionPreset(100, "100g"), PortionPreset(150, "150g"), PortionPreset(200, "200g")
             )
         }
     }

@@ -405,7 +405,7 @@ fun NivaAppRoot(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.56f))
+                                .background(p.bg.copy(alpha = 0.88f))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
@@ -822,46 +822,47 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
             .animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f))
             .clickable(enabled = false) {}
     ) {
-        // Explicit 1-row target meal selector (never silently guesses where logged foods go)
+        // Sleek borderless target-meal strip (clear without competing with source tabs)
         if (!ui.recipePickerMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "LOG TO",
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.5.sp,
-                    letterSpacing = 0.8.sp,
-                    color = p.inkDim,
-                    modifier = Modifier.padding(end = 2.dp)
-                )
-                MealSlot.values().forEach { slot ->
-                    val active = ui.activeMealSlot == slot
-                    NivaChip(
-                        active = active,
-                        backgroundColor = if (active) p.accBg else p.tonal2.copy(alpha = 0.7f),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.setActiveMealSlot(slot)
-                        },
-                        modifier = Modifier.height(27.dp)
-                    ) {
-                        Text(
-                            text = slot.label,
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = if (active) p.acc else p.inkSub,
-                            modifier = Modifier.padding(horizontal = 9.dp)
-                        )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MealSlot.values().forEach { slot ->
+                        val active = ui.activeMealSlot == slot
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.setActiveMealSlot(slot)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = slot.label,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.5.sp,
+                                color = if (active) p.acc else p.inkDim
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height(2.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) p.acc else Color.Transparent)
+                            )
+                        }
                     }
                 }
+                HorizontalDivider(thickness = 0.6.dp, color = p.sep)
             }
         }
 
@@ -1094,7 +1095,7 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
                                         }
                                     }
                                     NivaChip(
-                                        active = true,
+                                        backgroundColor = p.tonal2,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             if (ui.recipePickerMode) {
@@ -1103,20 +1104,22 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
                                             } else if (ui.searchSource != "packaged") { vm.cacheCatalogFood(food); vm.addToThali(food.code, servG) }
                                             else vm.addOnlineFoodToThali(food, servG)
                                         },
-                                        modifier = Modifier.height(28.dp)
+                                        modifier = Modifier
+                                            .height(28.dp)
+                                            .border(0.75.dp, p.hairline, RoundedCornerShape(8.dp))
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 9.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Rounded.Add, null, tint = p.accInk, modifier = Modifier.size(13.dp))
+                                            Icon(Icons.Rounded.Add, null, tint = p.acc, modifier = Modifier.size(13.dp))
                                             Spacer(Modifier.width(2.dp))
                                             Text(
                                                 text = IfctMath.formatQuantity(food, servG),
                                                 fontFamily = NivaFonts.Manrope,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 fontSize = 12.5.sp,
-                                                color = p.accInk
+                                                color = p.ink
                                             )
                                         }
                                     }
