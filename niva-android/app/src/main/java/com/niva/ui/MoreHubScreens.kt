@@ -3180,7 +3180,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                     val animProt by animateIntAsState(targets.proteinG.roundToInt(), spring(dampingRatio = 0.92f, stiffness = 700f), label = "profProt")
                     val animCarb by animateIntAsState(targets.carbsG.roundToInt(), spring(dampingRatio = 0.92f, stiffness = 700f), label = "profCarb")
                     val animFat by animateIntAsState(targets.fatG.roundToInt(), spring(dampingRatio = 0.92f, stiffness = 700f), label = "profFat")
-                    val animFib by animateIntAsState(targets.fiberG.roundToInt(), spring(dampingRatio = 0.92f, stiffness = 700f), label = "profFib")
+
                     val deltaFromTdee = targets.kcalTarget - targets.tdee
                     val hasManualOverride = bp.customKcal != null || bp.customProteinG != null
 
@@ -3280,7 +3280,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
 
                         Spacer(Modifier.height(12.dp))
 
-                        // 4 Edge-to-Edge Macro Columns with % Share
+                        // 3 Edge-to-Edge Macro Columns aligned 1-to-1 with the 3-segment macro bar
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -3288,13 +3288,12 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                             listOf(
                                 Triple("${animProt}g", "Protein $pPctRaw%", p.mProt),
                                 Triple("${animCarb}g", "Carbs $cPctRaw%", p.mCarb),
-                                Triple("${animFat}g", "Fat $fPctRaw%", p.mFat),
-                                Triple("${animFib}g", "Fiber", null)
+                                Triple("${animFat}g", "Fat $fPctRaw%", p.mFat)
                             ).forEachIndexed { idx, (gramsLabel, nameLabel, dotCol) ->
                                 Column(
                                     horizontalAlignment = when (idx) {
                                         0 -> Alignment.Start
-                                        3 -> Alignment.End
+                                        2 -> Alignment.End
                                         else -> Alignment.CenterHorizontally
                                     }
                                 ) {
@@ -3418,7 +3417,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     Triple("active", "Active", "6–7 hard sessions / week"),
                                     Triple("very_active", "Very Active", "Physical job + daily training")
                                 )
-                                val pals = listOf("1.2×", "1.38×", "1.55×", "1.73×", "1.9×")
+                                val pals = listOf("1.40×", "1.55×", "1.72×", "1.90×", "2.10×")
                                 val curIdx = activities.indexOfFirst { it.first == bp.activity }.let { if (it >= 0) it else 2 }
                                 var actMenuOpen by remember { mutableStateOf(false) }
                                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3516,7 +3515,8 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         text = activities[curIdx].third,
                                         fontFamily = NivaFonts.Manrope,
                                         fontSize = 12.sp,
-                                        color = p.inkDim
+                                        color = p.inkDim,
+                                        modifier = Modifier.padding(start = 14.dp)
                                     )
                                 }
                             }
@@ -3608,7 +3608,8 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     text = protTiers[ptIdx].third,
                                     fontFamily = NivaFonts.Manrope,
                                     fontSize = 12.sp,
-                                    color = p.inkDim
+                                    color = p.inkDim,
+                                    modifier = Modifier.padding(start = 14.dp)
                                 )
                             }
 

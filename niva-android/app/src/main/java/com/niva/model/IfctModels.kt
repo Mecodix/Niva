@@ -976,31 +976,41 @@ object IfctMath {
         val baseBmr = 10.0 * w + 6.25 * h - 5.0 * age + (if (isFem) -161.0 else 5.0)
         val bmr = baseBmr.roundToInt().coerceAtLeast(1000)
 
+        // FAO/WHO/UNU (2004) & ICMR-NIN (2020) Doubly-Labeled-Water validated PALs
         val pal = when (body.activity) {
-            "sedentary" -> 1.2
-            "light" -> 1.375
-            "moderate" -> 1.55
-            "active" -> 1.725
-            "very_active" -> 1.9
+            "sedentary" -> 1.40
+            "light" -> 1.55
+            "moderate" -> 1.72
+            "active" -> 1.90
+            "very_active" -> 2.10
             else -> 1.55
         }
         val tdee = (baseBmr * pal).roundToInt()
 
         val floorKcal = if (isFem) 1200 else 1500
-        val paceDelta = (body.paceKgPerWeek.coerceIn(0.15, 0.8) * 1100.0).roundToInt()
+        val clampedPace = body.paceKgPerWeek.coerceIn(0.15, 0.8)
+        // Tissue-specific energy density:
+        // - Fat loss (~7,700 kcal/kg = 1,100 kcal/day per kg/wk), capped safely at <=1% BW/wk & <=30% TDEE deficit
+        // - Lean gain (~5,600 kcal/kg = 800 kcal/day per kg/wk; Slater 2019 / Helms 2023), capped at +25% TDEE
         val calcKcal = when (body.goal) {
             "lose" -> {
+                val maxSafePace = (w * 0.01).coerceAtLeast(0.25)
+                val lossDelta = (clampedPace.coerceAtMost(maxSafePace) * 1100.0).roundToInt()
                 val safeMin = maxOf(floorKcal, (tdee * 0.70).roundToInt())
-                (tdee - paceDelta).coerceAtLeast(safeMin)
+                (tdee - lossDelta).coerceAtLeast(safeMin)
             }
-            "gain" -> tdee + paceDelta
+            "gain" -> {
+                val gainDelta = (clampedPace * 800.0).roundToInt().coerceAtMost((tdee * 0.25).roundToInt())
+                tdee + gainDelta
+            }
             else -> tdee
         }
         val finalKcal = (body.customKcal ?: calcKcal).coerceIn(1000, 6000)
 
         val hMeters = h / 100.0
         val bmi = w / (hMeters * hMeters)
-        val useAdj = bmi >= 30.0
+        // NEMO / ASPEN Nutritional Adjusted Body Weight starting at BMI >= 25 (protects overweight/South Asian scaling)
+        val useAdj = bmi >= 25.0
         val refW = if (useAdj) {
             val w25 = 25.0 * hMeters * hMeters
             w25 + 0.25 * (w - w25)
@@ -1013,13 +1023,26 @@ object IfctMath {
             "cut" -> 2.0
             else -> 1.2
         }
-        // Small +0.2 g/kg lean-mass safeguard when lifting/active in a calorie deficit
+        // Evidence-based +0.2 g/kg lean-mass protection during an energy deficit (Helms / Hector & Phillips)
         val protPerKg = if (body.goal == "lose" && (body.proteinTier == "active" || body.proteinTier == "muscle")) {
-            (baseProtPerKg + 0.18).coerceAtMost(2.0)
+            (baseProtPerKg + 0.20).coerceAtMost(2.2)
         } else baseProtPerKg
         val finalProt = (body.customProteinG?.toDouble() ?: (refW * protPerKg)).coerceIn(35.0, 300.0)
-        val fatG = (finalKcal * (IfctConstants.activeRules.fatEnergyPct / 100.0) / 9.0).coerceAtLeast(30.0)
-        val carbsG = ((finalKcal - finalProt * 4.0 - fatG * 9.0) / 4.0).coerceAtLeast(IfctConstants.activeRules.carbsG)
+
+        // Endocrine-safe fat floor: max(20% kcal, 0.65 g/kg refW), targeting 25% kcal; carbs take exact remainder
+        val minFatG = maxOf(30.0, maxOf(finalKcal * 0.20 / 9.0, refW * 0.65))
+        val targetFatG = maxOf(minFatG, finalKcal * (IfctConstants.activeRules.fatEnergyPct / 100.0) / 9.0)
+        val rawCarbsG = (finalKcal - finalProt * 4.0 - targetFatG * 9.0) / 4.0
+        val minCarbsG = 100.0
+        val fatG: Double
+        val carbsG: Double
+        if (rawCarbsG < minCarbsG) {
+            carbsG = minCarbsG
+            fatG = ((finalKcal - finalProt * 4.0 - carbsG * 4.0) / 9.0).coerceAtLeast(minFatG)
+        } else {
+            fatG = targetFatG
+            carbsG = rawCarbsG
+        }
         val fiberG = ((finalKcal / 1000.0) * 14.0).coerceIn(25.0, 45.0)
 
         val baseProfileKey = when {
