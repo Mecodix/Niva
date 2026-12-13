@@ -1,6 +1,8 @@
 package com.niva.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -1107,73 +1109,78 @@ fun ExploreScreen(
             Spacer(Modifier.height(8.dp))
         }
 
-        if (ui.exploreSubTab == ExploreSubTab.OVERVIEW) {
-            item(key = "exp_standouts") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "STANDOUT VITAMINS & MINERALS",
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.5.sp,
-                            letterSpacing = 1.1.sp,
-                            color = p.ink
-                        )
-                    }
-
-                    if (standouts.isEmpty()) {
-                        Text(
-                            text = "No standout vitamin or mineral % RDA at this serving size.",
-                            fontFamily = NivaFonts.Manrope,
-                            fontSize = 14.sp,
-                            color = p.inkDim,
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                        )
-                    } else {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
-                        standouts.forEachIndexed { idx, (meta, v, _) ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { vm.openLeaderboardForNutrient(meta.code) }
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                            ) {
-                                NutrientMetricRow(
-                                    meta = meta,
-                                    rawVal = v,
-                                    profileKey = ui.profileKey,
-                                    useKcal = ui.useKcal,
-                                    indentDepth = 0,
-                                    onClick = null,
-                                    trpVal = IfctMath.scaledValue(food, "trp", ui.grams)
-                                )
-                            }
-
+        item(key = "exp_tab_body") {
+            AnimatedContent(
+                targetState = ui.exploreSubTab,
+                transitionSpec = {
+                    fadeIn(tween(180, delayMillis = 30, easing = NivaEasing)) togetherWith
+                        fadeOut(tween(100, easing = FastOutSlowInEasing))
+                },
+                label = "expSubTabBody"
+            ) { subTab ->
+                if (subTab == ExploreSubTab.OVERVIEW) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "STANDOUT VITAMINS & MINERALS",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.5.sp,
+                                letterSpacing = 1.1.sp,
+                                color = p.ink
+                            )
                         }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
 
-            item(key = "exp_ratios") {
-                RatioHorizontalStrip(ratios, horizontalPadding = 20.dp)
+                        if (standouts.isEmpty()) {
+                            Text(
+                                text = "No standout vitamin or mineral % RDA at this serving size.",
+                                fontFamily = NivaFonts.Manrope,
+                                fontSize = 14.sp,
+                                color = p.inkDim,
+                                modifier = Modifier.padding(horizontal = 20.dp)
+                            )
+                        } else {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
+                            standouts.forEach { (meta, v, _) ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { vm.openLeaderboardForNutrient(meta.code) }
+                                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                                ) {
+                                    NutrientMetricRow(
+                                        meta = meta,
+                                        rawVal = v,
+                                        profileKey = ui.profileKey,
+                                        useKcal = ui.useKcal,
+                                        indentDepth = 0,
+                                        onClick = null,
+                                        trpVal = IfctMath.scaledValue(food, "trp", ui.grams)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        RatioHorizontalStrip(ratios, horizontalPadding = 20.dp)
+                    }
+                } else {
+                    EdgeToEdgeNutrientAccordionsColumn(
+                        db = db,
+                        getValue = { IfctMath.scaledValue(food, it, ui.grams) },
+                        openChapters = ui.openChapters,
+                        hideZeros = ui.hideZeros,
+                        profileKey = ui.profileKey,
+                        useKcal = ui.useKcal,
+                        onToggleChapter = { vm.toggleChapter(it, isDetail = false) },
+                        onTapNutrient = { vm.openLeaderboardForNutrient(it) }
+                    )
+                }
             }
-        } else {
-            edgeToEdgeNutrientAccordions(
-                db = db,
-                getValue = { IfctMath.scaledValue(food, it, ui.grams) },
-                openChapters = ui.openChapters,
-                hideZeros = ui.hideZeros,
-                profileKey = ui.profileKey,
-                useKcal = ui.useKcal,
-                onToggleChapter = { vm.toggleChapter(it, isDetail = false) },
-                onTapNutrient = { vm.openLeaderboardForNutrient(it) }
-            )
         }
     }
     TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
@@ -1391,6 +1398,119 @@ fun RatioHorizontalStrip(ratios: List<RatioCardData>, horizontalPadding: Dp = 0.
  * - Filters out meaningless Total Vitamins / Total Minerals sums
  * - Uses common names + optional chemical sub-names + `↳` hierarchy connectors
  */
+@Composable
+private fun EdgeToEdgeNutrientAccordionsColumn(
+    db: IfctDatabase,
+    getValue: (String) -> Double,
+    openChapters: Set<String>,
+    hideZeros: Boolean,
+    profileKey: String,
+    useKcal: Boolean,
+    onToggleChapter: (String) -> Unit,
+    onTapNutrient: (String) -> Unit
+) {
+    val p = LocalNivaPalette.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        IfctConstants.CHAPTERS.forEach { ch ->
+            val chNutrients = (db.nutrientsByChapter[ch.id] ?: emptyList())
+                .filter { it.code !in IfctConstants.HIDDEN_AGGREGATE_CODES }
+            val nonZero = chNutrients.count { getValue(it.code) > 0.0 }
+            val visible = if (hideZeros) chNutrients.filter { getValue(it.code) > 0.0 } else chNutrients
+            val isOpen = ch.id in openChapters && visible.isNotEmpty()
+            val chevronRot: Float by animateFloatAsState(
+                targetValue = if (isOpen) 180f else 0f,
+                animationSpec = tween(200, easing = NivaEasing),
+                label = "colChev_${ch.id}"
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleChapter(ch.id) }
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = ch.label.uppercase(Locale.US),
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.5.sp,
+                        letterSpacing = 1.1.sp,
+                        color = p.ink
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "$nonZero/${chNutrients.size}",
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = p.acc
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = p.inkSub,
+                    modifier = Modifier
+                        .size(19.dp)
+                        .graphicsLayer { rotationZ = chevronRot }
+                )
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                thickness = 0.75.dp,
+                color = p.hairline
+            )
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isOpen,
+                enter = fadeIn(tween(160, easing = NivaEasing)) + expandVertically(tween(200, easing = NivaEasing)),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(160, easing = FastOutSlowInEasing))
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    visible.forEachIndexed { idx, meta ->
+                        val isLast = idx == visible.lastIndex
+                        val adjustedDepth = when (ch.id) {
+                            "vitamins" -> if (meta.code in VITAMIN_SUBCOMPONENTS) 1 else 0
+                            "minerals" -> (meta.depth - 1).coerceAtLeast(0)
+                            else -> meta.depth
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onTapNutrient(meta.code) }
+                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                        ) {
+                            val isPartialVitA = meta.code in setOf("retol", "cartbeq", "cartb", "carta", "crypxb") &&
+                                getValue("vita") > 1e-6 &&
+                                (getValue("retol") + getValue("cartbeq") / 12.0) < getValue("vita") * 0.78
+                            NutrientMetricRow(
+                                meta = meta,
+                                rawVal = getValue(meta.code),
+                                profileKey = profileKey,
+                                useKcal = useKcal,
+                                indentDepth = adjustedDepth,
+                                onClick = null,
+                                trpVal = getValue("trp"),
+                                isPartialBreakdown = isPartialVitA
+                            )
+                        }
+                        if (isLast) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                thickness = 0.75.dp,
+                                color = p.hairline
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fun LazyListScope.edgeToEdgeNutrientAccordions(
     db: IfctDatabase,
     getValue: (String) -> Double,
