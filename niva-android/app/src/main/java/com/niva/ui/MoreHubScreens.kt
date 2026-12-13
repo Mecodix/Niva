@@ -1550,6 +1550,7 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 color = p.ink
                             )
                             Column(modifier = Modifier.weight(1f, fill = false)) {
+                                var nutWordWidthPx by remember(commonName) { mutableStateOf(0f) }
                                 Text(
                                     text = commonName,
                                     fontFamily = NivaFonts.Signature,
@@ -1559,24 +1560,27 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     lineHeight = 34.sp,
                                     color = p.acc,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { nutWordWidthPx = it.size.width.toFloat() }
                                 )
                                 Canvas(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
-                                        .offset(y = (-4).dp)
+                                        .offset(y = (-3).dp)
                                 ) {
-                                    val w = size.width.coerceAtMost(140.dp.toPx())
-                                    val path = Path().apply {
-                                        moveTo(0f, size.height * 0.85f)
-                                        quadraticTo(w * 0.48f, 0f, w, size.height * 0.72f)
+                                    val w = if (nutWordWidthPx > 0f) nutWordWidthPx.coerceAtMost(size.width) else size.width
+                                    if (w > 4f) {
+                                        val path = Path().apply {
+                                            moveTo(0f, size.height * 0.82f)
+                                            quadraticTo(w * 0.48f, 0.05f * size.height, w, size.height * 0.70f)
+                                        }
+                                        drawPath(
+                                            path = path,
+                                            color = p.acc,
+                                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                        )
                                     }
-                                    drawPath(
-                                        path = path,
-                                        color = p.acc,
-                                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                                    )
                                 }
                             }
                         }
@@ -1632,79 +1636,134 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
 
                 Spacer(Modifier.height(18.dp))
 
-                // Clean Accent-Consistent Nutrient Pills (zero colored dots)
+                val nutSearchFocusRequester = remember { FocusRequester() }
+                val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+                // Clean Nutrient Pills + pinned custom-drawn circular Search icon on the right
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(end = 20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    colorPicks.forEach { (code, label, _) ->
-                        val active = ui.leaderNutrient == code
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) p.acc else p.tonal1)
-                                .border(
-                                    width = 0.75.dp,
-                                    color = if (active) p.acc else p.hairline,
-                                    shape = RoundedCornerShape(50)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 20.dp, end = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        colorPicks.forEach { (code, label, _) ->
+                            val active = ui.leaderNutrient == code && !nutSearchActive
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) p.acc else p.tonal1)
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = if (active) p.acc else p.hairline,
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.setLeaderNutrient(code)
+                                        nutSearchActive = false
+                                        nutQuery = ""
+                                        focusManager.clearFocus()
+                                        keyboardController?.hide()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = if (active) p.accInk else p.inkSub
                                 )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.setLeaderNutrient(code)
-                                    nutSearchActive = false
-                                    nutQuery = ""
-                                    focusManager.clearFocus()
-                                }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 13.sp,
-                                color = if (active) p.accInk else p.inkSub
-                            )
+                            }
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    // Pinned high-craft circular search button (always reachable, never double-highlights)
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (nutSearchActive) p.acc else p.tonal1)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (nutSearchActive) p.acc.copy(alpha = 0.16f) else p.tonal1)
                             .border(
                                 width = 0.75.dp,
-                                color = if (nutSearchActive) p.acc else p.hairline,
-                                shape = RoundedCornerShape(50)
+                                color = if (nutSearchActive) p.acc.copy(alpha = 0.45f) else p.hairline,
+                                shape = CircleShape
                             )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                nutSearchActive = !nutSearchActive
-                            }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                                if (nutSearchActive) {
+                                    nutSearchActive = false
+                                    nutQuery = ""
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                } else {
+                                    nutSearchActive = true
+                                }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Search, "All nutrients", tint = if (nutSearchActive) p.accInk else p.inkDim, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = "All ${ui.db?.nutrients?.size ?: 209}",
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = if (nutSearchActive) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 13.sp,
-                            color = if (nutSearchActive) p.accInk else p.inkSub
-                        )
+                        androidx.compose.foundation.Canvas(modifier = Modifier.size(16.dp)) {
+                            val strokeW = 1.75.dp.toPx()
+                            val tint = if (nutSearchActive) p.acc else p.inkSub
+                            if (nutSearchActive) {
+                                val pad = size.width * 0.20f
+                                drawLine(
+                                    color = tint,
+                                    start = Offset(pad, pad),
+                                    end = Offset(size.width - pad, size.height - pad),
+                                    strokeWidth = strokeW,
+                                    cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = tint,
+                                    start = Offset(size.width - pad, pad),
+                                    end = Offset(pad, size.height - pad),
+                                    strokeWidth = strokeW,
+                                    cap = StrokeCap.Round
+                                )
+                            } else {
+                                val r = size.minDimension * 0.34f
+                                val cx = size.width * 0.43f
+                                val cy = size.height * 0.43f
+                                drawCircle(
+                                    color = tint,
+                                    radius = r,
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = strokeW)
+                                )
+                                drawLine(
+                                    color = tint,
+                                    start = Offset(cx + r * 0.72f, cy + r * 0.72f),
+                                    end = Offset(size.width * 0.90f, size.height * 0.90f),
+                                    strokeWidth = strokeW,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
                     }
                 }
 
-                // Expandable 209-Nutrient Search Drawer (revealed cleanly on tap)
+                // Expandable 209-Nutrient Search Drawer (auto-focuses + opens keyboard immediately)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = nutSearchActive,
                     enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
                     exit = fadeOut(tween(130)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing))
                 ) {
+                    LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(70)
+                        try {
+                            nutSearchFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        } catch (_: Exception) {}
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1744,21 +1803,21 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         fontSize = 14.sp,
                                         color = p.ink
                                     ),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(nutSearchFocusRequester)
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        nutQuery = ""
-                                        nutSearchActive = false
-                                        focusManager.clearFocus()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Close, "Close", tint = p.inkSub, modifier = Modifier.size(16.dp))
+                            if (nutQuery.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable { nutQuery = "" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Close, "Clear", tint = p.inkSub, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
 
