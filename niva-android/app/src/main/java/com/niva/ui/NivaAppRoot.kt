@@ -653,7 +653,7 @@ private fun ExploreSearchTriggerBar(ui: NivaUiState, vm: NivaViewModel, onScanBa
                 if (ui.isLookingUpBarcode) {
                     CircularProgressIndicator(color = p.acc, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 } else {
-                    Icon(Icons.Rounded.QrCodeScanner, "Scan barcode", tint = p.acc, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.QrCodeScanner, "Scan barcode", tint = p.inkSub, modifier = Modifier.size(19.dp))
                 }
             }
         }
@@ -731,7 +731,7 @@ private fun ActiveSearchOverlayBar(ui: NivaUiState, vm: NivaViewModel, onScanBar
                 if (ui.isLookingUpBarcode) {
                     CircularProgressIndicator(color = p.acc, strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
                 } else {
-                    Icon(Icons.Rounded.QrCodeScanner, "Scan barcode", tint = p.acc, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.QrCodeScanner, "Scan barcode", tint = p.inkSub, modifier = Modifier.size(18.dp))
                 }
             }
             if (ui.searchSource != "packaged" && ui.searchSource != "supplements") {

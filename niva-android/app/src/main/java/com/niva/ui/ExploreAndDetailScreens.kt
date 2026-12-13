@@ -183,7 +183,7 @@ fun ThaliDetailScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 32.dp)
-                        .padding(bottom = navBottom + 48.dp),
+                        .padding(bottom = navBottom + 128.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -755,7 +755,7 @@ fun ExploreScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(p.tonal1)
                                 .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
@@ -975,7 +975,7 @@ fun ExploreScreen(
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.5.sp,
-                                    color = p.acc,
+                                    color = p.inkSub,
                                     modifier = Modifier.clickable { vm.toggleExpandRegional() }
                                 )
                             }
@@ -994,7 +994,7 @@ fun ExploreScreen(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InlineQuantityStepper(
@@ -1008,22 +1008,31 @@ fun ExploreScreen(
                     onDirectChange = { vm.setGrams(it) }
                 )
                 presets.forEach { preset ->
-                    NivaChip(
-                        active = ui.grams == preset.grams,
-                        onClick = {
-                            focusManager.clearFocus()
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.setGrams(preset.grams)
-                        },
-                        modifier = Modifier.height(32.dp)
+                    val isSelected = ui.grams == preset.grams
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) p.tonal2 else p.tonal1)
+                            .border(
+                                width = if (isSelected) 1.dp else 0.75.dp,
+                                color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable {
+                                focusManager.clearFocus()
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.setGrams(preset.grams)
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = preset.label,
                             fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = if (ui.grams == preset.grams) p.accInk else p.inkSub,
-                            modifier = Modifier.padding(horizontal = 11.dp)
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = if (isSelected) p.ink else p.inkSub
                         )
                     }
                 }
@@ -1070,15 +1079,15 @@ fun ExploreScreen(
                                 Text(
                                     text = primaryEnergyUnit,
                                     fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
-                                    color = p.acc
+                                    color = p.inkSub
                                 )
                                 Spacer(Modifier.width(3.dp))
                                 Icon(
                                     imageVector = Icons.Rounded.SwapHoriz,
                                     contentDescription = "Switch kcal / kJ",
-                                    tint = p.acc.copy(alpha = 0.8f),
+                                    tint = p.inkDim,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -1810,13 +1819,20 @@ fun NutrientMetricRow(
                 pct >= 1.0 -> "$animPctInt%"
                 else -> rda.pctStr.ifEmpty { "—" }
             }
+            val pctTextColor = when {
+                pct == null -> p.inkDim
+                rda?.overUl == true -> p.danger
+                rda?.nearUl == true -> p.warn
+                pct.roundToInt() >= 100 -> p.good
+                else -> p.inkSub
+            }
             Text(
                 text = displayPctStr,
                 fontFamily = NivaFonts.Mono,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.5.sp,
                 letterSpacing = (-0.3).sp,
-                color = if (pct != null) barColor else p.inkDim
+                color = pctTextColor
             )
         }
 
