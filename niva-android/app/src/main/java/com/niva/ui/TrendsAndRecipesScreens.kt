@@ -846,7 +846,46 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                             vm.navigateBack()
                         }
                     },
-                    trailing = if (!showEditor && savedRecipes.isNotEmpty()) {
+                    trailing = if (showEditor) {
+                        {
+                            val canSave = recipeName.isNotBlank() && ingredients.isNotEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (canSave) p.accBg else p.tonal1)
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = if (canSave) p.acc.copy(alpha = 0.45f) else p.hairline,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable(enabled = canSave) {
+                                        focusManager.clearFocus()
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        vm.saveMultiIngredientRecipe(
+                                            name = recipeName,
+                                            servings = servings,
+                                            ingredients = ingredients.toList(),
+                                            cookingMethod = cookingMethod,
+                                            measuredCookedGrams = measuredCooked,
+                                            addToLogNow = editingRecipeCode == null,
+                                            editingCode = editingRecipeCode
+                                        )
+                                        showEditor = false
+                                    }
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Save",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (canSave) p.acc else p.inkDim
+                                )
+                            }
+                        }
+                    } else if (savedRecipes.isNotEmpty()) {
                         {
                             Box(
                                 modifier = Modifier
@@ -1164,53 +1203,40 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
 
                             Spacer(Modifier.height(16.dp))
 
-                            // Ingredients Header + Direct Main Search Trigger
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("INGREDIENTS", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.8.sp, color = p.inkDim)
-                                if (ingredients.isNotEmpty()) {
-                                    Text(
-                                        text = "${ingredients.size} added, ${rawTotalGrams}g raw",
-                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFeatureSettings = "tnum", color = p.inkDim)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
+                            // Ingredients Header with clean inline "+" trigger (matching Home meal headers)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(p.tonal1)
-                                    .border(1.dp, p.hairline, RoundedCornerShape(50))
                                     .clickable {
                                         focusManager.clearFocus()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         vm.openRecipeIngredientPicker()
                                     }
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Text("INGREDIENTS", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, letterSpacing = 0.9.sp, color = p.inkDim)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Add, null, tint = p.acc, modifier = Modifier.size(19.dp))
-                                    Text(
-                                        text = "Add Ingredient",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = p.ink
-                                    )
+                                    if (ingredients.isNotEmpty()) {
+                                        Text(
+                                            text = "${ingredients.size} added, ${rawTotalGrams}g raw",
+                                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFeatureSettings = "tnum", color = p.inkSub)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier.size(28.dp).clip(CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Add, "Add ingredient", tint = p.inkSub, modifier = Modifier.size(18.dp))
+                                    }
                                 }
-
                             }
-                            Spacer(Modifier.height(8.dp))
+                            HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+                            Spacer(Modifier.height(4.dp))
                         }
                     }
 
@@ -1218,12 +1244,19 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                     if (ingredients.isEmpty()) {
                         item(key = "rec_no_ing") {
                             Text(
-                                text = "Add raw or cooked ingredients above — nutrients and cooked yield update live.",
+                                text = "Tap + to add raw or cooked ingredients — nutrients and cooked yield update live.",
                                 fontFamily = NivaFonts.Manrope,
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
                                 color = p.inkDim,
-                                modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        focusManager.clearFocus()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.openRecipeIngredientPicker()
+                                    }
+                                    .padding(top = 10.dp, bottom = 14.dp)
                             )
                         }
                     } else {
@@ -1409,61 +1442,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
 
                 TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = editorListState.firstVisibleItemIndex > 0 || editorListState.firstVisibleItemScrollOffset > 2)
 
-                // Pinned Bottom Primary Capsule CTA
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, p.bg.copy(alpha = 0.92f), p.bg)
-                            )
-                        )
-                        .navigationBarsPadding()
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 14.dp)
-                ) {
-                    val canSave = recipeName.isNotBlank() && ingredients.isNotEmpty()
-                    val ctaBg by animateColorAsState(
-                        targetValue = if (canSave) p.acc else if (p.isDark) Color(0xFF232220) else p.tonal2,
-                        animationSpec = tween(200, easing = FastOutSlowInEasing),
-                        label = "recCtaBg"
-                    )
-                    val ctaInk by animateColorAsState(
-                        targetValue = if (canSave) p.accInk else p.inkDim,
-                        animationSpec = tween(200, easing = FastOutSlowInEasing),
-                        label = "recCtaInk"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(ctaBg)
-                            .clickable(enabled = canSave) {
-                                focusManager.clearFocus()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                vm.saveMultiIngredientRecipe(
-                                    name = recipeName,
-                                    servings = servings,
-                                    ingredients = ingredients.toList(),
-                                    cookingMethod = cookingMethod,
-                                    measuredCookedGrams = measuredCooked,
-                                    addToLogNow = editingRecipeCode == null,
-                                    editingCode = editingRecipeCode
-                                )
-                                showEditor = false
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (editingRecipeCode != null) (if (canSave) "Save Changes (${ingredients.size})" else "Save Changes") else (if (canSave) "Save & Log Recipe (${ingredients.size})" else "Save & Log Recipe"),
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = ctaInk
-                        )
-                    }
-                }
+
             }
         }
         }
