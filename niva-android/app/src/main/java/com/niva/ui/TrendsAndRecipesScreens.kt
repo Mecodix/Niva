@@ -864,10 +864,10 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         vm.saveMultiIngredientRecipe(
                                             name = recipeName,
-                                            servings = servings,
+                                            servings = (servingsText.toIntOrNull() ?: 1).coerceIn(1, 20),
                                             ingredients = ingredients.toList(),
                                             cookingMethod = cookingMethod,
-                                            measuredCookedGrams = measuredCooked,
+                                            measuredCookedGrams = cookedWeightText.toIntOrNull()?.takeIf { it > 0 },
                                             addToLogNow = editingRecipeCode == null,
                                             editingCode = editingRecipeCode
                                         )
