@@ -3196,10 +3196,11 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     Text(
                                         text = String.format(Locale.US, "%,d", animKcal),
                                         style = TextStyle(
-                                            fontFamily = NivaFonts.Signature,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 42.sp,
-                                            lineHeight = 44.sp,
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 44.sp,
+                                            lineHeight = 46.sp,
+                                            letterSpacing = (-1.5).sp,
                                             fontFeatureSettings = "tnum",
                                             color = p.ink
                                         )

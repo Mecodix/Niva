@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,7 +71,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -336,7 +343,7 @@ fun ThaliHomeScreen(
                     }
 
                     // Directly linked Expandable "Close Your Gaps" Drawer on unified canvas
-                    if (ui.topDeficits.isNotEmpty()) {
+                    if (ui.thali.isNotEmpty() && ui.topDeficits.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         val chevronRot: Float by animateFloatAsState(
                             targetValue = if (ui.gapsExpanded) 180f else 0f,
@@ -715,32 +722,63 @@ fun ThaliHomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 16.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(p.tonal1)
-                            .border(0.75.dp, p.hairline, RoundedCornerShape(14.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.copyPreviousDayToCurrent()
                             }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Repeat previous day",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                color = p.ink
-                            )
-                            Text(
-                                text = "Copy all meals from your last logged day",
-                                fontFamily = NivaFonts.Manrope,
-                                fontSize = 12.5.sp,
-                                color = p.inkDim
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            // Custom minimalist repeat-arc vector art blended directly into the canvas
+                            Canvas(modifier = Modifier.size(22.dp)) {
+                                val sw = 1.65.dp.toPx()
+                                val inset = sw * 1.4f
+                                val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                                drawArc(
+                                    color = p.inkSub,
+                                    startAngle = -55f,
+                                    sweepAngle = 285f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                                )
+                                val arrow = Path().apply {
+                                    moveTo(size.width * 0.24f, size.height * 0.16f)
+                                    lineTo(size.width * 0.21f, size.height * 0.36f)
+                                    lineTo(size.width * 0.41f, size.height * 0.33f)
+                                }
+                                drawPath(
+                                    path = arrow,
+                                    color = p.inkSub,
+                                    style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                )
+                                drawCircle(
+                                    color = p.acc,
+                                    radius = 2.1.dp.toPx(),
+                                    center = Offset(size.width * 0.5f, size.height * 0.5f)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Repeat previous day",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = p.ink
+                                )
+                                Text(
+                                    text = "Copy meals from your last logged day",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 12.5.sp,
+                                    color = p.inkDim
+                                )
+                            }
                         }
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
