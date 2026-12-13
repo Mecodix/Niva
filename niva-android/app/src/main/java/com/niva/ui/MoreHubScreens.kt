@@ -847,15 +847,48 @@ fun MoreHubScreen(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Includes daily logs, custom foods, recipes, targets & theme",
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
-                    color = p.inkDim
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 2.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    androidx.compose.foundation.Canvas(
+                        modifier = Modifier.width(26.dp).height(18.dp)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val tipY = h * 0.56f
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                        val curve = Path().apply {
+                            moveTo(w * 0.16f, 0f)
+                            cubicTo(w * 0.14f, tipY, w * 0.42f, tipY, w * 0.86f, tipY)
+                        }
+                        drawPath(
+                            path = curve,
+                            color = p.acc.copy(alpha = 0.82f),
+                            style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash)
+                        )
+                        val head = Path().apply {
+                            moveTo(w * 0.68f, tipY - h * 0.22f)
+                            lineTo(w * 0.90f, tipY)
+                            lineTo(w * 0.68f, tipY + h * 0.22f)
+                        }
+                        drawPath(
+                            path = head,
+                            color = p.acc.copy(alpha = 0.92f),
+                            style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = "Backs up Daily Logs, Custom Foods, Recipes, Targets & Theme",
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        color = p.inkDim,
+                        modifier = Modifier.weight(1f).padding(top = 2.dp)
+                    )
+                }
 
                 Spacer(Modifier.height(18.dp))
                 HorizontalDivider(thickness = 0.6.dp, color = p.sep)
