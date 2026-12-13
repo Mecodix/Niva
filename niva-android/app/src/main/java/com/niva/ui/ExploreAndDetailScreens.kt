@@ -86,6 +86,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.niva.model.ChapterSpec
@@ -779,9 +783,17 @@ fun ExploreScreen(
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "splitLogInk"
                         )
+                        var pillWidthPx by remember { mutableStateOf(0) }
+                        val density = LocalDensity.current
+                        val chevronRot by animateFloatAsState(
+                            targetValue = if (mealMenuOpen) 180f else 0f,
+                            animationSpec = spring(dampingRatio = 1f, stiffness = 460f),
+                            label = "mealChevRot"
+                        )
                         Box {
                             Row(
                                 modifier = Modifier
+                                    .onGloballyPositioned { pillWidthPx = it.size.width }
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(splitBg)
@@ -852,33 +864,54 @@ fun ExploreScreen(
                                         imageVector = Icons.Rounded.ExpandMore,
                                         contentDescription = "Choose meal",
                                         tint = splitInk.copy(alpha = 0.80f),
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .graphicsLayer { rotationZ = chevronRot }
                                     )
                                 }
                             }
+                            val menuWidth = with(density) { pillWidthPx.toDp() }.coerceAtLeast(136.dp)
                             DropdownMenu(
                                 expanded = mealMenuOpen,
                                 onDismissRequest = { mealMenuOpen = false },
-                                containerColor = p.tonal1
+                                offset = DpOffset(0.dp, 6.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                containerColor = p.tonal1,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 10.dp,
+                                border = BorderStroke(0.75.dp, p.hairline),
+                                modifier = Modifier.width(menuWidth)
                             ) {
                                 MealSlot.values().forEach { slot ->
                                     val selected = slot == ui.activeMealSlot
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = slot.label,
-                                                fontFamily = NivaFonts.Manrope,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 13.5.sp,
-                                                color = if (selected) p.acc else p.ink
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                mealMenuOpen = false
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                vm.setActiveMealSlot(slot)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = slot.label,
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            color = if (selected) p.acc else p.inkSub
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = p.acc,
+                                                modifier = Modifier.size(14.dp)
                                             )
-                                        },
-                                        onClick = {
-                                            mealMenuOpen = false
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.setActiveMealSlot(slot)
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
