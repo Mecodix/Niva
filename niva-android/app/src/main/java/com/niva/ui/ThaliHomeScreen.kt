@@ -152,15 +152,15 @@ fun ThaliHomeScreen(
     val rawKcal = (totalKj / 4.184).roundToInt()
     val totalKcal: Int by animateIntAsState(
         targetValue = rawKcal,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
         label = "homeKcalAnim"
     )
     val protG = ui.thaliTotals["protcnt"] ?: 0.0
     val carbG = ui.thaliTotals["choavldf"] ?: 0.0
     val fatG = ui.thaliTotals["fatce"] ?: 0.0
-    val animProt: Float by animateFloatAsState(protG.toFloat(), tween(340, easing = FastOutSlowInEasing), label = "animP")
-    val animCarb: Float by animateFloatAsState(carbG.toFloat(), tween(340, easing = FastOutSlowInEasing), label = "animC")
-    val animFat: Float by animateFloatAsState(fatG.toFloat(), tween(340, easing = FastOutSlowInEasing), label = "animF")
+    val animProt: Float by animateFloatAsState(protG.toFloat(), spring(dampingRatio = 1f, stiffness = 420f), label = "animP")
+    val animCarb: Float by animateFloatAsState(carbG.toFloat(), spring(dampingRatio = 1f, stiffness = 420f), label = "animC")
+    val animFat: Float by animateFloatAsState(fatG.toFloat(), spring(dampingRatio = 1f, stiffness = 420f), label = "animF")
 
     val macroCal = protG * 4.0 + carbG * 4.0 + fatG * 9.0
     val pPct = if (macroCal > 0) ((protG * 4.0 / macroCal) * 100.0).roundToInt() else 0
@@ -168,11 +168,11 @@ fun ThaliHomeScreen(
     val fPct = if (macroCal > 0) (100 - pPct - cPct).coerceAtLeast(0) else 0
     val totalMicros = IfctConstants.CORE_MICROS.size
     val microPct = ui.microScorePct
-    val animMicroCount: Int by animateIntAsState(ui.microsMetCount, tween(340, easing = FastOutSlowInEasing), label = "animMicroC")
-    val animMicroPct: Int by animateIntAsState(microPct, tween(340, easing = FastOutSlowInEasing), label = "animMicroPct")
+    val animMicroCount: Int by animateIntAsState(ui.microsMetCount, spring(dampingRatio = 1f, stiffness = 420f), label = "animMicroC")
+    val animMicroPct: Int by animateIntAsState(microPct, spring(dampingRatio = 1f, stiffness = 420f), label = "animMicroPct")
     val animMicroBar: Float by animateFloatAsState(
         targetValue = (microPct / 100f).coerceIn(0f, 1f),
-        animationSpec = tween(380, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 380f),
         label = "animMicroBar"
     )
 

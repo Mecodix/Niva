@@ -638,7 +638,7 @@ fun ExploreScreen(
     val energyRaw = IfctMath.scaledValue(food, "enerc", ui.grams).coerceAtLeast(0.0)
     val animEnergyRaw: Float by animateFloatAsState(
         targetValue = energyRaw.toFloat(),
-        animationSpec = tween(durationMillis = 250, easing = NivaEasing),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
         label = "expEnergyRaw"
     )
     val safeAnimEnergy = animEnergyRaw.toDouble().coerceAtLeast(0.0)
@@ -1050,8 +1050,7 @@ fun ExploreScreen(
                 ) {
                     Column {
                         Row(
-                            verticalAlignment = Alignment.Bottom,
-                            modifier = Modifier.animateContentSize(animationSpec = tween(220, easing = NivaEasing))
+                            verticalAlignment = Alignment.Bottom
                         ) {
                             Text(
                                 text = primaryEnergyText,
@@ -1097,9 +1096,9 @@ fun ExploreScreen(
                     NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
                 }
 
-                val animExpProt: Float by animateFloatAsState(protG.toFloat().coerceAtLeast(0f), tween(250, easing = NivaEasing), label = "expP")
-                val animExpCarb: Float by animateFloatAsState(carbG.toFloat().coerceAtLeast(0f), tween(250, easing = NivaEasing), label = "expC")
-                val animExpFat: Float by animateFloatAsState(fatG.toFloat().coerceAtLeast(0f), tween(250, easing = NivaEasing), label = "expF")
+                val animExpProt: Float by animateFloatAsState(protG.toFloat().coerceAtLeast(0f), spring(dampingRatio = 1f, stiffness = 420f), label = "expP")
+                val animExpCarb: Float by animateFloatAsState(carbG.toFloat().coerceAtLeast(0f), spring(dampingRatio = 1f, stiffness = 420f), label = "expC")
+                val animExpFat: Float by animateFloatAsState(fatG.toFloat().coerceAtLeast(0f), spring(dampingRatio = 1f, stiffness = 420f), label = "expF")
                 Spacer(Modifier.height(14.dp))
                 MacroHairlineStrip(
                     animExpProt.toDouble().coerceAtLeast(0.0), pPct,
@@ -1675,13 +1674,18 @@ fun NutrientMetricRow(
     val displayName = IfctMath.commonNutrientName(meta.code, meta.name)
     val chemSub = IfctMath.chemicalNutrientSub(meta.code)
     val isUnassayed = (meta.code == "vitb12" || meta.code == "choln") && rawVal <= 0.0
-    val fmt = IfctMath.formatNutrient(meta.code, rawVal, meta, useKcal)
+    val animRawVal: Float by animateFloatAsState(
+        targetValue = rawVal.toFloat().coerceAtLeast(0f),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
+        label = "nutVal_${meta.code}"
+    )
+    val fmt = IfctMath.formatNutrient(meta.code, animRawVal.toDouble(), meta, useKcal)
     val rda = if (isUnassayed) null else IfctMath.getRdaInfo(meta.code, rawVal, meta, profileKey, useKcal, trpVal = trpVal)
     val pct = rda?.pct
     val targetBarFraction = ((pct ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
     val barFraction: Float by animateFloatAsState(
         targetValue = targetBarFraction,
-        animationSpec = tween(360, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 380f),
         label = "nutBar_${meta.code}"
     )
     val targetBarColor = when {
@@ -1692,12 +1696,12 @@ fun NutrientMetricRow(
     }
     val barColor by animateColorAsState(
         targetValue = targetBarColor,
-        animationSpec = tween(280),
+        animationSpec = tween(220),
         label = "nutCol_${meta.code}"
     )
     val animPctInt: Int by animateIntAsState(
         targetValue = (pct ?: 0.0).roundToInt(),
-        animationSpec = tween(340, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
         label = "nutPct_${meta.code}"
     )
 
