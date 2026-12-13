@@ -104,6 +104,7 @@ import com.niva.ui.theme.NivaBowlArc
 import com.niva.ui.theme.NivaChip
 import com.niva.ui.theme.NivaEasing
 import com.niva.ui.theme.NivaFonts
+import com.niva.ui.theme.RollingNumberText
 import com.niva.ui.theme.NivaSurface
 import com.niva.ui.theme.LocalNivaPalette
 import com.niva.ui.theme.TopScrollFade
