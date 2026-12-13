@@ -98,6 +98,7 @@ import com.niva.model.ThaliEntry
 import com.niva.ui.theme.FoodMetaText
 import com.niva.ui.theme.NivaBowlArc
 import com.niva.ui.theme.NivaChip
+import com.niva.ui.theme.NivaEasing
 import com.niva.ui.theme.NivaFonts
 import com.niva.ui.theme.LocalNivaPalette
 import kotlinx.coroutines.delay
