@@ -152,6 +152,7 @@ fun ThaliDetailScreen(
     var insightsExpanded by remember { mutableStateOf(false) }
 
     val detailListState = rememberLazyListState()
+    LaunchedEffect(ui.selectedDateIso) { detailListState.scrollToItem(0) }
     val isScrolled = detailListState.firstVisibleItemIndex > 0 || detailListState.firstVisibleItemScrollOffset > 40
 
     Column(
@@ -621,6 +622,10 @@ fun ExploreScreen(
     val listState = rememberLazyListState()
     val db = ui.db ?: return
     val food = ui.foodsByCode[ui.selectedCode] ?: ui.allFoods.firstOrNull() ?: return
+
+    LaunchedEffect(food.code) {
+        listState.scrollToItem(0)
+    }
 
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) focusManager.clearFocus()

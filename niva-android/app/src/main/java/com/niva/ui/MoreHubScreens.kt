@@ -1392,6 +1392,7 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
     val maxScore = ranked.firstOrNull()?.second?.takeIf { it > 0.0 } ?: 1.0
 
     val lbListState = rememberLazyListState()
+    LaunchedEffect(ui.leaderNutrient, ui.leaderBasis) { lbListState.scrollToItem(0) }
     LaunchedEffect(ui.leaderBasis, ui.leaderNutrient, ui.leaderDiet) {
         lbListState.scrollToItem(0)
     }
@@ -2449,6 +2450,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
 
         }
 
+        LaunchedEffect(showEditor) { listState.scrollToItem(0) }
         AnimatedContent(
             targetState = showEditor,
             transitionSpec = {

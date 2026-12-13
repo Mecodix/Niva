@@ -382,14 +382,23 @@ fun NivaAppRoot(
                                 ) {}
                         ) {
                             val routeToRender = if (ui.subRoute != SubRoute.NONE) ui.subRoute else lastSubRoute
-                            when (routeToRender) {
-                                SubRoute.THALI_DETAIL -> ThaliDetailScreen(ui, vm)
-                                SubRoute.LEADERBOARD -> LeaderboardScreen(ui, vm)
-                                SubRoute.CUSTOM -> CustomFoodsScreen(ui, vm)
-                                SubRoute.PROFILE -> ProfileAndDataScreen(ui, vm)
-                                SubRoute.TRENDS -> TrendsScreen(ui, vm)
-                                SubRoute.RECIPES -> RecipeBuilderScreen(ui, vm)
-                                SubRoute.NONE -> Unit
+                            AnimatedContent(
+                                targetState = routeToRender,
+                                transitionSpec = {
+                                    (slideInHorizontally(tween(280, easing = NivaEasing)) { it / 4 } + fadeIn(tween(210, easing = NivaEasing))) togetherWith
+                                        (slideOutHorizontally(tween(220, easing = NivaEasing)) { -it / 6 } + fadeOut(tween(160, easing = NivaEasing)))
+                                },
+                                label = "subRouteSwap"
+                            ) { activeRoute ->
+                                when (activeRoute) {
+                                    SubRoute.THALI_DETAIL -> ThaliDetailScreen(ui, vm)
+                                    SubRoute.LEADERBOARD -> LeaderboardScreen(ui, vm)
+                                    SubRoute.CUSTOM -> CustomFoodsScreen(ui, vm)
+                                    SubRoute.PROFILE -> ProfileAndDataScreen(ui, vm)
+                                    SubRoute.TRENDS -> TrendsScreen(ui, vm)
+                                    SubRoute.RECIPES -> RecipeBuilderScreen(ui, vm)
+                                    SubRoute.NONE -> Unit
+                                }
                             }
                         }
                     }

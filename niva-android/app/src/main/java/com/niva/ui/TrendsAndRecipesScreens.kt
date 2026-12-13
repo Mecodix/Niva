@@ -908,6 +908,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
             }
         }
 
+        LaunchedEffect(showEditor) { if (showEditor) editorListState.scrollToItem(0) }
         AnimatedContent(
             targetState = showEditor,
             transitionSpec = {
