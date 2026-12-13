@@ -438,10 +438,11 @@ fun ThaliDetailScreen(
                 expandedNutrientCode = if (expandedNutrientCode == code) null else code
             },
             expandedNutrientCode = expandedNutrientCode,
-            expandedContent = { meta ->
+            expandedContent = { meta, depth ->
                 InlineNutrientContributors(
                     meta = meta,
                     ui = ui,
+                    indentDepth = depth,
                     onInspectFood = { food, grams -> vm.openFoodInExplore(food.code, grams) },
                     onOpenLeaderboard = { vm.openLeaderboardForNutrient(meta.code) }
                 )
@@ -458,6 +459,7 @@ fun ThaliDetailScreen(
 private fun InlineNutrientContributors(
     meta: NutrientMeta,
     ui: NivaUiState,
+    indentDepth: Int = 0,
     onInspectFood: (FoodItem, Int) -> Unit,
     onOpenLeaderboard: () -> Unit
 ) {
@@ -475,10 +477,11 @@ private fun InlineNutrientContributors(
     var barsVisible by remember(meta.code) { mutableStateOf(false) }
     LaunchedEffect(meta.code) { barsVisible = true }
 
+    val startPad = 20.dp + (indentDepth.coerceAtMost(3) * 14).dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, bottom = 14.dp)
+            .padding(start = startPad, end = 20.dp, bottom = 14.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(p.tonal1)
             .border(0.75.dp, p.hairline, RoundedCornerShape(14.dp))
@@ -1521,7 +1524,7 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
     onToggleChapter: (String) -> Unit,
     onTapNutrient: (String) -> Unit,
     expandedNutrientCode: String? = null,
-    expandedContent: (@Composable (NutrientMeta) -> Unit)? = null
+    expandedContent: (@Composable (NutrientMeta, Int) -> Unit)? = null
 ) {
     IfctConstants.CHAPTERS.forEachIndexed { _, ch ->
         val chNutrients = (db.nutrientsByChapter[ch.id] ?: emptyList())
@@ -1626,7 +1629,7 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
                             enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
                             exit = fadeOut(tween(130)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing))
                         ) {
-                            expandedContent(meta)
+                            expandedContent(meta, adjustedDepth)
                         }
                     }
                     if (isLast) {
