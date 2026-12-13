@@ -400,16 +400,10 @@ fun ThaliHomeScreen(
                                 ui = ui,
                                 onDietChange = { vm.setGapDiet(it) },
                                 onBudgetChange = { vm.setGapCalBudget(it) },
-                                onMealChange = { vm.setActiveMealSlot(it) },
                                 onTapDeficit = { nutCode ->
                                     focusManager.clearFocus()
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.openLeaderboardForNutrient(nutCode, ui.gapDiet)
-                                },
-                                onAddFood = { sug ->
-                                    focusManager.clearFocus()
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    vm.addToThali(sug.food.code, sug.servingGrams)
                                 },
                                 onInspectFood = { sug ->
                                     focusManager.clearFocus()
@@ -1171,9 +1165,7 @@ private fun CloseYourGapsInlineContent(
     ui: NivaUiState,
     onDietChange: (String) -> Unit,
     onBudgetChange: (Int) -> Unit,
-    onMealChange: (MealSlot) -> Unit,
     onTapDeficit: (String) -> Unit,
-    onAddFood: (GapSuggestion) -> Unit,
     onInspectFood: (GapSuggestion) -> Unit,
     onSkipFood: (GapSuggestion) -> Unit
 ) {
@@ -1183,10 +1175,10 @@ private fun CloseYourGapsInlineContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Filter strip + Dynamic FlowRow deficit chips (zero clipping or truncation)
+        // Quiet filter strip (borderless soft tonal chips, zero meal/box clutter)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1203,42 +1195,49 @@ private fun CloseYourGapsInlineContent(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val nextDiet = when (ui.gapDiet) { "veg" -> "egg"; "egg" -> "all"; else -> "veg" }
                 val dietLabel = when (ui.gapDiet) { "veg" -> "Veg"; "egg" -> "Egg"; else -> "All" }
-                NivaChip(backgroundColor = p.tonal1, onClick = { onDietChange(nextDiet) }, modifier = Modifier.height(26.dp).border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))) {
-                    Text(dietLabel, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = p.inkSub, modifier = Modifier.padding(horizontal = 9.dp))
+                NivaChip(backgroundColor = p.tonal1, onClick = { onDietChange(nextDiet) }, modifier = Modifier.height(26.dp)) {
+                    Text(dietLabel, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.inkSub, modifier = Modifier.padding(horizontal = 10.dp))
                 }
                 val nextBudget = when (ui.gapCalBudget) { 150 -> 250; 250 -> 400; 400 -> 9999; else -> 150 }
                 val budgetLabel = if (ui.gapCalBudget >= 9000) "Any kcal" else "≤${ui.gapCalBudget} kcal"
-                NivaChip(backgroundColor = p.tonal1, onClick = { onBudgetChange(nextBudget) }, modifier = Modifier.height(26.dp).border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))) {
-                    Text(budgetLabel, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = p.inkSub, modifier = Modifier.padding(horizontal = 9.dp))
-                }
-                val meals = MealSlot.values()
-                val nextMeal = meals[(meals.indexOf(ui.activeMealSlot) + 1) % meals.size]
-                NivaChip(backgroundColor = p.acc.copy(alpha = 0.14f), onClick = { onMealChange(nextMeal) }, modifier = Modifier.height(26.dp).border(0.75.dp, p.acc.copy(alpha = 0.35f), RoundedCornerShape(10.dp))) {
-                    Text(ui.activeMealSlot.label, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = p.acc, modifier = Modifier.padding(horizontal = 9.dp))
+                NivaChip(backgroundColor = p.tonal1, onClick = { onBudgetChange(nextBudget) }, modifier = Modifier.height(26.dp)) {
+                    Text(budgetLabel, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.inkSub, modifier = Modifier.padding(horizontal = 10.dp))
                 }
             }
         }
 
+        // Borderless inline deficit strip (reads as quiet info, tappable to browse Top Foods)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             items(ui.topDeficits, key = { it.first }) { (code, pct) ->
                 val shortName = IfctMath.compactGapNutrientName(code, db?.nutrientsByCode?.get(code)?.name ?: code)
-                Box(
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(p.tonal1)
-                        .border(0.75.dp, p.hairline, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .clickable { onTapDeficit(code) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "$shortName $pct%",
+                        text = shortName,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
                         color = p.inkSub,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "$pct%",
+                        style = TextStyle(
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            fontFeatureSettings = "tnum",
+                            color = p.inkDim
+                        ),
                         maxLines = 1
                     )
                 }
@@ -1254,97 +1253,74 @@ private fun CloseYourGapsInlineContent(
             )
         } else {
             HorizontalDivider(thickness = 0.5.dp, color = p.sep.copy(alpha = 0.65f))
-            val quickAddBg = if (p.isDark) Color(0xFF242220) else p.tonal2
             ui.gapSuggestions.forEachIndexed { idx, sug ->
+                val topGains = sug.fills.take(2).joinToString(", ") { "+${it.closedPct}% ${it.name}" }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onInspectFood(sug) }
-                        .padding(vertical = 3.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = sug.food.name,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = sug.food.name,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = p.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Text(
                                 text = "${sug.servingGrams}g  ${sug.kcal} kcal",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.5.sp,
-                                color = p.inkDim,
-                                maxLines = 1
-                            )
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            sug.fills.forEachIndexed { fIdx, fill ->
-                                val suffix = if (fIdx < sug.fills.lastIndex) "," else ""
-                                Text(
-                                    text = "+${fill.closedPct}% ${fill.name}$suffix",
+                                style = TextStyle(
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 12.5.sp,
-                                    color = p.good,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkDim
+                                ),
+                                maxLines = 1
+                            )
+                            if (topGains.isNotEmpty()) {
+                                Text(
+                                    text = topGains,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.5.sp,
+                                    color = p.good.copy(alpha = 0.88f),
                                     maxLines = 1,
-                                    softWrap = false
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable { onSkipFood(sug) },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .clickable { onSkipFood(sug) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Swap suggestion",
-                                tint = p.inkDim.copy(alpha = 0.7f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                        NivaChip(
-                            backgroundColor = quickAddBg,
-                            onClick = { onAddFood(sug) },
-                            modifier = Modifier
-                                .height(28.dp)
-                                .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
-                        ) {
-                            Text(
-                                text = "+ Add",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
-                                color = p.acc,
-                                modifier = Modifier.padding(horizontal = 10.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Swap suggestion",
+                            tint = p.inkDim.copy(alpha = 0.7f),
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
                 if (idx < ui.gapSuggestions.lastIndex) {
-                    HorizontalDivider(thickness = 0.5.dp, color = p.sep.copy(alpha = 0.65f))
+                    HorizontalDivider(thickness = 0.5.dp, color = p.sep.copy(alpha = 0.55f))
                 }
             }
             if (ui.gapDiet == "veg" && ui.topDeficits.any { it.first == "vitd" }) {
@@ -1355,6 +1331,7 @@ private fun CloseYourGapsInlineContent(
                     color = p.inkDim
                 )
             }
+            HorizontalDivider(thickness = 0.6.dp, color = p.sep)
         }
     }
 }
