@@ -59,6 +59,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -577,8 +578,23 @@ fun ThaliHomeScreen(
                         }
                     }
 
-                    if (!isMealCollapsed) {
-                    itemsIndexed(mealEntries, key = { _, entry -> "thali_${ui.selectedDateIso}_${entry.meal}_${entry.code}" }) { index, entry ->
+                    item(key = "meal_body_${ui.selectedDateIso}_${slot.id}") {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !isMealCollapsed && mealEntries.isNotEmpty(),
+                            enter = fadeIn(tween(210, easing = NivaEasing)) +
+                                expandVertically(
+                                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 400f),
+                                    expandFrom = Alignment.Top
+                                ),
+                            exit = fadeOut(tween(145, easing = NivaEasing)) +
+                                shrinkVertically(
+                                    animationSpec = tween(200, easing = NivaEasing),
+                                    shrinkTowards = Alignment.Top
+                                )
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                mealEntries.forEachIndexed { index, entry ->
+                                    key("thali_${ui.selectedDateIso}_${entry.meal}_${entry.code}") {
                         val food = ui.foodsByCode[entry.code]
                         if (food != null) {
                             val entryKey = "${entry.meal}_${entry.code}"
@@ -610,15 +626,6 @@ fun ThaliHomeScreen(
                                 modifier = Modifier
                                     .zIndex(if (isDragging) 5f else 0f)
                                     .onSizeChanged { if (it.height > 0 && !isDragging) rowHeightPx = it.height.toFloat() }
-                                    .then(
-                                        if (!isDragging) {
-                                            Modifier.animateItem(
-                                                fadeInSpec = tween(260, easing = FastOutSlowInEasing),
-                                                placementSpec = spring<IntOffset>(dampingRatio = 0.86f, stiffness = 420f),
-                                                fadeOutSpec = tween(160)
-                                            )
-                                        } else Modifier
-                                    )
                             ) {
                                 SwipeToDismissBox(
                                     state = dismissState,
@@ -690,22 +697,22 @@ fun ThaliHomeScreen(
                                 }
                             }
                         }
-                    }
+                                    }
+                                }
 
-                    if (mealMicroNote != null) {
-                        item(key = "meal_note_${ui.selectedDateIso}_${slot.id}") {
-                            Text(
-                                text = mealMicroNote,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp,
-                                lineHeight = 16.5.sp,
-                                color = p.acc.copy(alpha = 0.90f),
-                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
-                            )
+                                if (mealMicroNote != null) {
+                                    Text(
+                                        text = mealMicroNote,
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.5.sp,
+                                        color = p.acc.copy(alpha = 0.90f),
+                                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
+                                    )
+                                }
+                            }
                         }
-                    }
-
                     }
                     item(key = "meal_div_${ui.selectedDateIso}_${slot.id}") {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), thickness = 0.75.dp, color = p.sep)
