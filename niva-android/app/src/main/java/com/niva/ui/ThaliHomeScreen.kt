@@ -216,8 +216,9 @@ fun ThaliHomeScreen(
                 ) {
                     Column {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                text = String.format(Locale.US, "%,d", totalKcal),
+                            RollingNumberText(
+                                text = String.format(Locale.US, "%,d", rawKcal),
+                                numericValue = rawKcal.toDouble(),
                                 style = TextStyle(
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Bold,
@@ -254,7 +255,7 @@ fun ThaliHomeScreen(
 
                 Spacer(Modifier.height(22.dp))
 
-                MacroHairlineStrip(animProt.toDouble(), pPct, animCarb.toDouble(), cPct, animFat.toDouble(), fPct)
+                MacroHairlineStrip(protG, pPct, carbG, cPct, fatG, fPct)
 
                 Spacer(Modifier.height(22.dp))
 
@@ -1055,12 +1056,16 @@ private fun MacroColumn(label: String, grams: Double, pct: Int, dotColor: Color,
         }
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(
+            RollingNumberText(
                 text = "${String.format(Locale.US, "%.1f", grams)}g",
-                fontFamily = NivaFonts.Manrope,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 16.sp,
-                color = p.ink
+                numericValue = grams,
+                style = TextStyle(
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp,
+                    fontFeatureSettings = "tnum",
+                    color = p.ink
+                )
             )
             Spacer(Modifier.width(5.dp))
             Text(

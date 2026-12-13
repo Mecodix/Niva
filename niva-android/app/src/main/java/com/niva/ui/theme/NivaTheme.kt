@@ -1,5 +1,14 @@
 package com.niva.ui.theme
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -45,6 +54,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -605,4 +616,49 @@ fun TopScrollFade(
                 )
             )
     )
+}
+
+/**
+ * Per-digit directional rolling odometer (iOS numericText feel):
+ * - Rolls only changed digits once vertically (36% height + fade) instead of flashing 40 intermediate frames
+ * - SizeTransform(clip = false) guarantees zero rectangular clipping edge on wide/curved glyphs
+ */
+@Composable
+fun RollingNumberText(
+    text: String,
+    numericValue: Double,
+    style: TextStyle,
+    modifier: Modifier = Modifier
+) {
+    var lastValue by remember { mutableStateOf(numericValue) }
+    val increasing = numericValue >= lastValue
+    SideEffect { lastValue = numericValue }
+
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        for (i in text.indices) {
+            val ch = text[i]
+            val slotKey = text.length - 1 - i
+            key(slotKey) {
+                AnimatedContent(
+                    targetState = ch,
+                    transitionSpec = {
+                        val dir = if (increasing) 1 else -1
+                        (slideInVertically(tween(190, easing = NivaEasing)) { (it * 0.36f * dir).toInt() } +
+                            fadeIn(tween(150))) togetherWith
+                            (slideOutVertically(tween(150, easing = NivaEasing)) { -(it * 0.36f * dir).toInt() } +
+                                fadeOut(tween(110))) using
+                            SizeTransform(clip = false)
+                    },
+                    label = "rollChar_$slotKey"
+                ) { targetChar ->
+                    Text(
+                        text = targetChar.toString(),
+                        style = style,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
 }

@@ -640,20 +640,13 @@ fun ExploreScreen(
     val presets = remember(food.code) { IfctMath.portionPresetsForFood(food) }
 
     val energyRaw = IfctMath.scaledValue(food, "enerc", ui.grams).coerceAtLeast(0.0)
-    val animEnergyRaw: Float by animateFloatAsState(
-        targetValue = energyRaw.toFloat(),
-        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
-        label = "expEnergyRaw"
-    )
-    val safeAnimEnergy = animEnergyRaw.toDouble().coerceAtLeast(0.0)
     val targetKcal = energyRaw / 4.184
     val useDecimalKcal = targetKcal > 0.0 && targetKcal < 10.0
-    val animKcalVal = safeAnimEnergy / 4.184
     val primaryEnergyText = if (ui.useKcal) {
-        if (useDecimalKcal) String.format(Locale.US, "%.1f", animKcalVal).removeSuffix(".0")
-        else String.format(Locale.US, "%,d", animKcalVal.roundToInt())
+        if (useDecimalKcal) String.format(Locale.US, "%.1f", targetKcal).removeSuffix(".0")
+        else String.format(Locale.US, "%,d", targetKcal.roundToInt())
     } else {
-        String.format(Locale.US, "%,d", safeAnimEnergy.roundToInt())
+        String.format(Locale.US, "%,d", energyRaw.roundToInt())
     }
     val primaryEnergyUnit = if (ui.useKcal) "kcal" else "kJ"
     val protG = IfctMath.scaledValue(food, "protcnt", ui.grams)
@@ -1085,8 +1078,9 @@ fun ExploreScreen(
                         Row(
                             verticalAlignment = Alignment.Bottom
                         ) {
-                            Text(
+                            RollingNumberText(
                                 text = primaryEnergyText,
+                                numericValue = if (ui.useKcal) targetKcal else energyRaw,
                                 style = TextStyle(
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Bold,
@@ -1129,14 +1123,11 @@ fun ExploreScreen(
                     NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
                 }
 
-                val animExpProt: Float by animateFloatAsState(protG.toFloat().coerceAtLeast(0f), spring(dampingRatio = 1f, stiffness = 420f), label = "expP")
-                val animExpCarb: Float by animateFloatAsState(carbG.toFloat().coerceAtLeast(0f), spring(dampingRatio = 1f, stiffness = 420f), label = "expC")
-                val animExpFat: Float by animateFloatAsState(fatG.toFloat().coerceAtLeast(0f), spring(dampingRatio = 1f, stiffness = 420f), label = "expF")
                 Spacer(Modifier.height(14.dp))
                 MacroHairlineStrip(
-                    animExpProt.toDouble().coerceAtLeast(0.0), pPct,
-                    animExpCarb.toDouble().coerceAtLeast(0.0), cPct,
-                    animExpFat.toDouble().coerceAtLeast(0.0), fPct
+                    protG.coerceAtLeast(0.0), pPct,
+                    carbG.coerceAtLeast(0.0), cPct,
+                    fatG.coerceAtLeast(0.0), fPct
                 )
             }
             Spacer(Modifier.height(18.dp))
@@ -1707,12 +1698,7 @@ fun NutrientMetricRow(
     val displayName = IfctMath.commonNutrientName(meta.code, meta.name)
     val chemSub = IfctMath.chemicalNutrientSub(meta.code)
     val isUnassayed = (meta.code == "vitb12" || meta.code == "choln") && rawVal <= 0.0
-    val animRawVal: Float by animateFloatAsState(
-        targetValue = rawVal.toFloat().coerceAtLeast(0f),
-        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
-        label = "nutVal_${meta.code}"
-    )
-    val fmt = IfctMath.formatNutrient(meta.code, animRawVal.toDouble(), meta, useKcal)
+    val fmt = IfctMath.formatNutrient(meta.code, rawVal, meta, useKcal)
     val rda = if (isUnassayed) null else IfctMath.getRdaInfo(meta.code, rawVal, meta, profileKey, useKcal, trpVal = trpVal)
     val pct = rda?.pct
     val targetBarFraction = ((pct ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
@@ -1732,11 +1718,7 @@ fun NutrientMetricRow(
         animationSpec = tween(220),
         label = "nutCol_${meta.code}"
     )
-    val animPctInt: Int by animateIntAsState(
-        targetValue = (pct ?: 0.0).roundToInt(),
-        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
-        label = "nutPct_${meta.code}"
-    )
+    val animPctInt = (pct ?: 0.0).roundToInt()
 
     Column(
         modifier = Modifier
