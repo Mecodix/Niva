@@ -762,31 +762,94 @@ fun ExploreScreen(
                         ) {
                             Icon(Icons.Rounded.EditNote, "Customize food", tint = p.inkSub, modifier = Modifier.size(18.dp))
                         }
+                        // Unified sleek split capsule: [+ Log / Update / Logged] | [Meal ⌄]
+                        val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
+                        val splitBg by animateColorAsState(
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.16f) else p.acc,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "splitLogBg"
+                        )
+                        val splitInk by animateColorAsState(
+                            targetValue = if (isLoggedUnchanged) p.good else p.accInk,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "splitLogInk"
+                        )
                         Box {
                             Row(
                                 modifier = Modifier
-                                    .height(32.dp)
+                                    .height(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(p.tonal1)
-                                    .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
-                                    .clickable { mealMenuOpen = true }
-                                    .padding(start = 10.dp, end = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    .background(splitBg)
+                                    .animateContentSize(animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f)),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = ui.activeMealSlot.label,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    color = p.inkSub
+                                // Left primary action: Log / Update / Logged
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            vm.addToThali(food.code, ui.grams)
+                                        }
+                                        .padding(start = 12.dp, end = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (isLoggedUnchanged) {
+                                        Icon(Icons.Rounded.Check, null, tint = splitInk, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    val actionLabel = when {
+                                        existingEntry == null -> "+ Log"
+                                        isLoggedUnchanged -> "Logged"
+                                        else -> "Update"
+                                    }
+                                    Text(
+                                        text = actionLabel,
+                                        style = TextStyle(
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = splitInk
+                                        )
+                                    )
+                                }
+
+                                // Subtle inner vertical hairline divider
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(16.dp)
+                                        .background(splitInk.copy(alpha = 0.22f))
                                 )
-                                Icon(
-                                    imageVector = Icons.Rounded.ExpandMore,
-                                    contentDescription = "Choose meal",
-                                    tint = p.inkDim,
-                                    modifier = Modifier.size(15.dp)
-                                )
+
+                                // Right meal selector zone
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            mealMenuOpen = true
+                                        }
+                                        .padding(start = 9.dp, end = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = ui.activeMealSlot.label,
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = splitInk.copy(alpha = 0.90f)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ExpandMore,
+                                        contentDescription = "Choose meal",
+                                        tint = splitInk.copy(alpha = 0.80f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                             DropdownMenu(
                                 expanded = mealMenuOpen,
@@ -814,69 +877,6 @@ fun ExploreScreen(
                                 }
                             }
                         }
-                    if (existingEntry != null) {
-                        val changed = existingEntry.grams != ui.grams
-                        val chipBg by animateColorAsState(
-                            targetValue = if (changed) p.acc else p.good.copy(alpha = 0.18f),
-                            animationSpec = tween(200, easing = FastOutSlowInEasing),
-                            label = "logChipBg"
-                        )
-                        val chipInk by animateColorAsState(
-                            targetValue = if (changed) p.accInk else p.good,
-                            animationSpec = tween(200, easing = FastOutSlowInEasing),
-                            label = "logChipInk"
-                        )
-                        NivaChip(
-                            backgroundColor = chipBg,
-                            onClick = {
-                                focusManager.clearFocus()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                vm.addToThali(food.code, ui.grams)
-                            },
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .animateContentSize(animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f))
-                                    .padding(horizontal = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (!changed) {
-                                    Icon(Icons.Rounded.Check, null, tint = chipInk, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                Text(
-                                    text = if (changed) "Update ${IfctMath.formatQuantity(food, ui.grams)}" else "Logged ${IfctMath.formatQuantity(food, existingEntry.grams)}",
-                                    style = TextStyle(
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 12.5.sp,
-                                        fontFeatureSettings = "tnum",
-                                        color = chipInk
-                                    )
-                                )
-                            }
-                        }
-                    } else {
-                        NivaChip(
-                            active = true,
-                            onClick = {
-                                focusManager.clearFocus()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                vm.addToThali(food.code, ui.grams)
-                            },
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text(
-                                text = "+ Log",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.5.sp,
-                                color = p.accInk,
-                                modifier = Modifier.padding(horizontal = 13.dp)
-                            )
-                        }
-                    }
                     }
                 }
 
