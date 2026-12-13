@@ -116,6 +116,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -753,29 +755,38 @@ private fun ActiveSearchOverlayBar(ui: NivaUiState, vm: NivaViewModel, onScanBar
                     DropdownMenu(
                         expanded = showDietMenu,
                         onDismissRequest = { showDietMenu = false },
-                        containerColor = if (p.isDark) Color(0xFF1E1D1B) else p.tonal1,
-                        shape = RoundedCornerShape(14.dp)
+                        offset = DpOffset(0.dp, 6.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = p.tonal1,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 10.dp,
+                        border = BorderStroke(0.75.dp, p.hairline),
+                        modifier = Modifier.width(146.dp)
                     ) {
                         listOf("all" to "All Diets", "veg" to "Veg", "egg" to "Egg", "fish" to "Fish", "nonveg" to "Meat").forEach { (d, label) ->
                             val selected = ui.searchDietFilter == d
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = label,
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 14.sp,
-                                        color = if (selected) p.acc else p.ink
-                                    )
-                                },
-                                trailingIcon = if (selected) {
-                                    { Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(16.dp)) }
-                                } else null,
-                                onClick = {
-                                    vm.setSearchDietFilter(d)
-                                    showDietMenu = false
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        vm.setSearchDietFilter(d)
+                                        showDietMenu = false
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = if (selected) p.acc else p.inkSub
+                                )
+                                if (selected) {
+                                    Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
                                 }
-                            )
+                            }
                         }
                     }
                 }

@@ -189,9 +189,7 @@ class IfctRepository(private val context: Context) {
         }
         // Seamless one-time migration of existing v2/v3 Thali onto Today
         if (!isToday) return emptyList()
-        val legacyRaw = prefs.getString("thali_v2", null) ?: return listOf(
-            ThaliEntry("L003", 100), ThaliEntry("B001", 50), ThaliEntry("C033", 100), ThaliEntry("A019", 60)
-        )
+        val legacyRaw = prefs.getString("thali_v2", null) ?: return emptyList()
         return try {
             val arr = JSONArray(legacyRaw)
             List(arr.length()) { i ->

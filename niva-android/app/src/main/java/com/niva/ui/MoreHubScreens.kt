@@ -153,6 +153,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.niva.model.FoodItem
@@ -1478,30 +1480,39 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                 DropdownMenu(
                     expanded = showDietMenu,
                     onDismissRequest = { showDietMenu = false },
-                    containerColor = p.tonal2,
-                    shape = RoundedCornerShape(14.dp)
+                    offset = DpOffset(0.dp, 6.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = p.tonal1,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 10.dp,
+                    border = BorderStroke(0.75.dp, p.hairline),
+                    modifier = Modifier.width(146.dp)
                 ) {
                     listOf("all" to "All Diets", "veg" to "Veg", "egg" to "Egg", "fish" to "Fish", "nonveg" to "Meat").forEach { (d, label) ->
                         val selected = ui.leaderDiet == d
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = label,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 14.sp,
-                                    color = if (selected) p.acc else p.ink
-                                )
-                            },
-                            trailingIcon = if (selected) {
-                                { Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(16.dp)) }
-                            } else null,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.setLeaderDiet(d)
-                                showDietMenu = false
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.setLeaderDiet(d)
+                                    showDietMenu = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = if (selected) p.acc else p.inkSub
+                            )
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -2743,35 +2754,44 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         DropdownMenu(
                                             expanded = dietMenuOpen,
                                             onDismissRequest = { dietMenuOpen = false },
-                                            containerColor = p.tonal2,
-                                            shape = RoundedCornerShape(14.dp)
+                                            offset = DpOffset(0.dp, 6.dp),
+                                            shape = RoundedCornerShape(14.dp),
+                                            containerColor = p.tonal1,
+                                            tonalElevation = 0.dp,
+                                            shadowElevation = 10.dp,
+                                            border = BorderStroke(0.75.dp, p.hairline),
+                                            modifier = Modifier.width(156.dp)
                                         ) {
                                             dietOptions.forEach { (tag, label, dotCol) ->
                                                 val sel = tag == dietTag
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                        ) {
-                                                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotCol))
-                                                            Text(
-                                                                text = label,
-                                                                fontFamily = NivaFonts.Manrope,
-                                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                                                fontSize = 14.sp,
-                                                                color = if (sel) p.acc else p.ink
-                                                            )
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            dietTag = tag
+                                                            dietMenuOpen = false
                                                         }
-                                                    },
-                                                    trailingIcon = if (sel) {
-                                                        { Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(16.dp)) }
-                                                    } else null,
-                                                    onClick = {
-                                                        dietTag = tag
-                                                        dietMenuOpen = false
+                                                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                                    ) {
+                                                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotCol))
+                                                        Text(
+                                                            text = label,
+                                                            fontFamily = NivaFonts.Manrope,
+                                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                                            fontSize = 13.sp,
+                                                            color = if (sel) p.acc else p.inkSub
+                                                        )
                                                     }
-                                                )
+                                                    if (sel) {
+                                                        Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -3536,50 +3556,61 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                             DropdownMenu(
                                                 expanded = actMenuOpen,
                                                 onDismissRequest = { actMenuOpen = false },
-                                                containerColor = p.tonal2,
-                                                shape = RoundedCornerShape(14.dp)
+                                                offset = DpOffset(0.dp, 6.dp),
+                                                shape = RoundedCornerShape(14.dp),
+                                                containerColor = p.tonal1,
+                                                tonalElevation = 0.dp,
+                                                shadowElevation = 10.dp,
+                                                border = BorderStroke(0.75.dp, p.hairline),
+                                                modifier = Modifier.width(236.dp)
                                             ) {
                                                 activities.forEachIndexed { idx, (key, title, desc) ->
                                                     val sel = bp.activity == key
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Column {
-                                                                Row(
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                                ) {
-                                                                    Text(
-                                                                        text = title,
-                                                                        fontFamily = NivaFonts.Manrope,
-                                                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
-                                                                        fontSize = 14.sp,
-                                                                        color = if (sel) p.acc else p.ink
-                                                                    )
-                                                                    Text(
-                                                                        text = pals[idx],
-                                                                        fontFamily = NivaFonts.Mono,
-                                                                        fontSize = 12.5.sp,
-                                                                        letterSpacing = (-0.3).sp,
-                                                                        color = if (sel) p.acc else p.inkDim
-                                                                    )
-                                                                }
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                vm.updateBodyProfile { it.copy(activity = key) }
+                                                                actMenuOpen = false
+                                                            }
+                                                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                                            ) {
                                                                 Text(
-                                                                    text = desc,
+                                                                    text = title,
                                                                     fontFamily = NivaFonts.Manrope,
-                                                                    fontSize = 12.5.sp,
-                                                                    color = p.inkDim
+                                                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                                                                    fontSize = 13.sp,
+                                                                    color = if (sel) p.acc else p.ink
+                                                                )
+                                                                Text(
+                                                                    text = pals[idx],
+                                                                    fontFamily = NivaFonts.Mono,
+                                                                    fontSize = 11.5.sp,
+                                                                    letterSpacing = (-0.3).sp,
+                                                                    color = if (sel) p.acc else p.inkDim
                                                                 )
                                                             }
-                                                        },
-                                                        trailingIcon = if (sel) {
-                                                            { Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(16.dp)) }
-                                                        } else null,
-                                                        onClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            vm.updateBodyProfile { it.copy(activity = key) }
-                                                            actMenuOpen = false
+                                                            Text(
+                                                                text = desc,
+                                                                fontFamily = NivaFonts.Manrope,
+                                                                fontSize = 11.5.sp,
+                                                                color = p.inkDim,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
                                                         }
-                                                    )
+                                                        if (sel) {
+                                                            Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -3724,38 +3755,49 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         DropdownMenu(
                                             expanded = rdaMenuOpen,
                                             onDismissRequest = { rdaMenuOpen = false },
-                                            containerColor = p.tonal2,
-                                            shape = RoundedCornerShape(14.dp)
+                                            offset = DpOffset(0.dp, 6.dp),
+                                            shape = RoundedCornerShape(14.dp),
+                                            containerColor = p.tonal1,
+                                            tonalElevation = 0.dp,
+                                            shadowElevation = 10.dp,
+                                            border = BorderStroke(0.75.dp, p.hairline),
+                                            modifier = Modifier.width(228.dp)
                                         ) {
                                             IfctConstants.RDA_STANDARDS.forEach { std ->
                                                 val sel = ui.rdaStandard == std.key
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Column {
-                                                            Text(
-                                                                text = std.label,
-                                                                fontFamily = NivaFonts.Manrope,
-                                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
-                                                                fontSize = 14.sp,
-                                                                color = if (sel) p.acc else p.ink
-                                                            )
-                                                            Text(
-                                                                text = std.desc,
-                                                                fontFamily = NivaFonts.Manrope,
-                                                                fontSize = 12.5.sp,
-                                                                color = p.inkDim
-                                                            )
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            vm.setRdaStandard(std.key)
+                                                            rdaMenuOpen = false
                                                         }
-                                                    },
-                                                    trailingIcon = if (sel) {
-                                                        { Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(16.dp)) }
-                                                    } else null,
-                                                    onClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        vm.setRdaStandard(std.key)
-                                                        rdaMenuOpen = false
+                                                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Text(
+                                                            text = std.label,
+                                                            fontFamily = NivaFonts.Manrope,
+                                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                                                            fontSize = 13.sp,
+                                                            color = if (sel) p.acc else p.ink
+                                                        )
+                                                        Text(
+                                                            text = std.desc,
+                                                            fontFamily = NivaFonts.Manrope,
+                                                            fontSize = 11.5.sp,
+                                                            color = p.inkDim,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
                                                     }
-                                                )
+                                                    if (sel) {
+                                                        Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -3875,27 +3917,36 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     DropdownMenu(
                                         expanded = rdaMenuOpen,
                                         onDismissRequest = { rdaMenuOpen = false },
-                                        containerColor = p.tonal2,
-                                        shape = RoundedCornerShape(14.dp)
+                                        offset = DpOffset(0.dp, 6.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        containerColor = p.tonal1,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = 10.dp,
+                                        border = BorderStroke(0.75.dp, p.hairline),
+                                        modifier = Modifier.width(228.dp)
                                     ) {
                                         IfctConstants.RDA_STANDARDS.forEach { std ->
                                             val sel = ui.rdaStandard == std.key
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Column {
-                                                        Text(std.label, fontFamily = NivaFonts.Manrope, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp, color = if (sel) p.acc else p.ink)
-                                                        Text(std.desc, fontFamily = NivaFonts.Manrope, fontSize = 12.5.sp, color = p.inkDim)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        vm.setRdaStandard(std.key)
+                                                        rdaMenuOpen = false
                                                     }
-                                                },
-                                                trailingIcon = if (sel) {
-                                                    { Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(16.dp)) }
-                                                } else null,
-                                                onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    vm.setRdaStandard(std.key)
-                                                    rdaMenuOpen = false
+                                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    Text(std.label, fontFamily = NivaFonts.Manrope, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, fontSize = 13.sp, color = if (sel) p.acc else p.ink)
+                                                    Text(std.desc, fontFamily = NivaFonts.Manrope, fontSize = 11.5.sp, color = p.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
-                                            )
+                                                if (sel) {
+                                                    Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
+                                                }
+                                            }
                                         }
                                     }
                                 }
