@@ -682,7 +682,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
                                         text = "$avgPct% avg",
-                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.warn else p.inkSub)
+                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.acc else p.inkSub)
                                     )
                                     Icon(Icons.Rounded.ChevronRight, null, tint = p.inkDim, modifier = Modifier.size(16.dp))
                                 }
@@ -690,7 +690,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             Spacer(Modifier.height(7.dp))
                             Box(modifier = Modifier.fillMaxWidth().height(3.5.dp).clip(RoundedCornerShape(50)).background(p.track)) {
                                 if (animFrac > 0f) {
-                                    Box(modifier = Modifier.fillMaxWidth(animFrac).height(3.5.dp).clip(RoundedCornerShape(50)).background(if (avgPct < 50) p.warn else p.acc))
+                                    Box(modifier = Modifier.fillMaxWidth(animFrac).height(3.5.dp).clip(RoundedCornerShape(50)).background(if (avgPct < 50) p.acc.copy(alpha = 0.60f) else p.acc))
                                 }
                             }
                         }

@@ -1510,14 +1510,14 @@ fun DatabaseSourceBadge(label: String) {
         "IFCT" -> p.acc.copy(alpha = 0.14f)
         "INDB" -> p.good.copy(alpha = 0.14f)
         "USDA" -> p.mCarb.copy(alpha = 0.16f)
-        "My Recipe", "Custom" -> p.warn.copy(alpha = 0.15f)
+        "My Recipe", "Custom" -> p.acc.copy(alpha = 0.15f)
         else -> p.tonal2
     }
     val fg = when (label) {
         "IFCT" -> p.acc
         "INDB" -> p.good
         "USDA" -> p.mCarb
-        "My Recipe", "Custom" -> p.warn
+        "My Recipe", "Custom" -> p.acc
         else -> p.inkSub
     }
     Box(

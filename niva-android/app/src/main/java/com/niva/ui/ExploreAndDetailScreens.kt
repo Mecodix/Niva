@@ -313,7 +313,7 @@ fun ThaliDetailScreen(
         if (ui.bioNudges.isNotEmpty()) {
             item(key = "detail_insights") {
                 val hasWarning = ui.bioNudges.any { it.isWarning }
-                val accentColor = if (hasWarning) p.danger else p.warn
+                val accentColor = if (hasWarning) p.danger else p.acc
                 val headerTitle = if (hasWarning) {
                     "Alerts & Pairing Insights (${ui.bioNudges.size})"
                 } else {
@@ -380,7 +380,7 @@ fun ThaliDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             ui.bioNudges.forEach { nudge ->
-                                val barColor = if (nudge.isWarning) p.danger else p.warn
+                                val barColor = if (nudge.isWarning) p.danger else p.acc
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.Top

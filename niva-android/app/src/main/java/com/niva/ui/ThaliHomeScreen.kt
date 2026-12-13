@@ -699,7 +699,7 @@ fun ThaliHomeScreen(
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp,
                                 lineHeight = 16.5.sp,
-                                color = p.warn,
+                                color = p.acc.copy(alpha = 0.90f),
                                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
                             )
                         }
