@@ -402,7 +402,7 @@ fun MoreHubScreen(
                                     Icon(Icons.Rounded.MenuBook, null, tint = p.acc, modifier = Modifier.size(18.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(50))
                                             .background(p.accBg)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -443,7 +443,7 @@ fun MoreHubScreen(
                                     Icon(Icons.Rounded.AddCircleOutline, null, tint = p.acc, modifier = Modifier.size(18.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(50))
                                             .background(p.accBg)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -496,13 +496,13 @@ fun MoreHubScreen(
                                     listOf("protcnt" to "Protein", "fe" to "Iron", "vitc" to "Vit C", "ca" to "Calcium", "zn" to "Zinc", "fibtg" to "Fiber").forEach { (code, label) ->
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(RoundedCornerShape(50))
                                                 .background(p.tonal2)
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     vm.openLeaderboardForNutrient(code)
                                                 }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                .padding(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
                                             Text(label, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = p.inkSub)
                                         }
@@ -521,115 +521,135 @@ fun MoreHubScreen(
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                HorizontalDivider(thickness = 0.75.dp, color = p.sep)
             }
 
-            // 2. ULTRA-COMPACT 48DP UTILITY ROWS (Zero bottom card clutter!)
+            // 2. GROUPED BORDERLESS SETTINGS SURFACE (Calm elevated card with inset hairlines)
             item(key = "more_utils") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SlimUtilityRow(
-                        title = "Daily Targets",
-                        value = "${String.format(Locale.US, "%,d", targets.kcalTarget)} kcal, ${targets.proteinG.roundToInt()}g P",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.openSubRoute(SubRoute.PROFILE)
-                        }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "SETTINGS",
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        letterSpacing = 0.9.sp,
+                        color = p.inkDim,
+                        modifier = Modifier.padding(start = 6.dp)
                     )
-                    HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                    SlimUtilityRow(
-                        title = "Appearance",
-                        value = "$modeName, $accentName",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.toggleAppearanceSheet(true)
-                        }
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                    Row(
+                    val groupShape = RoundedCornerShape(24.dp)
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.toggleHideZeros()
-                            },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(groupShape)
+                            .background(p.tonal1)
+                            .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, groupShape) else Modifier)
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = "Hide Zero Nutrients",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                color = p.ink
-                            )
-                            Text(
-                                text = "Only show present nutrients in breakdown",
-                                fontFamily = NivaFonts.Manrope,
-                                fontSize = 12.5.sp,
-                                color = p.inkDim
+                        SlimUtilityRow(
+                            title = "Daily Targets",
+                            value = "${String.format(Locale.US, "%,d", targets.kcalTarget)} kcal, ${targets.proteinG.roundToInt()}g P",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.openSubRoute(SubRoute.PROFILE)
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
+                        SlimUtilityRow(
+                            title = "Appearance",
+                            value = "$modeName, $accentName",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.toggleAppearanceSheet(true)
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(58.dp)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.toggleHideZeros()
+                                }
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Hide Zero Nutrients",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = p.ink
+                                )
+                                Text(
+                                    text = "Only show present nutrients in breakdown",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 12.sp,
+                                    color = p.inkDim
+                                )
+                            }
+                            Switch(
+                                checked = ui.hideZeros,
+                                onCheckedChange = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.toggleHideZeros()
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = p.accInk,
+                                    checkedTrackColor = p.acc,
+                                    uncheckedThumbColor = p.inkDim,
+                                    uncheckedTrackColor = p.tonal2,
+                                    uncheckedBorderColor = p.hairline
+                                )
                             )
                         }
-                        Switch(
-                            checked = ui.hideZeros,
-                            onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.toggleHideZeros()
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
+                        SlimUtilityRow(
+                            title = "Backup & Sync",
+                            value = when {
+                                ui.isSavingLocalBackup || ui.isSyncingDrive -> "Saving…"
+                                !ui.localBackupFolderUri.isNullOrBlank() && !ui.localBackupLastSaved.isNullOrBlank() -> "Folder, ${ui.localBackupLastSaved}"
+                                !ui.localBackupFolderUri.isNullOrBlank() -> ui.localBackupFolderName ?: "Auto-Folder"
+                                ui.driveAutoBackupEnabled && !ui.driveLastSynced.isNullOrBlank() -> "Drive, ${ui.driveLastSynced}"
+                                ui.driveAutoBackupEnabled -> "Drive Auto"
+                                else -> "Set up"
                             },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = p.accInk,
-                                checkedTrackColor = p.acc,
-                                uncheckedThumbColor = p.inkDim,
-                                uncheckedTrackColor = p.tonal1,
-                                uncheckedBorderColor = p.hairline
-                            )
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showBackupModal = true
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
+                        SlimUtilityRow(
+                            title = "Databases & Guidelines",
+                            value = "${String.format(Locale.US, "%,d", offlineTotal)} foods, v${ui.rulesVersion}",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showDbModal = true
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
+                        val installedVersion = remember(hubContext) {
+                            runCatching {
+                                hubContext.packageManager.getPackageInfo(hubContext.packageName, 0).versionName ?: "1.0.0"
+                            }.getOrDefault("1.0.0")
+                        }
+                        SlimUtilityRow(
+                            title = "App Updates",
+                            value = when {
+                                ui.isCheckingAppUpdate -> "Checking…"
+                                ui.appUpdateInfo != null -> "v${ui.appUpdateInfo.latestVersion} available"
+                                else -> "v$installedVersion"
+                            },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.openAppUpdateDialog()
+                            }
                         )
                     }
-                    HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                    SlimUtilityRow(
-                        title = "Backup & Sync",
-                        value = when {
-                            ui.isSavingLocalBackup || ui.isSyncingDrive -> "Saving…"
-                            !ui.localBackupFolderUri.isNullOrBlank() && !ui.localBackupLastSaved.isNullOrBlank() -> "Folder, ${ui.localBackupLastSaved}"
-                            !ui.localBackupFolderUri.isNullOrBlank() -> ui.localBackupFolderName ?: "Auto-Folder"
-                            ui.driveAutoBackupEnabled && !ui.driveLastSynced.isNullOrBlank() -> "Drive, ${ui.driveLastSynced}"
-                            ui.driveAutoBackupEnabled -> "Drive Auto"
-                            else -> "Set up"
-                        },
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showBackupModal = true
-                        }
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                    SlimUtilityRow(
-                        title = "Databases & Guidelines",
-                        value = "${String.format(Locale.US, "%,d", offlineTotal)} foods, v${ui.rulesVersion}",
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showDbModal = true
-                        }
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                    val installedVersion = remember(hubContext) {
-                        runCatching {
-                            hubContext.packageManager.getPackageInfo(hubContext.packageName, 0).versionName ?: "1.0.0"
-                        }.getOrDefault("1.0.0")
-                    }
-                    SlimUtilityRow(
-                        title = "App Updates",
-                        value = when {
-                            ui.isCheckingAppUpdate -> "Checking…"
-                            ui.appUpdateInfo != null -> "v${ui.appUpdateInfo.latestVersion} available"
-                            else -> "v$installedVersion"
-                        },
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.openAppUpdateDialog()
-                        }
-                    )
-                    HorizontalDivider(thickness = 0.75.dp, color = p.sep)
                 }
             }
         }
@@ -1268,12 +1288,13 @@ private fun BentoTile(
         label = "bentoScale"
     )
     val tileBg = p.tonal1
+    val tileShape = RoundedCornerShape(22.dp)
     Box(
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(tileShape)
             .background(tileBg)
-            .border(0.75.dp, p.hairline, RoundedCornerShape(16.dp))
+            .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, tileShape) else Modifier)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
         content()
@@ -1291,8 +1312,9 @@ private fun SlimUtilityRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .clickable(onClick = onClick),
+            .height(54.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2985,14 +3007,14 @@ fun CustomSegmentedTrack(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(50))
             .background(p.tonal1)
             .padding(4.dp)
     ) {
         val segW: Dp = maxWidth / count
         val offsetX: Dp by animateDpAsState(
             targetValue = segW * selectedIndex,
-            animationSpec = spring<Dp>(dampingRatio = 0.78f, stiffness = 380f),
+            animationSpec = spring<Dp>(dampingRatio = 0.82f, stiffness = 400f),
             label = "segSlide"
         )
 
@@ -3001,7 +3023,7 @@ fun CustomSegmentedTrack(
                 .offset(x = offsetX)
                 .width(segW)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(50))
                 .background(activePillBg)
         )
 
@@ -3009,7 +3031,7 @@ fun CustomSegmentedTrack(
             options.forEachIndexed { idx, (label, dotColor) ->
                 val active = idx == selectedIndex
                 val textColor by animateColorAsState(
-                    targetValue = if (active) p.acc else p.inkSub,
+                    targetValue = if (active) p.ink else p.inkSub,
                     animationSpec = tween(180),
                     label = "segText_$idx"
                 )
@@ -3017,7 +3039,7 @@ fun CustomSegmentedTrack(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(50))
                         .clickable { onSelect(idx) },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
