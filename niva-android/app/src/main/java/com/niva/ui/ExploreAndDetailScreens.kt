@@ -768,14 +768,24 @@ fun ExploreScreen(
                         // Unified sleek split capsule: [+ Log / Update / Logged] | [Meal ⌄]
                         val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
                         val splitBg by animateColorAsState(
-                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.16f) else p.acc,
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.14f) else p.acc.copy(alpha = 0.14f),
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "splitLogBg"
                         )
+                        val splitBorder by animateColorAsState(
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.34f) else p.acc.copy(alpha = 0.38f),
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "splitLogBorder"
+                        )
                         val splitInk by animateColorAsState(
-                            targetValue = if (isLoggedUnchanged) p.good else p.accInk,
+                            targetValue = if (isLoggedUnchanged) p.good else p.acc,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "splitLogInk"
+                        )
+                        val mealInk by animateColorAsState(
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.85f) else p.inkSub,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "splitMealInk"
                         )
                         var pillWidthPx by remember { mutableStateOf(0) }
                         val density = LocalDensity.current
@@ -791,6 +801,7 @@ fun ExploreScreen(
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(splitBg)
+                                    .border(0.75.dp, splitBorder, RoundedCornerShape(10.dp))
                                     .animateContentSize(animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f)),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -819,7 +830,7 @@ fun ExploreScreen(
                                         text = actionLabel,
                                         style = TextStyle(
                                             fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
                                             fontFeatureSettings = "tnum",
                                             color = splitInk
@@ -831,8 +842,8 @@ fun ExploreScreen(
                                 Box(
                                     modifier = Modifier
                                         .width(1.dp)
-                                        .height(16.dp)
-                                        .background(splitInk.copy(alpha = 0.22f))
+                                        .height(15.dp)
+                                        .background(splitInk.copy(alpha = 0.24f))
                                 )
 
                                 // Right meal selector zone
@@ -852,12 +863,12 @@ fun ExploreScreen(
                                         fontFamily = NivaFonts.Manrope,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp,
-                                        color = splitInk.copy(alpha = 0.90f)
+                                        color = mealInk
                                     )
                                     Icon(
                                         imageVector = Icons.Rounded.ExpandMore,
                                         contentDescription = "Choose meal",
-                                        tint = splitInk.copy(alpha = 0.80f),
+                                        tint = mealInk.copy(alpha = 0.85f),
                                         modifier = Modifier
                                             .size(14.dp)
                                             .graphicsLayer { rotationZ = chevronRot }
