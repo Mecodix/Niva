@@ -507,7 +507,7 @@ fun ThaliHomeScreen(
                     val dailyFePct = IfctMath.getRdaInfo(
                         "fe",
                         ui.thaliTotals["fe"] ?: 0.0,
-                        ui.nutrientsByCode["fe"],
+                        ui.db?.nutrientsByCode?.get("fe"),
                         ui.profileKey,
                         ui.useKcal
                     )?.pct ?: 0.0
