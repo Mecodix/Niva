@@ -1358,8 +1358,16 @@ object IfctMath {
             val vitcFe = (vitcG / MW_VITC) / (feG / MW_IRON)
             val target = if (phyFe > r.phyFeHigh) r.vitcFeHighTarget else r.vitcFeTarget
             if (phyFe > r.phyFeAlert && vitcFe < target) {
-                val needMg = ((target * (feG / MW_IRON) * MW_VITC - vitcG) * 1000.0).coerceAtLeast(15.0).roundToInt()
-                return "Add ~${needMg} mg Vit C (lemon/amla) to unlock iron (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)"
+                val rawNeedMg = (target * (feG / MW_IRON) * MW_VITC - vitcG) * 1000.0
+                if (rawNeedMg >= 5.0) {
+                    val needMg = rawNeedMg.roundToInt()
+                    val haveMg = (vitcG * 1000.0).roundToInt()
+                    return if (haveMg >= 5) {
+                        "${haveMg} mg Vit C logged — add ~${needMg} mg more to unlock iron (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)"
+                    } else {
+                        "Add ~${needMg} mg Vit C (lemon/amla) to unlock iron (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)"
+                    }
+                }
             }
         }
         if (feG >= 0.003 && polyphG >= 0.12) {
@@ -1456,13 +1464,22 @@ object IfctMath {
                     val vitcFe = (mVitc / MW_VITC) / (mFe / MW_IRON)
                     val targetVitc = if (phyFe > r.phyFeHigh) r.vitcFeHighTarget else r.vitcFeTarget
                     if (phyFe > r.phyFeAlert && vitcFe < targetVitc) {
-                        val neededMg = ((targetVitc * (mFe / MW_IRON) * MW_VITC - mVitc) * 1000.0).coerceAtLeast(15.0).roundToInt()
-                        out.add(
-                            BioNudge(
-                                "${slot.label}: Iron Bioavailability (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)",
+                        val rawNeedMg = (targetVitc * (mFe / MW_IRON) * MW_VITC - mVitc) * 1000.0
+                        if (rawNeedMg >= 5.0) {
+                            val neededMg = rawNeedMg.roundToInt()
+                            val haveMg = (mVitc * 1000.0).roundToInt()
+                            val msg = if (haveMg >= 5) {
+                                "${slot.label} has ${haveMg} mg Vitamin C, but phytates need ~${neededMg} mg more (lemon, amla, or guava) to reach the ${targetVitc.roundToInt()}:1 VitC:Fe ratio."
+                            } else {
                                 "Phytates inhibit non-heme iron in ${slot.label.lowercase(Locale.US)}—add ~${neededMg} mg Vitamin C (lemon, amla, or guava) with this meal."
+                            }
+                            out.add(
+                                BioNudge(
+                                    "${slot.label}: Iron Bioavailability (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)",
+                                    msg
+                                )
                             )
-                        )
+                        }
                     }
                 }
                 if (mFe >= 0.003 && mPoly >= 0.12) {

@@ -619,7 +619,7 @@ private fun ExploreSearchTriggerBar(ui: NivaUiState, vm: NivaViewModel, onScanBa
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
@@ -678,7 +678,7 @@ private fun ActiveSearchOverlayBar(ui: NivaUiState, vm: NivaViewModel, onScanBar
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
