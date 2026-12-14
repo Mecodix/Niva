@@ -504,7 +504,14 @@ fun ThaliHomeScreen(
                         val f = ui.foodsByCode[e.code] ?: return@sumOf 0.0
                         (f.values["protcnt"] ?: 0.0) * (e.grams / 100.0)
                     }.roundToInt()
-                    val mealMicroNote = IfctMath.computeMealMicroNote(mealEntries, ui.foodsByCode)
+                    val dailyFePct = IfctMath.getRdaInfo(
+                        "fe",
+                        ui.thaliTotals["fe"] ?: 0.0,
+                        ui.nutrientsByCode["fe"],
+                        ui.profileKey,
+                        ui.useKcal
+                    )?.pct ?: 0.0
+                    val mealMicroNote = IfctMath.computeMealMicroNote(mealEntries, ui.foodsByCode, dailyFePct)
 
                     val isMealCollapsed = collapsedMeals[slot.id] == true
                     item(key = "meal_hdr_${ui.selectedDateIso}_${slot.id}") {

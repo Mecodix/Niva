@@ -1339,7 +1339,8 @@ object IfctMath {
     /** Computes a single crisp per-meal bioavailability micro-note for the Home meal section (or null if clean). */
     fun computeMealMicroNote(
         mealEntries: List<ThaliEntry>,
-        foodsByCode: Map<String, FoodItem>
+        foodsByCode: Map<String, FoodItem>,
+        dailyFePct: Double = 0.0
     ): String? {
         if (mealEntries.isEmpty()) return null
         var phytG = 0.0; var feG = 0.0; var vitcG = 0.0; var polyphG = 0.0; var caG = 0.0
@@ -1353,9 +1354,9 @@ object IfctMath {
             caG += (f.values["ca"] ?: 0.0) * m
         }
         val r = IfctConstants.activeRules
+        val vitcFe = if (feG > 0.0) (vitcG / MW_VITC) / (feG / MW_IRON) else 0.0
         if (phytG > 0.0 && feG >= 0.0025) {
             val phyFe = (phytG / MW_PHYTATE) / (feG / MW_IRON)
-            val vitcFe = (vitcG / MW_VITC) / (feG / MW_IRON)
             val target = if (phyFe > r.phyFeHigh) r.vitcFeHighTarget else r.vitcFeTarget
             if (phyFe > r.phyFeAlert && vitcFe < target) {
                 val rawNeedMg = (target * (feG / MW_IRON) * MW_VITC - vitcG) * 1000.0
@@ -1363,18 +1364,18 @@ object IfctMath {
                     val needMg = rawNeedMg.roundToInt()
                     val haveMg = (vitcG * 1000.0).roundToInt()
                     return if (haveMg >= 5) {
-                        "${haveMg} mg Vit C logged — add ~${needMg} mg more to unlock iron (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)"
+                        "~${haveMg} mg Vit C logged — add ~${needMg} mg for iron (Phy:Fe ~${String.format(Locale.US, "%.1f", phyFe)}:1)"
                     } else {
-                        "Add ~${needMg} mg Vit C (lemon/amla) to unlock iron (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)"
+                        "Add ~${needMg} mg Vit C (lemon/amla) for iron (Phy:Fe ~${String.format(Locale.US, "%.1f", phyFe)}:1)"
                     }
                 }
             }
         }
-        if (feG >= 0.003 && polyphG >= 0.12) {
-            return "Polyphenols with iron — keep tea or coffee 45–60 min apart"
+        if (feG >= 0.003 && polyphG >= 0.12 && vitcFe < r.vitcFeTarget) {
+            return "Polyphenols can blunt iron uptake — add Vit C or space tea/coffee 1 hr"
         }
-        if (feG >= 0.0035 && caG >= 0.35 && phytG > 0.0) {
-            return "Calcium & iron logged together — space dairy 1 hr apart"
+        if (dailyFePct < 100.0 && feG >= 0.0035 && caG >= 0.35) {
+            return "High calcium with iron — space dairy 1–2 hrs if building iron stores"
         }
         return null
     }
@@ -1444,6 +1445,7 @@ object IfctMath {
         val phytG = totals["phytac"] ?: 0.0
         val feG = totals["fe"] ?: 0.0
         val vitcG = totals["vitc"] ?: 0.0
+        val dailyFePct = getRdaInfo("fe", feG, nutrientsByCode["fe"], profileKey, useKcal)?.pct ?: 0.0
         val r = IfctConstants.activeRules
         if (entries.isNotEmpty() && foodsByCode.isNotEmpty()) {
             val byMeal = entries.groupBy { MealSlot.fromId(it.meal) }
@@ -1459,41 +1461,41 @@ object IfctMath {
                     mPoly += (f.values["polyph"] ?: 0.0) * mult
                     mCa += (f.values["ca"] ?: 0.0) * mult
                 }
+                val mVitcFe = if (mFe > 0.0) (mVitc / MW_VITC) / (mFe / MW_IRON) else 0.0
                 if (mPhyt > 0.0 && mFe >= 0.0025) {
                     val phyFe = (mPhyt / MW_PHYTATE) / (mFe / MW_IRON)
-                    val vitcFe = (mVitc / MW_VITC) / (mFe / MW_IRON)
                     val targetVitc = if (phyFe > r.phyFeHigh) r.vitcFeHighTarget else r.vitcFeTarget
-                    if (phyFe > r.phyFeAlert && vitcFe < targetVitc) {
+                    if (phyFe > r.phyFeAlert && mVitcFe < targetVitc) {
                         val rawNeedMg = (targetVitc * (mFe / MW_IRON) * MW_VITC - mVitc) * 1000.0
                         if (rawNeedMg >= 5.0) {
                             val neededMg = rawNeedMg.roundToInt()
                             val haveMg = (mVitc * 1000.0).roundToInt()
                             val msg = if (haveMg >= 5) {
-                                "${slot.label} has ${haveMg} mg Vitamin C, but phytates need ~${neededMg} mg more (lemon, amla, or guava) to reach the ${targetVitc.roundToInt()}:1 VitC:Fe ratio."
+                                "${slot.label} has ~${haveMg} mg Vitamin C; phytates may need ~${neededMg} mg more (lemon, amla, or guava) to approach the ${targetVitc.roundToInt()}:1 VitC:Fe ratio."
                             } else {
-                                "Phytates inhibit non-heme iron in ${slot.label.lowercase(Locale.US)}—add ~${neededMg} mg Vitamin C (lemon, amla, or guava) with this meal."
+                                "Phytates can reduce non-heme iron uptake in ${slot.label.lowercase(Locale.US)}—pairing ~${neededMg} mg Vitamin C (lemon, amla, or guava) helps unlock it."
                             }
                             out.add(
                                 BioNudge(
-                                    "${slot.label}: Iron Bioavailability (Phy:Fe ${String.format(Locale.US, "%.1f", phyFe)}:1)",
+                                    "${slot.label}: Iron Bioavailability (Phy:Fe ~${String.format(Locale.US, "%.1f", phyFe)}:1)",
                                     msg
                                 )
                             )
                         }
                     }
                 }
-                if (mFe >= 0.003 && mPoly >= 0.12) {
+                if (mFe >= 0.003 && mPoly >= 0.12 && mVitcFe < r.vitcFeTarget) {
                     out.add(
                         BioNudge(
-                            "${slot.label}: Polyphenol Iron Timing",
-                            "High polyphenols (${(mPoly * 1000.0).roundToInt()} mg) logged in ${slot.label.lowercase(Locale.US)}—keep tea or coffee 45–60 min away from iron-rich meals."
+                            "${slot.label}: Polyphenol & Iron Timing",
+                            "High polyphenols (~${(mPoly * 1000.0).roundToInt()} mg) in ${slot.label.lowercase(Locale.US)} can blunt iron uptake—pair with Vitamin C or space tea/coffee 1 hr apart."
                         )
                     )
-                } else if (mFe >= 0.0035 && mCa >= 0.35 && mPhyt > 0.0) {
+                } else if (dailyFePct < 100.0 && mFe >= 0.0035 && mCa >= 0.35) {
                     out.add(
                         BioNudge(
-                            "${slot.label}: Calcium & Iron Separation",
-                            "High calcium (${(mCa * 1000.0).roundToInt()} mg) logged with iron in ${slot.label.lowercase(Locale.US)}—space milk, paneer, or calcium 1–2 hrs apart."
+                            "${slot.label}: Calcium & Iron Timing",
+                            "High calcium (~${(mCa * 1000.0).roundToInt()} mg) with iron in ${slot.label.lowercase(Locale.US)} can reduce single-meal uptake—spacing dairy 1–2 hrs helps if you're building iron intake."
                         )
                     )
                 }
@@ -1503,13 +1505,16 @@ object IfctMath {
             val vitcFeMolar = (vitcG / MW_VITC) / (feG / MW_IRON)
             val targetVitcRatio = if (phyFeMolar > r.phyFeHigh) r.vitcFeHighTarget else r.vitcFeTarget
             if (phyFeMolar > r.phyFeAlert && vitcFeMolar < targetVitcRatio) {
-                val neededVitcMg = ((targetVitcRatio * (feG / MW_IRON) * MW_VITC - vitcG) * 1000.0).coerceAtLeast(15.0).roundToInt()
-                out.add(
-                    BioNudge(
-                        "Iron Bioavailability (Phy:Fe ${String.format(Locale.US, "%.1f", phyFeMolar)}:1)",
-                        "Phytates inhibit non-heme iron—add ~${neededVitcMg} mg Vitamin C (lemon, amla, or guava) to reach the ${targetVitcRatio.toInt()}:1 absorption ratio."
+                val rawNeedMg = (targetVitcRatio * (feG / MW_IRON) * MW_VITC - vitcG) * 1000.0
+                if (rawNeedMg >= 5.0) {
+                    val neededVitcMg = rawNeedMg.roundToInt()
+                    out.add(
+                        BioNudge(
+                            "Iron Bioavailability (Phy:Fe ~${String.format(Locale.US, "%.1f", phyFeMolar)}:1)",
+                            "Phytates can reduce non-heme iron uptake—pairing ~${neededVitcMg} mg Vitamin C (lemon, amla, or guava) helps approach the ${targetVitcRatio.toInt()}:1 ratio."
+                        )
                     )
-                )
+                }
             }
         }
 
