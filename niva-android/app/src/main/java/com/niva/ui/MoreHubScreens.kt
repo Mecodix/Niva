@@ -198,7 +198,7 @@ fun MoreHubScreen(
     val recipeCount = remember(ui.customFoods) { ui.customFoods.count { it.code.startsWith("REC_") } }
     val customOnlyCount = remember(ui.customFoods) { ui.customFoods.count { !it.code.startsWith("REC_") } }
     val offlineTotal = (ui.db?.foods?.size ?: 542) + ui.indbCount + ui.usdaCount
-    val modeName = when (ui.themeMode) { "oled" -> "OLED"; "dusk" -> "Dusk"; "espresso" -> "Espresso"; "light" -> "Linen"; else -> "Obsidian" }
+    val modeName = when (ui.themeMode) { "oled" -> "OLED"; "light" -> "Linen"; else -> "Obsidian" }
     val accentName = when (ui.spiceAccent) { "cardamom" -> "Emerald"; "terracotta" -> "Terracotta"; "jamun" -> "Cobalt"; else -> "Brass" }
 
     var showDbModal by remember { mutableStateOf(false) }
