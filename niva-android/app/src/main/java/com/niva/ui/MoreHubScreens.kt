@@ -1120,8 +1120,8 @@ fun MoreHubScreen(
                         maxLines = 6,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (errorMsg != null) {
-                        Text(errorMsg!!, fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.danger)
+                    errorMsg?.let { msg ->
+                        Text(msg, fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.danger)
                     }
                 }
             },
@@ -2101,7 +2101,7 @@ private fun EmptyBowlState(
                 val h = size.height
                 val bobPx = bob.dp.toPx()
 
-                // Soft shadow under the katori bowl
+                // Soft shadow under the Niva bowl
                 drawOval(
                     color = p.hairline.copy(alpha = 0.55f),
                     topLeft = Offset(w * 0.22f, h * 0.85f),

@@ -981,7 +981,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // --- Explore (clears search query automatically when selecting a food) ---
-    fun openFoodInExplore(code: String, customGrams: Int? = null) {
+    fun openFoodInExplore(code: String, customGrams: Int? = null, mealSlot: MealSlot? = null) {
         val cur = _ui.value
         val food = cur.foodsByCode[code] ?: return
         if (cur.subRoute != SubRoute.NONE || cur.activeTab != NivaTab.EXPLORE) {
@@ -989,12 +989,15 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             navBackStack.clear()
         }
-        val existingInThali = cur.thali.firstOrNull { it.code == code }
+        val targetMeal = mealSlot ?: cur.activeMealSlot
+        val existingInThali = cur.thali.firstOrNull { it.code == code && it.meal == targetMeal.id }
+            ?: cur.thali.firstOrNull { it.code == code }
         val g = customGrams ?: existingInThali?.grams ?: IfctMath.realisticServingGrams(food)
         _ui.update {
             it.copy(
                 selectedCode = code,
                 grams = g,
+                activeMealSlot = targetMeal,
                 activeTab = NivaTab.EXPLORE,
                 subRoute = SubRoute.NONE,
                 searchQuery = "",
@@ -1122,7 +1125,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Thali CRUD + Meal Slots + Reorder + Swipe Undo ---
     fun setActiveMealSlot(slot: MealSlot) {
-        _ui.update { it.copy(activeMealSlot = slot) }
+        _ui.update { s ->
+            val existingInSlot = s.thali.firstOrNull { it.code == s.selectedCode && it.meal == slot.id }
+            if (existingInSlot != null && s.activeTab == NivaTab.EXPLORE) {
+                s.copy(activeMealSlot = slot, grams = existingInSlot.grams)
+            } else {
+                s.copy(activeMealSlot = slot)
+            }
+        }
     }
 
     fun openSearchForMeal(slot: MealSlot) {

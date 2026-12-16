@@ -611,7 +611,7 @@ private fun InlineNutrientContributors(
  * Architectural Editorial Food Explorer:
  * - "In Thali" badge if already logged
  * - Horizontal scrollable regional names
- * - Context-aware portion presets (oil tsp/tbsp, eggs, milk glass, whey scoop, katori)
+ * - Context-aware portion presets (oil tsp/tbsp, eggs, milk glass, whey scoop, bowl)
  * - Centered easy-tap inline quantity stepper
  * - Edge-to-edge All Nutrients ledger
  */

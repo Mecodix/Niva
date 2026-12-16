@@ -272,7 +272,7 @@ class IfctRepository(private val context: Context) {
             while (keys.hasNext()) {
                 val k = keys.next()
                 val arr = obj.getJSONArray(k)
-                out[k] = List(arr.length()) { i -> val o = arr.getJSONObject(i); ThaliEntry(o.getString("code"), o.optInt("grams", 100)) }
+                out[k] = List(arr.length()) { i -> val o = arr.getJSONObject(i); ThaliEntry(o.getString("code"), o.optInt("grams", 100), o.optBoolean("eaten", false), o.optString("meal", "lunch")) }
             }
             out
         } catch (_: Exception) { out }
@@ -282,7 +282,7 @@ class IfctRepository(private val context: Context) {
         val obj = JSONObject()
         templates.forEach { (name, items) ->
             val arr = JSONArray()
-            items.forEach { arr.put(JSONObject().put("code", it.code).put("grams", it.grams)) }
+            items.forEach { arr.put(JSONObject().put("code", it.code).put("grams", it.grams).put("eaten", it.eaten).put("meal", it.meal)) }
             obj.put(name, arr)
         }
         prefs.edit().putString("templates_v2", obj.toString()).apply()

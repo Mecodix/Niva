@@ -698,7 +698,7 @@ fun ThaliHomeScreen(
                                         },
                                         onOpenExplore = {
                                             focusManager.clearFocus()
-                                            vm.openFoodInExplore(food.code, entry.grams)
+                                            vm.openFoodInExplore(food.code, entry.grams, slot)
                                         },
                                         onDirectGramsChange = { newG -> vm.setThaliItemGrams(food.code, newG, entry.meal) }
                                     )

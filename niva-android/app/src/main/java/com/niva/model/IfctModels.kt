@@ -778,7 +778,7 @@ object IfctMath {
         return kcal * 4.184
     }
 
-    /** Context-aware realistic portion presets (no katori for oils or 240g cup for spices!). */
+    /** Context-aware realistic portion presets (no bowl for oils or 240g cup for spices!). */
     fun portionPresetsForFood(food: FoodItem): List<PortionPreset> {
         val code = food.code
         val nameLower = food.name.lowercase(Locale.US)
@@ -961,7 +961,7 @@ object IfctMath {
     /**
      * Research-backed personalized calorie & macro calculator:
      * - BMR: Mifflin-St Jeor (Academy of Nutrition and Dietetics gold-standard predictive equation)
-     * - Activity: Standard PAL multipliers (1.2 / 1.375 / 1.55 / 1.725 / 1.9)
+     * - Activity: FAO/WHO/UNU & ICMR-NIN DLW-validated PALs (1.40 / 1.55 / 1.72 / 1.90 / 2.10)
      * - Protein: ICMR-NIN 0.83 g/kg (sedentary), 1.2 g/kg (active maintain),
      *            Morton et al. (2018, BJSM) 1.62 g/kg (lean gain), 1.8 g/kg (fat loss lean preservation)
      * - High-BMI Safeguard: For BMI >= 30, uses adjusted reference weight (BMI-25 weight + 25% excess)
