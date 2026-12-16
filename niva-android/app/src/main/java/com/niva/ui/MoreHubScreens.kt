@@ -624,7 +624,7 @@ fun MoreHubScreen(
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
                         SlimUtilityRow(
-                            title = "Databases & Guidelines",
+                            title = "Databases",
                             value = "${String.format(Locale.US, "%,d", offlineTotal)} foods, v${ui.rulesVersion}",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1315,7 +1315,7 @@ private fun SlimUtilityRow(
             .height(54.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -1323,14 +1323,22 @@ private fun SlimUtilityRow(
             fontFamily = NivaFonts.Manrope,
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
-            color = p.ink
+            color = p.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.weight(1f))
+        Row(
+            modifier = Modifier.weight(1.4f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Text(
                 text = value,
                 style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = p.inkDim),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Icon(Icons.Rounded.ChevronRight, null, tint = p.inkDim, modifier = Modifier.size(18.dp))
         }
