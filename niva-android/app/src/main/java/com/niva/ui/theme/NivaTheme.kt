@@ -158,15 +158,6 @@ fun buildNivaPalette(mode: String, accent: String): NivaPalette {
             good = Color(0xFF63BD91), warn = Color(0xFFDAA856), danger = Color(0xFFE36B64),
             mProt = Color(0xFF6DB090), mCarb = Color(0xFF8B99CE), mFat = Color(0xFFC88B73)
         )
-        "espresso" -> NivaPalette(
-            isDark = true, bg = Color(0xFF161412), tonal1 = Color(0xFF1F1C19), tonal2 = Color(0xFF292521),
-            tonalHover = Color(0xFF332E29), hairline = Color(0xFF302B26),
-            ink = Color(0xFFEBE4D8), inkSub = Color(0xFFC2B9AC), inkDim = Color(0xFF8B8276),
-            track = Color(0xFF2A2622), sep = Color(0xFF25211E),
-            acc = accPair.first, accBg = accPair.second, accInk = accPair.third,
-            good = Color(0xFF65BA8E), warn = Color(0xFFDBA652), danger = Color(0xFFE46960),
-            mProt = Color(0xFF6EAE8B), mCarb = Color(0xFF8A95C4), mFat = Color(0xFFC98A70)
-        )
         "light" -> NivaPalette(
             isDark = false, bg = Color(0xFFF4EFE6), tonal1 = Color(0xFFFFFDFA), tonal2 = Color(0xFFEBE4D7),
             tonalHover = Color(0xFFE1D8C8), hairline = Color(0x131A1511),

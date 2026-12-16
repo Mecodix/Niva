@@ -35,7 +35,6 @@ class MainActivity : ComponentActivity() {
             "light" -> 0xFFF4EFE6.toInt()
             "oled" -> 0xFF000000.toInt()
             "dusk" -> 0xFF131416.toInt()
-            "espresso" -> 0xFF161412.toInt()
             else -> 0xFF0C0C0B.toInt()
         }
         window.decorView.setBackgroundColor(bgColor)

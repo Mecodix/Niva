@@ -458,7 +458,7 @@ class IfctRepository(private val context: Context) {
                 editor.putString("rda_standard_v1", rda)
             }
             val tm = obj.optString("themeMode", "")
-            if (tm in setOf("dimmed", "oled", "dusk", "espresso", "light")) {
+            if (tm in setOf("dimmed", "oled", "dusk", "light")) {
                 editor.putString("theme_mode_v2", tm)
             }
             val sa = obj.optString("spiceAccent", "")

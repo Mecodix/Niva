@@ -198,7 +198,7 @@ fun MoreHubScreen(
     val recipeCount = remember(ui.customFoods) { ui.customFoods.count { it.code.startsWith("REC_") } }
     val customOnlyCount = remember(ui.customFoods) { ui.customFoods.count { !it.code.startsWith("REC_") } }
     val offlineTotal = (ui.db?.foods?.size ?: 542) + ui.indbCount + ui.usdaCount
-    val modeName = when (ui.themeMode) { "oled" -> "OLED"; "light" -> "Linen"; else -> "Obsidian" }
+    val modeName = when (ui.themeMode) { "oled" -> "OLED"; "dusk" -> "Dusk"; "light" -> "Linen"; else -> "Obsidian" }
     val accentName = when (ui.spiceAccent) { "cardamom" -> "Emerald"; "terracotta" -> "Terracotta"; "jamun" -> "Cobalt"; else -> "Brass" }
 
     var showDbModal by remember { mutableStateOf(false) }
@@ -1315,7 +1315,7 @@ private fun SlimUtilityRow(
             .height(54.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -1325,11 +1325,10 @@ private fun SlimUtilityRow(
             fontSize = 14.sp,
             color = p.ink,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.padding(end = 12.dp)
         )
-        Spacer(Modifier.weight(1f))
         Row(
-            modifier = Modifier.weight(1.4f, fill = false),
+            modifier = Modifier.weight(1f, fill = false),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {

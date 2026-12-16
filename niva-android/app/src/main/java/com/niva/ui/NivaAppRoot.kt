@@ -1427,7 +1427,6 @@ private fun AppearanceDialog(
         Triple("dimmed", "Obsidian", Color(0xFF0C0C0B)),
         Triple("oled", "OLED", Color(0xFF000000)),
         Triple("dusk", "Dusk", Color(0xFF1B1D21)),
-        Triple("espresso", "Espresso", Color(0xFF24201C)),
         Triple("light", "Linen", Color(0xFFF4EFE6))
     )
 
@@ -1474,7 +1473,7 @@ private fun AppearanceDialog(
                 Text("SURFACE", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, letterSpacing = 0.8.sp, color = p.inkDim)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     modes.forEach { (key, label, swatch) ->
-                        val active = themeMode == key || (key == "dimmed" && themeMode !in setOf("oled", "dusk", "espresso", "light"))
+                        val active = themeMode == key || (key == "dimmed" && themeMode !in setOf("oled", "dusk", "light"))
                         val isLightSwatch = key == "light"
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
