@@ -1423,8 +1423,13 @@ private fun AppearanceDialog(
             }
         }
     }
-    val modes = listOf("dimmed" to "Obsidian", "oled" to "OLED", "light" to "Linen")
-    val modeIdx = modes.indexOfFirst { it.first == themeMode }.let { if (it >= 0) it else 0 }
+    val modes = listOf(
+        Triple("dimmed", "Obsidian", Color(0xFF0C0C0B)),
+        Triple("oled", "OLED", Color(0xFF000000)),
+        Triple("dusk", "Dusk", Color(0xFF1B1D21)),
+        Triple("espresso", "Espresso", Color(0xFF24201C)),
+        Triple("light", "Linen", Color(0xFFF4EFE6))
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1465,13 +1470,58 @@ private fun AppearanceDialog(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("SURFACE", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, letterSpacing = 0.8.sp, color = p.inkDim)
-                CustomSegmentedTrack(
-                    options = modes.map { it.second to null },
-                    selectedIndex = modeIdx,
-                    onSelect = { onThemeChange(modes[it].first) }
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    modes.forEach { (key, label, swatch) ->
+                        val active = themeMode == key || (key == "dimmed" && themeMode !in setOf("oled", "dusk", "espresso", "light"))
+                        val isLightSwatch = key == "light"
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) p.tonal2 else Color.Transparent)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onThemeChange(key) }
+                                .padding(vertical = 10.dp, horizontal = 2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(
+                                        width = if (active) 1.5.dp else 1.dp,
+                                        color = if (active) p.acc else p.hairline,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (active) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        null,
+                                        tint = if (isLightSwatch) Color(0xFF161310) else Color(0xFFFBF8F3),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = label,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 11.sp,
+                                color = if (active) p.ink else p.inkDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
