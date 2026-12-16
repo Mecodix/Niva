@@ -750,13 +750,13 @@ fun ExploreScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CircleShape)
                                 .background(p.tonal1)
-                                .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
+                                .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, CircleShape) else Modifier)
                                 .clickable {
                                     focusManager.clearFocus()
                                     vm.openCustomEditorWithCopy(food)
@@ -765,25 +765,20 @@ fun ExploreScreen(
                         ) {
                             Icon(Icons.Rounded.EditNote, "Customize food", tint = p.inkSub, modifier = Modifier.size(18.dp))
                         }
-                        // Unified sleek split capsule: [+ Log / Update / Logged] | [Meal ⌄]
+                        // Unified calm monochrome split pill: [+ Log / Update / Logged] | [Meal ⌄]
                         val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
                         val splitBg by animateColorAsState(
-                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.14f) else p.acc.copy(alpha = 0.14f),
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.14f) else p.tonal2,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "splitLogBg"
                         )
-                        val splitBorder by animateColorAsState(
-                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.34f) else p.acc.copy(alpha = 0.38f),
-                            animationSpec = tween(200, easing = FastOutSlowInEasing),
-                            label = "splitLogBorder"
-                        )
                         val splitInk by animateColorAsState(
-                            targetValue = if (isLoggedUnchanged) p.good else p.acc,
+                            targetValue = if (isLoggedUnchanged) p.good else p.ink,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "splitLogInk"
                         )
                         val mealInk by animateColorAsState(
-                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.85f) else p.inkSub,
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.82f) else p.inkDim,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "splitMealInk"
                         )
@@ -794,14 +789,15 @@ fun ExploreScreen(
                             animationSpec = spring(dampingRatio = 1f, stiffness = 460f),
                             label = "mealChevRot"
                         )
+                        val pillShape = RoundedCornerShape(50)
                         Box {
                             Row(
                                 modifier = Modifier
                                     .onGloballyPositioned { pillWidthPx = it.size.width }
                                     .height(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(pillShape)
                                     .background(splitBg)
-                                    .border(0.75.dp, splitBorder, RoundedCornerShape(10.dp))
+                                    .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, pillShape) else Modifier)
                                     .animateContentSize(animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f)),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -843,7 +839,7 @@ fun ExploreScreen(
                                     modifier = Modifier
                                         .width(1.dp)
                                         .height(15.dp)
-                                        .background(splitInk.copy(alpha = 0.24f))
+                                        .background(if (isLoggedUnchanged) p.good.copy(alpha = 0.24f) else p.hairline)
                                 )
 
                                 // Right meal selector zone
