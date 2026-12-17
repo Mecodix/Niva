@@ -1182,8 +1182,26 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val list = s.thali.toMutableList()
             val moved = list.removeAt(fromIndex)
             list.add(toIndex, moved)
-            repo.saveThaliForDate(_ui.value.selectedDateIso, list); scheduleAutoDriveSync()
+            repo.saveThaliForDate(s.selectedDateIso, list); scheduleAutoDriveSync()
             s.copy(thali = list)
+        }
+    }
+
+    fun moveThaliItemInMeal(mealId: String, fromMealIndex: Int, toMealIndex: Int) {
+        _ui.update { s ->
+            val mealGlobalIndices = s.thali.indices.filter { MealSlot.fromId(s.thali[it].meal).id == mealId }
+            if (fromMealIndex !in mealGlobalIndices.indices || toMealIndex !in mealGlobalIndices.indices || fromMealIndex == toMealIndex) {
+                return@update s
+            }
+            val mealItems = mealGlobalIndices.map { s.thali[it] }.toMutableList()
+            val moved = mealItems.removeAt(fromMealIndex)
+            mealItems.add(toMealIndex, moved)
+            val nextList = s.thali.toMutableList()
+            mealGlobalIndices.forEachIndexed { pos, globalIdx ->
+                nextList[globalIdx] = mealItems[pos]
+            }
+            repo.saveThaliForDate(s.selectedDateIso, nextList); scheduleAutoDriveSync()
+            s.copy(thali = nextList)
         }
     }
 

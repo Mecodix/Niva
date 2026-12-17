@@ -664,7 +664,7 @@ fun ThaliHomeScreen(
                                         dragTranslationY = if (isDragging) dragOffsetY else 0f,
                                         onDragStart = {
                                             focusManager.clearFocus()
-                                            val liveIdx = ui.thali.indexOfFirst { it.code == entry.code && it.meal == entry.meal }
+                                            val liveIdx = mealEntries.indexOfFirst { it.code == entry.code && it.meal == entry.meal }
                                             if (liveIdx >= 0) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 draggingCode = entryKey
@@ -673,13 +673,13 @@ fun ThaliHomeScreen(
                                             }
                                         },
                                         onDragDelta = { deltaY ->
-                                            if (draggingCode == entryKey && draggingIndex >= 0 && ui.thali.isNotEmpty()) {
+                                            if (draggingCode == entryKey && draggingIndex >= 0 && mealEntries.isNotEmpty()) {
                                                 dragOffsetY += deltaY
                                                 val stepPx = rowHeightPx.coerceAtLeast(40f)
                                                 val target = (draggingIndex + (dragOffsetY / stepPx).roundToInt())
-                                                    .coerceIn(0, ui.thali.lastIndex)
+                                                    .coerceIn(0, mealEntries.lastIndex)
                                                 if (target != draggingIndex) {
-                                                    vm.moveThaliItem(draggingIndex, target)
+                                                    vm.moveThaliItemInMeal(slot.id, draggingIndex, target)
                                                     dragOffsetY -= (target - draggingIndex) * stepPx
                                                     draggingIndex = target
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1127,7 +1127,7 @@ private fun ThaliLedgerRow(
                 shadowElevation = if (isDragging) 14f else 0f
             }
             .background(if (isDragging) p.tonal1 else p.bg)
-            .pointerInput(entry.code) {
+            .pointerInput("${entry.meal}_${entry.code}") {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { latestDragStart() },
                     onDragEnd = { latestDragEnd() },
