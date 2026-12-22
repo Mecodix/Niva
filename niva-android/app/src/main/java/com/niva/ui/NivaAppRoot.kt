@@ -1175,13 +1175,45 @@ private fun FloatingSearchDropdown(
                         Text("Searching online databases…", fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkSub)
                     }
                 } else if (!hasAnything) {
-                    Text(
-                        text = "No matching foods found.",
-                        fontFamily = NivaFonts.Manrope,
-                        fontSize = 14.sp,
-                        color = p.inkDim,
-                        modifier = Modifier.padding(20.dp)
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = rowPadH, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "No matching foods found.",
+                            fontFamily = NivaFonts.Manrope,
+                            fontSize = 14.sp,
+                            color = p.inkDim
+                        )
+                        if (!ui.recipePickerMode) {
+                            val trimmedQ = ui.searchQuery.trim()
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal2)
+                                    .clickable {
+                                        focusManager.clearFocus()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.openNewCustomFoodWithName(trimmedQ)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Icon(Icons.Rounded.Add, null, tint = p.ink, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        text = if (trimmedQ.isNotEmpty()) "Create "$trimmedQ" as Custom Food" else "Create Custom Food",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.5.sp,
+                                        color = p.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 } else {
                     LazyColumn(
                         state = mainListState,
@@ -1204,7 +1236,8 @@ private fun FloatingSearchDropdown(
                         itemsIndexed(activeList, key = { _, f -> "srch_${ui.searchSource}_${f.code}" }) { idx, food ->
                             val kcal = (IfctMath.effectiveEnergyKjPer100(food) / 4.184).roundToInt()
                             val prot = String.format(Locale.US, "%.1f", food.values["protcnt"] ?: 0.0)
-                            val servG = IfctMath.realisticServingGrams(food)
+                            val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
+                            val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
 
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -1244,12 +1277,16 @@ private fun FloatingSearchDropdown(
                                         }
                                     }
                                     NivaChip(
-                                        backgroundColor = p.tonal2,
+                                        backgroundColor = if (loggedEntry != null) p.good.copy(alpha = 0.14f) else p.tonal2,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             if (ui.recipePickerMode) {
                                                 focusManager.clearFocus()
                                                 vm.pickRecipeIngredient(food)
+                                            } else if (loggedEntry != null) {
+                                                focusManager.clearFocus()
+                                                vm.cacheCatalogFood(food)
+                                                vm.openFoodInExplore(food.code, customGrams = loggedEntry.grams, mealSlot = ui.activeMealSlot)
                                             } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
                                                 vm.addOnlineFoodToThali(food, servG)
                                             } else {
@@ -1263,14 +1300,19 @@ private fun FloatingSearchDropdown(
                                             modifier = Modifier.padding(horizontal = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Rounded.Add, null, tint = p.inkSub, modifier = Modifier.size(13.dp))
+                                            Icon(
+                                                imageVector = if (loggedEntry != null) Icons.Rounded.Check else Icons.Rounded.Add,
+                                                contentDescription = null,
+                                                tint = if (loggedEntry != null) p.good else p.inkSub,
+                                                modifier = Modifier.size(13.dp)
+                                            )
                                             Spacer(Modifier.width(3.dp))
                                             Text(
                                                 text = IfctMath.formatQuantity(food, servG),
                                                 fontFamily = NivaFonts.Manrope,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 12.sp,
-                                                color = p.ink
+                                                color = if (loggedEntry != null) p.good else p.ink
                                             )
                                         }
                                     }
@@ -1299,7 +1341,8 @@ private fun FloatingSearchDropdown(
                             itemsIndexed(livePackagedInAll, key = { _, f -> "all_off_${f.code}" }) { idx, food ->
                                 val kcal = (IfctMath.effectiveEnergyKjPer100(food) / 4.184).roundToInt()
                                 val prot = String.format(Locale.US, "%.1f", food.values["protcnt"] ?: 0.0)
-                                val servG = IfctMath.realisticServingGrams(food)
+                                val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
+                                val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(
                                         modifier = Modifier
@@ -1324,20 +1367,28 @@ private fun FloatingSearchDropdown(
                                             }
                                         }
                                         NivaChip(
-                                            backgroundColor = p.tonal2,
+                                            backgroundColor = if (loggedEntry != null) p.good.copy(alpha = 0.14f) else p.tonal2,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 if (ui.recipePickerMode) {
                                                     focusManager.clearFocus()
                                                     vm.pickRecipeIngredient(food)
+                                                } else if (loggedEntry != null) {
+                                                    focusManager.clearFocus()
+                                                    vm.openOnlineFoodInExplore(food)
                                                 } else vm.addOnlineFoodToThali(food, servG)
                                             },
                                             modifier = Modifier.height(30.dp)
                                         ) {
                                             Row(modifier = Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Rounded.Add, null, tint = p.inkSub, modifier = Modifier.size(13.dp))
+                                                Icon(
+                                                    imageVector = if (loggedEntry != null) Icons.Rounded.Check else Icons.Rounded.Add,
+                                                    contentDescription = null,
+                                                    tint = if (loggedEntry != null) p.good else p.inkSub,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
                                                 Spacer(Modifier.width(3.dp))
-                                                Text("${servG}g", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.ink)
+                                                Text("${servG}g", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = if (loggedEntry != null) p.good else p.ink)
                                             }
                                         }
                                     }

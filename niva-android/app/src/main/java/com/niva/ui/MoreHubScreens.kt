@@ -2407,7 +2407,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
         val mult = servG / 100.0
         editingCode = if (asEdit) src.code else null
         seedBaseValues = src.values
-        name = if (asEdit) src.name else "${src.name} (Custom)"
+        name = if (asEdit || src.code.isEmpty()) src.name else "${src.name} (Custom)"
         isTablet = tab
         serving = servG.toString()
         dietTag = src.tags.ifBlank { "vegetarian veg" }

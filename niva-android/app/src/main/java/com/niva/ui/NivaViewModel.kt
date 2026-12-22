@@ -159,6 +159,7 @@ data class NivaUiState(
     // Explore state (empty selectedCode opens the Search & Recents hub)
     val selectedCode: String = "",
     val recentFoodCodes: List<String> = emptyList(),
+    val lastGramsByCode: Map<String, Int> = emptyMap(),
     val grams: Int = 100,
     val useKcal: Boolean = true,
     val hideZeros: Boolean = true,
@@ -280,6 +281,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val driveAuto = repo.loadDriveAutoBackupEnabled()
             val driveLast = repo.loadDriveLastSynced()
             val recentCodes = repo.loadRecentFoodCodes()
+            val lastGramsMap = HashMap<String, Int>()
+            repo.loadHistoryRange(LocalDate.now(), 14).forEach { (_, dayEntries) ->
+                dayEntries.forEach { e -> lastGramsMap[e.code] = e.grams }
+            }
+            thali.forEach { e -> lastGramsMap[e.code] = e.grams }
 
             val mergedFoods = buildList {
                 addAll(custom)
@@ -309,6 +315,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 customFoods = custom,
                 cachedOnlineFoods = cachedOnline,
                 recentFoodCodes = recentCodes,
+                lastGramsByCode = lastGramsMap,
                 thali = validThali,
                 profileKey = profileKey,
                 rdaStandard = rdaStandard,
@@ -449,6 +456,38 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val cur = _ui.value
         if (cur.subRoute != SubRoute.CUSTOM) pushNavSnapshot(cur)
         _ui.update { it.copy(subRoute = SubRoute.CUSTOM, customEditSeed = null, customEditingCode = null, openCustomEditorOnEnter = true, searchExpanded = false) }
+    }
+
+    fun openNewCustomFoodWithName(prefillName: String) {
+        val trimmed = prefillName.trim()
+        if (trimmed.isEmpty()) {
+            openNewCustomFoodDirectly()
+            return
+        }
+        val cur = _ui.value
+        if (cur.subRoute != SubRoute.CUSTOM) pushNavSnapshot(cur)
+        val blankSeed = FoodItem(
+            code = "",
+            name = trimmed,
+            scientificName = "",
+            localNames = "",
+            groupName = "Custom",
+            regions = 0,
+            tags = "vegetarian veg",
+            values = emptyMap(),
+            errors = emptyMap(),
+            defaultGrams = 100
+        )
+        _ui.update {
+            it.copy(
+                subRoute = SubRoute.CUSTOM,
+                customEditSeed = blankSeed,
+                customEditingCode = null,
+                openCustomEditorOnEnter = true,
+                searchExpanded = false,
+                recipePickerMode = false
+            )
+        }
     }
 
     fun consumeDirectEditorFlags() {
@@ -766,7 +805,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val inFullScreenSearch = s.activeTab == NivaTab.EXPLORE && s.selectedCode.isEmpty() && s.subRoute == SubRoute.NONE && !s.recipePickerMode
             s.copy(searchQuery = q, searchExpanded = if (inFullScreenSearch) false else true)
         }
-        triggerLocalSearch()
+        triggerLocalSearch(debounceMs = if (q.isNotBlank()) 70L else 0L)
         triggerOnlineSearchIfNeeded()
     }
 
@@ -1099,7 +1138,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val targetMeal = mealSlot ?: cur.activeMealSlot
         val existingInThali = cur.thali.firstOrNull { it.code == code && it.meal == targetMeal.id }
             ?: cur.thali.firstOrNull { it.code == code }
-        val g = customGrams ?: existingInThali?.grams ?: IfctMath.realisticServingGrams(food)
+        val g = customGrams ?: existingInThali?.grams ?: cur.lastGramsByCode[code] ?: IfctMath.realisticServingGrams(food)
         val updatedRecent = (listOf(code) + cur.recentFoodCodes.filter { it != code }).take(15)
         repo.saveRecentFoodCodes(updatedRecent)
         _ui.update {
@@ -1246,6 +1285,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 s.copy(activeMealSlot = slot)
             }
         }
+        val cur = _ui.value
+        if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isEmpty() && cur.searchQuery.isBlank()) {
+            triggerLocalSearch()
+        }
     }
 
     fun openSearchForMeal(slot: MealSlot) {
@@ -1285,7 +1328,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             }
             persistedDate = s.selectedDateIso
             persistedList = list
-            recomputeThaliMetrics(s.copy(thali = list, snackMessage = msg, snackHasUndo = false))
+            val nextLastGrams = HashMap(s.lastGramsByCode).apply { put(code, clamped) }
+            recomputeThaliMetrics(s.copy(thali = list, lastGramsByCode = nextLastGrams, snackMessage = msg, snackHasUndo = false))
         }
         val dIso = persistedDate
         val dList = persistedList
@@ -1309,7 +1353,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val list = s.thali.map { if (it.code == code && (meal == null || it.meal == meal)) it.copy(grams = clamped) else it }
             persistedDate = s.selectedDateIso
             persistedList = list
-            recomputeThaliMetrics(s.copy(thali = list))
+            val nextLastGrams = HashMap(s.lastGramsByCode).apply { put(code, clamped) }
+            recomputeThaliMetrics(s.copy(thali = list, lastGramsByCode = nextLastGrams))
         }
         val dIso = persistedDate
         val dList = persistedList
@@ -2529,7 +2574,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { s -> s.copy(foodsByCode = s.foodsByCode + (food.code to food)) }
     }
 
-    private fun triggerLocalSearch() {
+    private fun triggerLocalSearch(debounceMs: Long = 0L) {
         localSearchJob?.cancel()
         val cur = _ui.value
         val src = cur.searchSource
@@ -2541,78 +2586,90 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val diet = cur.searchDietFilter
         val custom = cur.customFoods
         val cached = cur.cachedOnlineFoods
+        val activeMealId = cur.activeMealSlot.id
         if (src == "custom") {
-            val ranked = IfctMath.rankFoodsByQuery(
-                custom.asSequence().filter { IfctMath.matchesDietFilter(it.tags, diet) },
-                query,
-                limit = 45
-            )
-            _ui.update { it.copy(localSearchResults = ranked) }
+            localSearchJob = viewModelScope.launch {
+                if (debounceMs > 0L) delay(debounceMs)
+                val ranked = withContext(Dispatchers.Default) {
+                    IfctMath.rankFoodsByQuery(
+                        custom.asSequence().filter { IfctMath.matchesDietFilter(it.tags, diet) },
+                        query,
+                        limit = 45
+                    )
+                }
+                _ui.update { it.copy(localSearchResults = ranked) }
+            }
             return
         }
         localSearchJob = viewModelScope.launch {
-            val dbHits = repo.searchCatalog(query, src, diet, limit = 350)
-            val combined = if (src == "all") {
-                sequence {
-                    yieldAll(custom)
-                    yieldAll(cached)
-                    yieldAll(dbHits)
-                }.distinctBy { f ->
-                    if (f.code.startsWith("DSLD_") || f.code.startsWith("OFF_")) {
-                        f.code.substringBefore("_") + "|" + f.name.trim().lowercase(Locale.US)
-                    } else f.code
-                }
-                    .filter { IfctMath.matchesDietFilter(it.tags, diet) }
-            } else {
-                dbHits.asSequence()
-            }
-            val ranked = IfctMath.rankFoodsByQuery(combined, query, limit = 45)
-            val finalResults = if (query.isBlank()) {
-                val scores = LinkedHashMap<String, Double>()
-                cur.recentFoodCodes.forEachIndexed { idx, code ->
-                    scores[code] = (scores[code] ?: 0.0) + (120.0 - idx * 6.0).coerceAtLeast(15.0)
-                }
-                cur.thali.forEach { entry ->
-                    scores[entry.code] = (scores[entry.code] ?: 0.0) + 40.0
-                }
-                val endDate = LocalDate.now()
-                val recentHistory = withContext(Dispatchers.IO) {
-                    repo.loadHistoryRange(endDate, 14)
-                }
-                recentHistory.forEach { (_, dayEntries) ->
-                    dayEntries.forEach { entry ->
-                        scores[entry.code] = (scores[entry.code] ?: 0.0) + 18.0
+            if (debounceMs > 0L) delay(debounceMs)
+            val resultTriple = withContext(Dispatchers.Default) {
+                val dbHits = repo.searchCatalog(query, src, diet, limit = 350)
+                val combined = if (src == "all") {
+                    sequence {
+                        yieldAll(custom)
+                        yieldAll(cached)
+                        yieldAll(dbHits)
+                    }.distinctBy { f ->
+                        if (f.code.startsWith("DSLD_") || f.code.startsWith("OFF_")) {
+                            f.code.substringBefore("_") + "|" + f.name.trim().lowercase(Locale.US)
+                        } else f.code
                     }
+                        .filter { IfctMath.matchesDietFilter(it.tags, diet) }
+                } else {
+                    dbHits.asSequence()
                 }
-                val lookup = _ui.value.foodsByCode
-                val missingPriority = scores.keys.filter { it !in lookup }
-                val hydrated = if (missingPriority.isNotEmpty()) {
-                    withContext(Dispatchers.IO) { repo.getCatalogFoodsByCodes(missingPriority) }
-                } else emptyMap()
-                fun matchesSource(f: FoodItem): Boolean = when (src) {
-                    "all" -> true
-                    "offline" -> !f.code.startsWith("USDA_") && !f.code.startsWith("INDB_") && !f.code.startsWith("REC_") && !f.code.startsWith("CUST_") && !f.code.startsWith("OFF_") && !f.code.startsWith("DSLD_")
-                    "recipes" -> f.code.startsWith("INDB_") || f.code.startsWith("REC_")
-                    "usda" -> f.code.startsWith("USDA_")
-                    else -> true
-                }
-                val topPersonal = scores.entries
-                    .sortedByDescending { it.value }
-                    .mapNotNull { (code, _) -> lookup[code] ?: hydrated[code] }
-                    .filter { matchesSource(it) && IfctMath.matchesDietFilter(it.tags, diet) }
-                if (hydrated.isNotEmpty()) {
-                    _ui.update { s ->
-                        val merged = HashMap(s.foodsByCode)
-                        merged.putAll(hydrated)
-                        s.copy(foodsByCode = merged, localSearchResults = (topPersonal + ranked).distinctBy { it.code }.take(45))
+                val ranked = IfctMath.rankFoodsByQuery(combined, query, limit = 45)
+                if (query.isBlank()) {
+                    val scores = LinkedHashMap<String, Double>()
+                    cur.recentFoodCodes.forEachIndexed { idx, code ->
+                        scores[code] = (scores[code] ?: 0.0) + (120.0 - idx * 6.0).coerceAtLeast(15.0)
                     }
-                    return@launch
+                    cur.thali.forEach { entry ->
+                        val mealBoost = if (entry.meal == activeMealId) 28.0 else 0.0
+                        scores[entry.code] = (scores[entry.code] ?: 0.0) + 40.0 + mealBoost
+                    }
+                    val endDate = LocalDate.now()
+                    val recentHistory = repo.loadHistoryRange(endDate, 14)
+                    val refreshedLastGrams = HashMap(cur.lastGramsByCode)
+                    recentHistory.forEach { (_, dayEntries) ->
+                        dayEntries.forEach { entry ->
+                            val mealBoost = if (entry.meal == activeMealId) 28.0 else 0.0
+                            scores[entry.code] = (scores[entry.code] ?: 0.0) + 18.0 + mealBoost
+                            refreshedLastGrams[entry.code] = entry.grams
+                        }
+                    }
+                    cur.thali.forEach { entry -> refreshedLastGrams[entry.code] = entry.grams }
+                    val lookup = _ui.value.foodsByCode
+                    val missingPriority = scores.keys.filter { it !in lookup }
+                    val hydrated = if (missingPriority.isNotEmpty()) {
+                        repo.getCatalogFoodsByCodes(missingPriority)
+                    } else emptyMap()
+                    fun matchesSource(f: FoodItem): Boolean = when (src) {
+                        "all" -> true
+                        "offline" -> !f.code.startsWith("USDA_") && !f.code.startsWith("INDB_") && !f.code.startsWith("REC_") && !f.code.startsWith("CUST_") && !f.code.startsWith("OFF_") && !f.code.startsWith("DSLD_")
+                        "recipes" -> f.code.startsWith("INDB_") || f.code.startsWith("REC_")
+                        "usda" -> f.code.startsWith("USDA_")
+                        else -> true
+                    }
+                    val topPersonal = scores.entries
+                        .sortedByDescending { it.value }
+                        .mapNotNull { (code, _) -> lookup[code] ?: hydrated[code] }
+                        .filter { matchesSource(it) && IfctMath.matchesDietFilter(it.tags, diet) }
+                    Triple((topPersonal + ranked).distinctBy { it.code }.take(45), hydrated, refreshedLastGrams)
+                } else {
+                    Triple(ranked, emptyMap<String, FoodItem>(), null)
                 }
-                (topPersonal + ranked).distinctBy { it.code }.take(45)
-            } else {
-                ranked
             }
-            _ui.update { it.copy(localSearchResults = finalResults) }
+            val (finalResults, hydrated, refreshedLastGrams) = resultTriple
+            _ui.update { s ->
+                val mergedFoods = if (hydrated.isNotEmpty()) HashMap(s.foodsByCode).apply { putAll(hydrated) } else s.foodsByCode
+                s.copy(
+                    foodsByCode = mergedFoods,
+                    lastGramsByCode = refreshedLastGrams ?: s.lastGramsByCode,
+                    localSearchResults = finalResults
+                )
+            }
         }
     }
 
