@@ -53,7 +53,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -759,20 +758,6 @@ fun ExploreScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(p.tonal1)
-                                .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, CircleShape) else Modifier)
-                                .clickable {
-                                    focusManager.clearFocus()
-                                    vm.openCustomEditorWithCopy(food)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.EditNote, "Customize food", tint = p.inkSub, modifier = Modifier.size(19.dp))
-                        }
                         // Unified calm monochrome split pill: [+ Log / Update / Logged] | [Meal ⌄]
                         val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
                         val splitBg by animateColorAsState(

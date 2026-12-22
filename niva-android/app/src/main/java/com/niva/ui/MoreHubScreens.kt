@@ -610,8 +610,7 @@ fun MoreHubScreen(
                                 onCheckedChange = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.toggleHideZeros()
-                                },
-                                p = p
+                                }
                             )
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
@@ -979,8 +978,7 @@ fun MoreHubScreen(
                             onCheckedChange = { wantOn ->
                                 if (wantOn) pickBackupFolderLauncher.launch(null)
                                 else vm.disableLocalFolderBackup()
-                            },
-                            p = p
+                            }
                         )
                     }
                     if (localEnabled) {
@@ -1067,8 +1065,7 @@ fun MoreHubScreen(
                             onCheckedChange = { wantOn ->
                                 if (wantOn) triggerDriveAction("enable")
                                 else vm.setDriveAutoBackupEnabled(false)
-                            },
-                            p = p
+                            }
                         )
                     }
                     if (ui.driveAutoBackupEnabled) {
@@ -4068,9 +4065,9 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
 private fun NivaToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    p: NivaPalette,
     modifier: Modifier = Modifier
 ) {
+    val p = LocalNivaPalette.current
     val trackColor by animateColorAsState(
         targetValue = if (checked) p.acc else p.tonal1,
         label = "niva_toggle_track"

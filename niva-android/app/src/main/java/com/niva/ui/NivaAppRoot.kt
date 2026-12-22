@@ -100,6 +100,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -203,6 +206,37 @@ fun NivaAppRoot(
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    var dockScrollVisible by remember { mutableStateOf(true) }
+                    var scrollAccum by remember { mutableStateOf(0f) }
+                    LaunchedEffect(ui.activeTab, ui.subRoute, ui.searchExpanded) {
+                        dockScrollVisible = true
+                        scrollAccum = 0f
+                    }
+                    val dockNestedScroll = remember {
+                        object : NestedScrollConnection {
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource
+                            ): Offset {
+                                val dy = consumed.y
+                                if (dy != 0f) {
+                                    if ((dy < 0f && scrollAccum > 0f) || (dy > 0f && scrollAccum < 0f)) {
+                                        scrollAccum = 0f
+                                    }
+                                    scrollAccum += dy
+                                    if (scrollAccum < -28f && dockScrollVisible) {
+                                        dockScrollVisible = false
+                                        scrollAccum = 0f
+                                    } else if (scrollAccum > 20f && !dockScrollVisible) {
+                                        dockScrollVisible = true
+                                        scrollAccum = 0f
+                                    }
+                                }
+                                return Offset.Zero
+                            }
+                        }
+                    }
                     val bgScale: Float by animateFloatAsState(
                         targetValue = if (ui.subRoute != SubRoute.NONE) 0.96f else 1f,
                         animationSpec = tween(320, easing = NivaEasing),
@@ -267,7 +301,7 @@ fun NivaAppRoot(
                         val moreScale by animateFloatAsState(if (moreActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleMore")
                         val moreTx by animateFloatAsState(if (moreActive) 0f else slidePx, tabSpringSpec, label = "tabTxMore")
 
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize().nestedScroll(dockNestedScroll)) {
                             // Tab 0: Log (owns LogDateHeaderBar -> zero jump!)
                             Column(
                                 modifier = Modifier
@@ -339,9 +373,9 @@ fun NivaAppRoot(
 
                     // Bottom soft gradient fade + Sleek Micro-Animated Floating Dock
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = ui.subRoute == SubRoute.NONE && !ui.searchExpanded,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(140)),
+                        visible = ui.subRoute == SubRoute.NONE && !ui.searchExpanded && dockScrollVisible,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + slideInVertically(spring(dampingRatio = 0.88f, stiffness = 420f)) { it / 2 },
+                        exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 },
                         modifier = Modifier.align(Alignment.BottomCenter).zIndex(5f)
                     ) {
                         Box(
