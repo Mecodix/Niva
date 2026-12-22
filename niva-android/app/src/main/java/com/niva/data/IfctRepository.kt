@@ -349,6 +349,16 @@ class IfctRepository(private val context: Context) {
     fun loadSpiceAccent(): String = prefs.getString("spice_accent_v2", "saffron") ?: "saffron"
     fun saveSpiceAccent(accent: String) = prefs.edit().putString("spice_accent_v2", accent).apply()
 
+    fun loadRecentFoodCodes(): List<String> {
+        val raw = prefs.getString("recent_food_codes_v1", null) ?: return emptyList()
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(15)
+    }
+
+    fun saveRecentFoodCodes(codes: List<String>) {
+        val cleaned = codes.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(15)
+        prefs.edit().putString("recent_food_codes_v1", cleaned.joinToString(",")).apply()
+    }
+
     fun loadCachedOnlineFoods(): List<FoodItem> = userDb.getAllOnlineFoods()
 
     fun saveCachedOnlineFood(food: FoodItem) = userDb.upsertOnlineFood(food)

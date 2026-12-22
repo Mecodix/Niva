@@ -51,6 +51,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -631,7 +632,11 @@ fun ExploreScreen(
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
     val db = ui.db ?: return
-    val food = ui.foodsByCode[ui.selectedCode] ?: ui.allFoods.firstOrNull() ?: return
+    val food = if (ui.selectedCode.isNotEmpty()) ui.foodsByCode[ui.selectedCode] else null
+    if (food == null) {
+        ExploreSearchHub(ui = ui, vm = vm, bottomPadding = bottomPadding)
+        return
+    }
 
     LaunchedEffect(food.code) {
         listState.scrollToItem(0)
@@ -732,9 +737,22 @@ fun ExploreScreen(
                     }
                     Row(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(p.tonal1)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.navigateBack()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.ArrowBack, "Back to search", tint = p.inkSub, modifier = Modifier.size(16.dp))
+                        }
                         Text(
                             text = cleanEyebrow,
                             fontFamily = NivaFonts.Manrope,
@@ -2052,5 +2070,208 @@ fun MiniSegmentedToggle(
                 }
             }
         }
+    }
+}
+
+
+/**
+ * Search-first Foods Hub shown when no specific food detail is open.
+ * Keeps the Foods tab calm and decluttered: source quick-filters + recently searched foods
+ * with 1-tap quick-add or tap-to-inspect.
+ */
+@Composable
+private fun ExploreSearchHub(
+    ui: NivaUiState,
+    vm: NivaViewModel,
+    bottomPadding: PaddingValues
+) {
+    val p = LocalNivaPalette.current
+    val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+
+    val recentFoods = remember(ui.recentFoodCodes, ui.foodsByCode) {
+        ui.recentFoodCodes.mapNotNull { ui.foodsByCode[it] }
+    }
+    val loggedTodayFoods = remember(ui.thali, ui.foodsByCode) {
+        ui.thali.map { it.code }.distinct().mapNotNull { ui.foodsByCode[it] }
+    }
+    val displayFoods = remember(recentFoods, loggedTodayFoods, ui.allFoods) {
+        when {
+            recentFoods.isNotEmpty() -> recentFoods
+            loggedTodayFoods.isNotEmpty() -> loggedTodayFoods
+            else -> ui.allFoods.take(10)
+        }
+    }
+    val sectionTitle = when {
+        recentFoods.isNotEmpty() -> "RECENTLY SEARCHED"
+        loggedTodayFoods.isNotEmpty() -> "LOGGED TODAY"
+        else -> "ESSENTIALS"
+    }
+
+    val isScrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = 12.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 108.dp
+            )
+        ) {
+            // Quick source pills: tap any source to jump straight into Spotlight search filtered to it
+            item(key = "hub_sources") {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            "all" to "All",
+                            "offline" to "IFCT",
+                            "recipes" to "Recipes",
+                            "usda" to "USDA",
+                            "supplements" to "Supplements",
+                            "packaged" to "Packaged",
+                            "custom" to "Custom"
+                        ).forEach { (src, label) ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal1)
+                                    .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.setSearchSource(src)
+                                        vm.setSearchExpanded(true)
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp,
+                                    color = p.inkSub
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Box(modifier = Modifier.matchParentSize()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(26.dp)
+                                .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+
+            if (displayFoods.isNotEmpty()) {
+                item(key = "hub_section_header") {
+                    Text(
+                        text = sectionTitle,
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        letterSpacing = 0.9.sp,
+                        color = p.inkDim,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                    )
+                }
+
+                item(key = "hub_foods_card") {
+                    val cardShape = RoundedCornerShape(22.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp)
+                            .clip(cardShape)
+                            .background(p.tonal1)
+                            .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, cardShape) else Modifier)
+                    ) {
+                        displayFoods.forEachIndexed { idx, item ->
+                            val kcal = ((item.values["enerc"] ?: 0.0) / 4.184).roundToInt()
+                            val prot = item.values["protcnt"] ?: 0.0
+                            val protStr = if (prot >= 10.0) "${prot.roundToInt()}g P" else String.format(Locale.US, "%.1fg P", prot)
+                            val srcLabel = when {
+                                item.code.startsWith("USDA_") -> "USDA"
+                                item.code.startsWith("INDB_") || item.code.startsWith("REC_") -> "Recipe"
+                                item.code.startsWith("DSLD_") -> "Supplement"
+                                item.code.startsWith("OFF_") -> "Packaged"
+                                item.code.startsWith("CUST_") -> "Custom"
+                                else -> "IFCT"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.openFoodInExplore(item.code)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(
+                                        text = item.name,
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        color = p.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "$srcLabel, $kcal kcal, $protStr per 100g",
+                                        style = TextStyle(
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontSize = 12.sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = p.inkDim
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(p.tonal2)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            vm.addToThali(item.code, IfctMath.realisticServingGrams(item))
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Add, "Quick add", tint = p.ink, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                            if (idx < displayFoods.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.6.dp,
+                                    color = p.sep
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        TopScrollFade(visible = isScrolled, modifier = Modifier.align(Alignment.TopCenter))
     }
 }

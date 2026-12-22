@@ -156,8 +156,9 @@ data class NivaUiState(
     val onlineError: String? = null,
 
 
-    // Explore state
-    val selectedCode: String = "L003",
+    // Explore state (empty selectedCode opens the Search & Recents hub)
+    val selectedCode: String = "",
+    val recentFoodCodes: List<String> = emptyList(),
     val grams: Int = 100,
     val useKcal: Boolean = true,
     val hideZeros: Boolean = true,
@@ -278,6 +279,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val localSaved = repo.loadLocalBackupLastSaved()
             val driveAuto = repo.loadDriveAutoBackupEnabled()
             val driveLast = repo.loadDriveLastSynced()
+            val recentCodes = repo.loadRecentFoodCodes()
 
             val mergedFoods = buildList {
                 addAll(custom)
@@ -287,8 +289,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val fullLookup = HashMap<String, FoodItem>(mergedFoods.size + 64)
             mergedFoods.forEach { fullLookup[it.code] = it }
 
-            // Hydrate only INDB/USDA foods actually referenced in today's log or last 35 days of history
-            val neededCodes = historyCodes.filter { it !in fullLookup }
+            // Hydrate only INDB/USDA foods actually referenced in today's log, last 35 days, or recent searches
+            val neededCodes = (historyCodes + recentCodes).filter { it !in fullLookup }
             if (neededCodes.isNotEmpty()) {
                 fullLookup.putAll(repo.getCatalogFoodsByCodes(neededCodes))
             }
@@ -306,6 +308,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 foodsByCode = fullLookup,
                 customFoods = custom,
                 cachedOnlineFoods = cachedOnline,
+                recentFoodCodes = recentCodes,
                 thali = validThali,
                 profileKey = profileKey,
                 rdaStandard = rdaStandard,
@@ -419,6 +422,17 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (tab == NivaTab.MORE) {
             val summary = buildTrendsSummary(_ui.value, 7)
             _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, searchExpanded = false, trendsSummary = summary) }
+        } else if (tab == NivaTab.EXPLORE) {
+            _ui.update {
+                val clearDetail = it.activeTab == NivaTab.EXPLORE && it.selectedCode.isNotEmpty()
+                it.copy(
+                    activeTab = tab,
+                    subRoute = SubRoute.NONE,
+                    searchExpanded = false,
+                    selectedCode = if (clearDetail) "" else it.selectedCode,
+                    expandRegional = false
+                )
+            }
         } else {
             _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, searchExpanded = false) }
         }
@@ -732,6 +746,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (cur.subRoute != SubRoute.NONE) {
             _ui.update { it.copy(subRoute = SubRoute.NONE) }
+            return true
+        }
+        if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isNotEmpty()) {
+            _ui.update { it.copy(selectedCode = "", expandRegional = false) }
             return true
         }
         if (cur.activeTab != NivaTab.THALI) {
@@ -1061,9 +1079,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val existingInThali = cur.thali.firstOrNull { it.code == code && it.meal == targetMeal.id }
             ?: cur.thali.firstOrNull { it.code == code }
         val g = customGrams ?: existingInThali?.grams ?: IfctMath.realisticServingGrams(food)
+        val updatedRecent = (listOf(code) + cur.recentFoodCodes.filter { it != code }).take(15)
+        repo.saveRecentFoodCodes(updatedRecent)
         _ui.update {
             it.copy(
                 selectedCode = code,
+                recentFoodCodes = updatedRecent,
                 grams = g,
                 activeMealSlot = targetMeal,
                 activeTab = NivaTab.EXPLORE,
