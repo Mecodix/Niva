@@ -564,10 +564,9 @@ fun NivaBarcodeScannerOverlay(
                 } else {
                     val canLookup = manualCode.length >= 6
                     fun submitManual() {
-                        if (manualCode.length >= 6 && !hasScanned) {
-                            hasScanned = true
+                        if (manualCode.length >= 6 && hasScanned.compareAndSet(false, true)) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onBarcodeScanned(manualCode)
+                            currentOnBarcodeScanned(manualCode)
                         }
                     }
                     Row(
