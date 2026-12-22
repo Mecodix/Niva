@@ -259,7 +259,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val cachedOnline = repo.loadCachedOnlineFoods()
             val todayIso = LocalDate.now().toString()
             val (thali, loggedDays, historyCodes) = withContext(Dispatchers.IO) {
-                val t = repo.loadThaliForDate(todayIso, isToday = true)
+                val t = repo.loadThaliForDate(todayIso)
                 val cnt = repo.countLoggedDays()
                 val codes = collectHistoryCodes(35, t)
                 Triple(t, cnt, codes)
@@ -1105,7 +1105,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         stepDateJob?.cancel()
         val nextIso = targetDate.toString()
         val label = if (isToday) "Today" else formatDateLabel(targetDate)
-        val rawLoaded = repo.loadThaliForDate(nextIso, isToday = isToday)
+        val rawLoaded = repo.loadThaliForDate(nextIso)
         val missing = rawLoaded.map { it.code }.filter { it !in _ui.value.foodsByCode }
         if (missing.isEmpty()) {
             _ui.update { s ->
@@ -1853,7 +1853,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun summarizeBackupJson(raw: String): String? = runCatching {
         val obj = JSONObject(raw.trim())
-        if (obj.optString("format") != "niva_backup_v1" && !obj.has("dailyLogs")) {
+        if (obj.optString("format") != "niva_backup_v1") {
             return@runCatching null
         }
         val daysObj = obj.optJSONObject("dailyLogs")
@@ -2298,11 +2298,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     fun importFullBackupJson(raw: String): Boolean {
         val (days, customCnt, ok) = repo.importFullBackupJson(raw)
         if (!ok) {
-            val thaliOk = importThaliJson(raw)
-            if (!thaliOk) {
-                _ui.update { it.copy(snackMessage = "Couldn't restore: invalid backup file", snackHasUndo = false) }
-            }
-            return thaliOk
+            _ui.update { it.copy(snackMessage = "Couldn't restore: invalid backup file", snackHasUndo = false) }
+            return false
         }
         val cur = _ui.value
         val db = cur.db ?: return false
@@ -2323,13 +2320,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val fullLookup = HashMap<String, FoodItem>(cur.foodsByCode.size + merged.size)
         fullLookup.putAll(cur.foodsByCode)
         merged.forEach { fullLookup[it.code] = it }
-        val restoreMissing = collectHistoryCodes(35, repo.loadThaliForDate(cur.selectedDateIso, isToday = cur.selectedDateIso == LocalDate.now().toString()))
-            .filter { it !in fullLookup }
+        val restoreThaliRaw = repo.loadThaliForDate(cur.selectedDateIso)
+        val restoreMissing = collectHistoryCodes(35, restoreThaliRaw).filter { it !in fullLookup }
         if (restoreMissing.isNotEmpty()) {
             fullLookup.putAll(repo.getCatalogFoodsByCodesSync(restoreMissing))
         }
-        val isToday = cur.selectedDateIso == LocalDate.now().toString()
-        val restoredThali = repo.loadThaliForDate(cur.selectedDateIso, isToday = isToday).filter { fullLookup.containsKey(it.code) }
+        val restoredThali = restoreThaliRaw.filter { fullLookup.containsKey(it.code) }
         _ui.update { s ->
             val updated = recomputeThaliMetrics(
                 s.copy(
@@ -2353,17 +2349,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun exportThaliJson(): String {
-        val s = _ui.value
-        val obj = JSONObject()
-        obj.put("app", "Niva")
-        obj.put("profile", s.profileKey)
-        val arr = JSONArray()
-        s.thali.forEach { arr.put(JSONObject().put("code", it.code).put("grams", it.grams)) }
-        obj.put("thali", arr)
-        return obj.toString(2)
-    }
-
     fun buildShareSummaryText(): String {
         val s = _ui.value
         val t = IfctMath.effectiveTargets(s.profileKey, s.bodyProfile)
@@ -2375,28 +2360,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             s.foodsByCode[e.code]?.let { "• ${it.name} (${IfctMath.formatQuantity(it, e.grams)})" }
         }.joinToString("\n")
         return "My Daily Intake (${s.selectedDateLabel}, Niva)\n$kcal / ${t.kcalTarget} kcal  P ${p}g  C ${c}g  F ${f}g\nMicronutrients: ${s.microsMetCount}/${IfctConstants.CORE_MICROS.size} ≥ 100%\n\n$items"
-    }
-
-    fun importThaliJson(raw: String): Boolean {
-        return try {
-            val obj = JSONObject(raw.trim())
-            val arr = obj.getJSONArray("thali")
-            val parsed = List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                ThaliEntry(o.getString("code"), o.optInt("grams", 100).coerceIn(1, 2000), o.optBoolean("eaten", false), o.optString("meal", "lunch"))
-            }.filter { _ui.value.foodsByCode.containsKey(it.code) }
-            if (parsed.isEmpty()) return false
-            val prof = obj.optString("profile", _ui.value.profileKey)
-            val validProf = if (IfctConstants.ICMR_BY_KEY.containsKey(prof)) prof else _ui.value.profileKey
-            repo.saveThaliForDate(_ui.value.selectedDateIso, parsed)
-            repo.saveProfileKey(validProf)
-            _ui.update { s ->
-                recomputeThaliMetrics(s.copy(thali = parsed, profileKey = validProf, snackMessage = "Imported ${parsed.size} foods", snackHasUndo = false))
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
     }
 
     fun consumeSnack() {

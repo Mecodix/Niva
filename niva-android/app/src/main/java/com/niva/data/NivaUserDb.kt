@@ -185,32 +185,6 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
         }
     }
 
-    fun mergeLogsIfDatesMissing(logs: Map<String, List<ThaliEntry>>) = synchronized(lock) {
-        if (logs.isEmpty()) return@synchronized
-        val db = writableDatabase
-        db.beginTransaction()
-        var stmt: SQLiteStatement? = null
-        try {
-            stmt = db.compileStatement(INSERT_SQL)
-            for ((dateKey, entries) in logs) {
-                if (entries.isEmpty()) continue
-                val exists = db.rawQuery(
-                    "SELECT 1 FROM daily_logs WHERE date_iso = ? LIMIT 1",
-                    arrayOf(dateKey)
-                ).use { it.moveToFirst() }
-                if (exists) continue
-                for (i in entries.indices) {
-                    bindEntry(stmt, dateKey, i, entries[i])
-                    stmt.executeInsert()
-                }
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            runCatching { stmt?.close() }
-            db.endTransaction()
-        }
-    }
-
     private fun bindEntry(stmt: SQLiteStatement, dateKey: String, pos: Int, entry: ThaliEntry) {
         stmt.clearBindings()
         stmt.bindString(1, dateKey)

@@ -27,10 +27,6 @@ class IfctRepository(private val context: Context) {
 
     private val catalogDb by lazy { NivaCatalogDb(context) }
     private val userDb by lazy { NivaUserDb(context) }
-    private val migrationLock = Any()
-
-    @Volatile
-    private var logsMigrationChecked = false
 
     suspend fun loadDatabase(): IfctDatabase = withContext(Dispatchers.IO) {
         catalogDb.loadIfctDatabase()
@@ -201,7 +197,7 @@ class IfctRepository(private val context: Context) {
         return map
     }
 
-    private fun parseLegacyEntryArray(arr: JSONArray): List<ThaliEntry> {
+    private fun parseEntryArray(arr: JSONArray): List<ThaliEntry> {
         val out = ArrayList<ThaliEntry>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -219,75 +215,12 @@ class IfctRepository(private val context: Context) {
         return out
     }
 
-    private fun ensureLogsMigrated() {
-        if (logsMigrationChecked) return
-        synchronized(migrationLock) {
-            if (logsMigrationChecked) return
-            if (prefs.getBoolean(KEY_LOGS_MIGRATED_SQLITE, false)) {
-                logsMigrationChecked = true
-                return
-            }
-            val byDateRaw = prefs.getString("thali_by_date_v4", null)
-            val legacyRaw = prefs.getString("thali_v2", null)
-            val toMigrate = LinkedHashMap<String, List<ThaliEntry>>()
-            var parseFailed = false
-
-            if (!byDateRaw.isNullOrBlank()) {
-                try {
-                    val obj = JSONObject(byDateRaw)
-                    val keys = obj.keys()
-                    while (keys.hasNext()) {
-                        val dateKey = keys.next()
-                        val arr = obj.optJSONArray(dateKey) ?: continue
-                        val parsed = parseLegacyEntryArray(arr)
-                        if (parsed.isNotEmpty()) {
-                            toMigrate[dateKey] = parsed
-                        }
-                    }
-                } catch (_: Exception) {
-                    parseFailed = true
-                    prefs.edit().putString("thali_by_date_v4_corrupt_backup", byDateRaw).apply()
-                }
-            }
-
-            if (!legacyRaw.isNullOrBlank()) {
-                val todayIso = LocalDate.now().toString()
-                if (!toMigrate.containsKey(todayIso)) {
-                    try {
-                        val parsed = parseLegacyEntryArray(JSONArray(legacyRaw))
-                        if (parsed.isNotEmpty()) {
-                            toMigrate[todayIso] = parsed
-                        }
-                    } catch (_: Exception) {
-                        prefs.edit().putString("thali_v2_corrupt_backup", legacyRaw).apply()
-                    }
-                }
-            }
-
-            if (toMigrate.isNotEmpty()) {
-                userDb.mergeLogsIfDatesMissing(toMigrate)
-            }
-
-            if (!parseFailed) {
-                prefs.edit()
-                    .putBoolean(KEY_LOGS_MIGRATED_SQLITE, true)
-                    .remove("thali_by_date_v4")
-                    .remove("thali_v2")
-                    .commit()
-            }
-            logsMigrationChecked = true
-        }
-    }
-
-    fun loadThaliForDate(dateKey: String, isToday: Boolean = false): List<ThaliEntry> {
-        ensureLogsMigrated()
-        return userDb.getEntriesForDate(dateKey)
-    }
+    fun loadThaliForDate(dateKey: String): List<ThaliEntry> =
+        userDb.getEntriesForDate(dateKey)
 
     /** Loads saved daily logs for the last `days` calendar days ending on `endDate` (chronological order) in a single SQLite range scan. */
     fun loadHistoryRange(endDate: LocalDate, days: Int): List<Pair<LocalDate, List<ThaliEntry>>> {
         if (days <= 0) return emptyList()
-        ensureLogsMigrated()
         val startDate = endDate.minusDays((days - 1).toLong())
         val grouped = userDb.getEntriesInRange(startDate.toString(), endDate.toString())
         val out = ArrayList<Pair<LocalDate, List<ThaliEntry>>>(days)
@@ -300,7 +233,6 @@ class IfctRepository(private val context: Context) {
 
     /** Finds the most recent logged day within the past 7 days before `beforeDate` for 1-tap Copy Previous Day. */
     fun findMostRecentLoggedDay(beforeDate: LocalDate): Pair<LocalDate, List<ThaliEntry>>? {
-        ensureLogsMigrated()
         val minIso = beforeDate.minusDays(7L).toString()
         val found = userDb.findMostRecentLoggedDay(minIso, beforeDate.toString()) ?: return null
         val date = runCatching { LocalDate.parse(found.first) }.getOrNull() ?: return null
@@ -308,7 +240,6 @@ class IfctRepository(private val context: Context) {
     }
 
     fun saveThaliForDate(dateKey: String, entries: List<ThaliEntry>) {
-        ensureLogsMigrated()
         userDb.replaceEntriesForDate(dateKey, entries)
     }
 
@@ -474,14 +405,10 @@ class IfctRepository(private val context: Context) {
     fun loadLocalBackupLastSaved(): String? = prefs.getString("local_backup_saved_v1", null)
     fun saveLocalBackupLastSaved(label: String?) = prefs.edit().putString("local_backup_saved_v1", label).apply()
 
-    fun countLoggedDays(): Int {
-        ensureLogsMigrated()
-        return userDb.countLoggedDays()
-    }
+    fun countLoggedDays(): Int = userDb.countLoggedDays()
 
     /** Exports complete offline/cloud backup (schemaVersion = 1): all logged days, custom foods & recipes, templates, online cache, targets, and theme. */
     fun exportFullBackupJson(): String {
-        ensureLogsMigrated()
         val root = JSONObject()
         root.put("schemaVersion", 1)
         root.put("format", "niva_backup_v1")
@@ -536,36 +463,29 @@ class IfctRepository(private val context: Context) {
         return out
     }
 
-    /** Restores a full Niva backup (supports schemaVersion=1 dailyLogs/userProfile/templates & legacy thaliByDate/bodyProfile). */
+    /** Restores a Niva backup (`format = "niva_backup_v1"`). */
     fun importFullBackupJson(raw: String): Triple<Int, Int, Boolean> {
         return try {
             val obj = JSONObject(raw.trim())
-            val daysObjRaw = obj.optJSONObject("dailyLogs") ?: obj.optJSONObject("thaliByDate")
-            if (obj.optString("format") != "niva_backup_v1" && daysObjRaw == null) {
+            if (obj.optString("format") != "niva_backup_v1") {
                 return Triple(0, 0, false)
             }
             val editor = prefs.edit()
             var daysCount = 0
             var customCount = 0
-            daysObjRaw?.let { daysObj ->
+            obj.optJSONObject("dailyLogs")?.let { daysObj ->
                 val cleanLogs = LinkedHashMap<String, List<ThaliEntry>>()
                 val keys = daysObj.keys()
                 while (keys.hasNext()) {
                     val dateKey = keys.next()
                     val arr = daysObj.optJSONArray(dateKey) ?: continue
-                    val parsed = parseLegacyEntryArray(arr)
+                    val parsed = parseEntryArray(arr)
                     if (parsed.isNotEmpty()) {
                         cleanLogs[dateKey] = parsed
                         daysCount++
                     }
                 }
-                synchronized(migrationLock) {
-                    userDb.replaceAllLogs(cleanLogs)
-                    logsMigrationChecked = true
-                    editor.putBoolean(KEY_LOGS_MIGRATED_SQLITE, true)
-                        .remove("thali_by_date_v4")
-                        .remove("thali_v2")
-                }
+                userDb.replaceAllLogs(cleanLogs)
             }
             obj.optJSONArray("customFoods")?.let { cfArr ->
                 val cleanCf = sanitizeFoodArray(cfArr)
@@ -585,7 +505,7 @@ class IfctRepository(private val context: Context) {
             obj.optJSONArray("cachedOnlineFoods")?.let { onArr ->
                 editor.putString("online_cache_v3", sanitizeFoodArray(onArr).toString())
             }
-            (obj.optJSONObject("userProfile") ?: obj.optJSONObject("bodyProfile"))?.let { bpObj ->
+            obj.optJSONObject("userProfile")?.let { bpObj ->
                 editor.putString("body_profile_v4", bpObj.toString())
             }
             val pk = obj.optString("profileKey", "")
@@ -609,9 +529,5 @@ class IfctRepository(private val context: Context) {
         } catch (_: Exception) {
             Triple(0, 0, false)
         }
-    }
-
-    companion object {
-        private const val KEY_LOGS_MIGRATED_SQLITE = "logs_migrated_sqlite_v1"
     }
 }
