@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Builds app/src/main/assets/katori_catalog.db (SQLite + FTS4) from:
+Builds app/src/main/assets/niva_catalog.db (SQLite + FTS4) from:
   - ifct2017.json (542 Indian foods, 209 nutrients, 20 groups)
   - indb_recipes.json (1,014 cooked Indian recipes)
   - usda_foods.json (8,217 USDA Foundation + SR Legacy whole foods)
@@ -18,7 +18,7 @@ import sys
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT_DIR, "data")
 ASSETS_DIR = os.path.join(ROOT_DIR, "app", "src", "main", "assets")
-OUT_DB = os.path.join(ASSETS_DIR, "katori_catalog.db")
+OUT_DB = os.path.join(ASSETS_DIR, "niva_catalog.db")
 
 
 def load_json_maybe_gz(path):
@@ -143,6 +143,7 @@ def main():
     # 2. INDB Cooked Recipes
     indb = load_json_maybe_gz(os.path.join(DATA_DIR, "indb_recipes.json"))
     indb_count = 0
+    seen_codes = set()
     for x in indb:
         code = x["c"]
         name = x["n"]
@@ -150,6 +151,11 @@ def main():
         tags = x.get("t", "vegetarian veg")
         dg = x.get("dg")
         vjson = json.dumps(x.get("v", {}), separators=(",", ":"))
+        if code in seen_codes:
+            cur.execute("DELETE FROM foods_fts WHERE code = ?", (code,))
+        else:
+            seen_codes.add(code)
+            indb_count += 1
         cur.execute(
             "INSERT OR REPLACE INTO foods VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (code, "indb", name, "", "", grp, 0, tags, dg, vjson, "{}"),
@@ -158,7 +164,6 @@ def main():
             "INSERT INTO foods_fts VALUES (?,?,?,?,?,?)",
             (code, "indb", name, "", "", grp),
         )
-        indb_count += 1
 
     # 3. USDA Foundation + SR Legacy
     usda = load_json_maybe_gz(os.path.join(DATA_DIR, "usda_foods.json"))
@@ -172,6 +177,11 @@ def main():
         tags = x.get("t", "")
         dg = x.get("dg")
         vjson = json.dumps(x.get("v", {}), separators=(",", ":"))
+        if code in seen_codes:
+            cur.execute("DELETE FROM foods_fts WHERE code = ?", (code,))
+        else:
+            seen_codes.add(code)
+            usda_count += 1
         cur.execute(
             "INSERT OR REPLACE INTO foods VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (code, "usda", name, "", "", grp, 0, tags, dg, vjson, "{}"),
@@ -180,7 +190,6 @@ def main():
             "INSERT INTO foods_fts VALUES (?,?,?,?,?,?)",
             (code, "usda", name, "", "", grp),
         )
-        usda_count += 1
 
     cur.executemany(
         "INSERT INTO meta VALUES (?,?)",

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-Builds compact offline USDA Foundation + SR Legacy assets for Katori:
-  - app/src/main/assets/usda_foods.json.gz
-  - app/src/main/assets/usda_version.json
+Builds compact offline USDA Foundation + SR Legacy assets for Niva:
+  - data/usda_foods.json
+  - data/usda_version.json
 Can be run locally or automatically by GitHub Actions (.github/workflows/update-usda.yml).
 """
-import gzip
 import io
 import json
 import os
@@ -59,6 +58,9 @@ USDA_NUM_TO_IFCT = {
     "269": "fsugar",
     "675": "f18d2cn6",
     "851": "f18d3n3",
+    "629": "f20d5n3",
+    "621": "f22d6n3",
+    "631": "f22d5n3",
     "512": "his",
     "503": "ile",
     "504": "leu",
@@ -155,15 +157,8 @@ def parse_usda_zip(zip_bytes: bytes, source_tag: str):
             for k, v in fallbacks.items():
                 if k not in vals:
                     vals[k] = v
-            # Sum total Omega-3 (ALA + marine EPA 629 + DHA 621 + DPA 631) into facn3
-            marine_o3 = 0.0
-            for fn in f.get("foodNutrients") or []:
-                nut = fn.get("nutrient") or {}
-                num = str(nut.get("number") or "")
-                if num in ("629", "621", "631"):
-                    amt = fn.get("amount")
-                    if amt is not None and amt > 0:
-                        marine_o3 += float(amt)
+            # Sum total Omega-3 (ALA + unit-normalized marine EPA 629 + DHA 621 + DPA 631) into facn3
+            marine_o3 = vals.get("f20d5n3", 0.0) + vals.get("f22d6n3", 0.0) + vals.get("f22d5n3", 0.0)
             ala = vals.get("f18d3n3", 0.0)
             total_o3 = ala + marine_o3
             if total_o3 > 0.0:
@@ -189,7 +184,10 @@ def main():
 
     f_url = "https://fdc.nal.usda.gov" + foundation_links[-1]
     sr_url = "https://fdc.nal.usda.gov" + sr_links[-1]
-    f_ver = re.search(r'(\d{4}-\d{2}-\d{2})', foundation_links[-1]).group(1)
+    ver_match = re.search(r'(\d{4}-\d{2}-\d{2})', foundation_links[-1])
+    if not ver_match:
+        raise SystemExit(f"Could not parse release date from USDA URL: {foundation_links[-1]}")
+    f_ver = ver_match.group(1)
 
     print(f"Downloading Foundation Foods ({f_ver}): {f_url}")
     f_foods = parse_usda_zip(fetch_bytes(f_url), "USDA")
@@ -201,15 +199,15 @@ def main():
 
     # Foundation Foods take precedence; append SR Legacy
     merged = f_foods + sr_foods
-    assets_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
-    os.makedirs(assets_dir, exist_ok=True)
+    data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+    os.makedirs(data_dir, exist_ok=True)
 
-    gz_path = os.path.join(assets_dir, "usda_foods.json")
+    out_path = os.path.join(data_dir, "usda_foods.json")
     payload = json.dumps(merged, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    with open(gz_path, "wb") as gf:
+    with open(out_path, "wb") as gf:
         gf.write(payload)
 
-    ver_path = os.path.join(assets_dir, "usda_version.json")
+    ver_path = os.path.join(data_dir, "usda_version.json")
     ver_obj = {
         "version": f_ver,
         "count": len(merged),
@@ -219,7 +217,7 @@ def main():
     with open(ver_path, "w", encoding="utf-8") as vf:
         json.dump(ver_obj, vf, indent=2)
 
-    print(f"Wrote {gz_path} ({os.path.getsize(gz_path):,} bytes, {len(merged)} foods)")
+    print(f"Wrote {out_path} ({os.path.getsize(out_path):,} bytes, {len(merged)} foods)")
     print(f"Wrote {ver_path}: {ver_obj}")
 
 if __name__ == "__main__":

@@ -1,7 +1,11 @@
 package com.niva.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -59,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +93,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -98,6 +106,7 @@ import com.niva.ui.theme.NivaChip
 import com.niva.ui.theme.NivaFonts
 import com.niva.ui.theme.LocalNivaPalette
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Custom In-App Niva Barcode Scanner:
@@ -115,6 +124,7 @@ fun NivaBarcodeScannerOverlay(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
+    val currentOnBarcodeScanned by rememberUpdatedState(onBarcodeScanned)
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -137,7 +147,9 @@ fun NivaBarcodeScannerOverlay(
 
     var torchOn by remember { mutableStateOf(false) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
-    var hasScanned by remember { mutableStateOf(false) }
+    var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    val hasScanned = remember { AtomicBoolean(false) }
+    val isDisposed = remember { AtomicBoolean(false) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember {
         val opts = BarcodeScannerOptions.Builder()
@@ -153,10 +165,21 @@ fun NivaBarcodeScannerOverlay(
         BarcodeScanning.getClient(opts)
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasCameraPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            isDisposed.set(true)
+            lifecycleOwner.lifecycle.removeObserver(observer)
             runCatching { boundCamera?.cameraControl?.enableTorch(false) }
-            runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+            runCatching { cameraProviderRef?.unbindAll() }
             runCatching { scanner.close() }
             runCatching { analysisExecutor.shutdown() }
         }
@@ -188,8 +211,11 @@ fun NivaBarcodeScannerOverlay(
                     }
                     val providerFuture = ProcessCameraProvider.getInstance(ctx)
                     providerFuture.addListener({
+                        if (isDisposed.get()) return@addListener
                         runCatching {
                             val cameraProvider = providerFuture.get()
+                            if (isDisposed.get()) return@runCatching
+                            cameraProviderRef = cameraProvider
                             val preview = Preview.Builder().build().also {
                                 it.surfaceProvider = previewView.surfaceProvider
                             }
@@ -198,20 +224,22 @@ fun NivaBarcodeScannerOverlay(
                                 .build()
                             analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                                 val mediaImage = imageProxy.image
-                                if (mediaImage != null && !hasScanned) {
+                                if (mediaImage != null && !isDisposed.get() && !hasScanned.get()) {
                                     val inputImage = InputImage.fromMediaImage(
                                         mediaImage,
                                         imageProxy.imageInfo.rotationDegrees
                                     )
                                     scanner.process(inputImage)
                                         .addOnSuccessListener { barcodes ->
+                                            if (isDisposed.get()) return@addOnSuccessListener
                                             val raw = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }
                                                 ?.rawValue?.trim().orEmpty()
-                                            if (raw.isNotEmpty() && !hasScanned) {
-                                                hasScanned = true
+                                            if (raw.isNotEmpty() && hasScanned.compareAndSet(false, true)) {
                                                 previewView.post {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onBarcodeScanned(raw)
+                                                    if (!isDisposed.get()) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        currentOnBarcodeScanned(raw)
+                                                    }
                                                 }
                                             }
                                         }
@@ -367,8 +395,12 @@ fun NivaBarcodeScannerOverlay(
                     color = Color.White,
                     textAlign = TextAlign.Center
                 )
+                val permanentlyDenied = permissionRequested &&
+                    (context as? Activity)?.let { act ->
+                        !ActivityCompat.shouldShowRequestPermissionRationale(act, Manifest.permission.CAMERA)
+                    } == true
                 Text(
-                    text = if (permissionRequested) {
+                    text = if (permanentlyDenied) {
                         "Allow camera permission in Android Settings to scan barcodes, or enter the code manually below."
                     } else {
                         "Allow camera access to scan packaged food barcodes instantly."
@@ -381,11 +413,24 @@ fun NivaBarcodeScannerOverlay(
                 Spacer(Modifier.height(4.dp))
                 NivaChip(
                     active = true,
-                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onClick = {
+                        if (permanentlyDenied) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null)
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
                     modifier = Modifier.height(40.dp)
                 ) {
                     Text(
-                        text = "Allow Camera",
+                        text = if (permanentlyDenied) "Open Settings" else "Allow Camera",
                         fontFamily = NivaFonts.Manrope,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,

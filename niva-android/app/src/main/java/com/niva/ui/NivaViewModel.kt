@@ -1,7 +1,9 @@
 package com.niva.ui
 
 import android.app.Application
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,8 +16,11 @@ import com.niva.data.GoogleDriveBackupService
 import com.niva.data.LocalFolderBackupService
 import com.niva.data.OnlineFoodSearchService
 import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import com.niva.model.BioNudge
 import com.niva.model.CookingMethod
 import com.niva.model.RecipeRetentionEngine
@@ -43,9 +48,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
+import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
 enum class NivaTab { THALI, EXPLORE, MORE }
@@ -238,6 +246,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     private var leaderFallbackJob: Job? = null
     private var autoDriveSyncJob: Job? = null
     private var apkDownloadJob: Job? = null
+    private var stepDateJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -249,7 +258,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val custom = repo.loadCustomFoods()
             val cachedOnline = repo.loadCachedOnlineFoods()
             val todayIso = LocalDate.now().toString()
-            val thali = repo.loadThaliForDate(todayIso, isToday = true)
+            val (thali, loggedDays, historyCodes) = withContext(Dispatchers.IO) {
+                val t = repo.loadThaliForDate(todayIso, isToday = true)
+                val cnt = repo.countLoggedDays()
+                val codes = collectHistoryCodes(35, t)
+                Triple(t, cnt, codes)
+            }
             val profileKey = repo.loadProfileKey()
             val rdaStandard = repo.loadRdaStandard()
             IfctConstants.activeRdaStandard = rdaStandard
@@ -260,7 +274,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val localUri = repo.loadLocalBackupFolderUri()
             val localName = repo.loadLocalBackupFolderName()
             val localSaved = repo.loadLocalBackupLastSaved()
-            val loggedDays = repo.countLoggedDays()
             val driveAuto = repo.loadDriveAutoBackupEnabled()
             val driveLast = repo.loadDriveLastSynced()
 
@@ -273,7 +286,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             mergedFoods.forEach { fullLookup[it.code] = it }
 
             // Hydrate only INDB/USDA foods actually referenced in today's log or last 35 days of history
-            val neededCodes = collectHistoryCodes(35, thali).filter { it !in fullLookup }
+            val neededCodes = historyCodes.filter { it !in fullLookup }
             if (neededCodes.isNotEmpty()) {
                 fullLookup.putAll(repo.getCatalogFoodsByCodes(neededCodes))
             }
@@ -599,6 +612,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             recipeMeta = metaJson
         )
 
+        var persistedCustom: List<FoodItem>? = null
+        var persistedDate: String? = null
+        var persistedThali: List<ThaliEntry>? = null
+
         _ui.update { s ->
             val oldItem = if (editingCode != null) s.customFoods.firstOrNull { it.code == editingCode } else null
             val nextCustom = if (editingCode != null && oldItem != null) {
@@ -606,7 +623,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 listOf(item) + s.customFoods
             }
-            repo.saveCustomFoods(nextCustom); scheduleAutoDriveSync()
             val merged = buildList {
                 addAll(nextCustom)
                 addAll(s.cachedOnlineFoods)
@@ -628,7 +644,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 else -> s.thali
             }
-            if (thaliSynced) repo.saveThaliForDate(s.selectedDateIso, nextThali)
+            persistedCustom = nextCustom
+            persistedDate = if (thaliSynced) s.selectedDateIso else null
+            persistedThali = if (thaliSynced) nextThali else null
             val msg = when {
                 addToLogNow -> "Saved & logged $cleanName to ${s.activeMealSlot.label}"
                 thaliSynced -> "Updated $cleanName & today's log"
@@ -646,6 +664,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
         }
+        persistedCustom?.let { repo.saveCustomFoods(it) }
+        val dIso = persistedDate
+        val dThali = persistedThali
+        if (dIso != null && dThali != null) repo.saveThaliForDate(dIso, dThali)
+        if (persistedCustom != null) scheduleAutoDriveSync()
     }
 
     fun navigateBack(): Boolean {
@@ -790,8 +813,24 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 when (src) {
                     "all" -> {
                         coroutineScope {
-                            val offDef = async { runCatching { OnlineFoodSearchService.searchPackagedIndia(q) }.getOrDefault(emptyList()) }
-                            val dsldDef = async { runCatching { OnlineFoodSearchService.searchNihDsld(q) }.getOrDefault(emptyList()) }
+                            val offDef = async {
+                                try {
+                                    OnlineFoodSearchService.searchPackagedIndia(q)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
+                            }
+                            val dsldDef = async {
+                                try {
+                                    OnlineFoodSearchService.searchNihDsld(q)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
+                            }
                             val offRes = offDef.await()
                             val dsldRes = dsldDef.await()
                             _ui.update { it.copy(isSearchingOnline = false, onlineResults = offRes, dsldResults = dsldRes, onlineError = null) }
@@ -806,6 +845,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         _ui.update { it.copy(isSearchingOnline = false, onlineResults = res, onlineError = null) }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (src == "all") {
                     _ui.update { it.copy(isSearchingOnline = false, onlineError = null) }
@@ -825,6 +866,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 ensureOnlineFoodCached(item)
                 _ui.update { it.copy(loadingDsldId = null) }
                 openFoodInExplore(item.code)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(loadingDsldId = null, snackMessage = e.message ?: "Couldn't load supplement") }
             }
@@ -839,6 +882,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 ensureOnlineFoodCached(item)
                 _ui.update { it.copy(loadingDsldId = null) }
                 addToThali(item.code, 100)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _ui.update { it.copy(loadingDsldId = null, snackMessage = e.message ?: "Couldn't add supplement") }
             }
@@ -846,8 +891,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun ensureOnlineFoodCached(food: FoodItem) {
+        var persistedCached: List<FoodItem>? = null
         _ui.update { s ->
-            if (s.foodsByCode.containsKey(food.code)) return@update s
+            if (s.foodsByCode.containsKey(food.code)) {
+                persistedCached = null
+                return@update s
+            }
             val nextCached = (listOf(food) + s.cachedOnlineFoods)
                 .distinctBy { f ->
                     if (f.code.startsWith("DSLD_") || f.code.startsWith("OFF_")) {
@@ -855,7 +904,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     } else f.code
                 }
                 .take(120)
-            repo.saveCachedOnlineFoods(nextCached)
+            persistedCached = nextCached
             val merged = buildList {
                 addAll(s.customFoods)
                 addAll(nextCached)
@@ -867,6 +916,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 foodsByCode = mergeLookup(s.foodsByCode, merged)
             )
         }
+        persistedCached?.let { repo.saveCachedOnlineFoods(it) }
     }
 
     fun openOnlineFoodInExplore(food: FoodItem) {
@@ -1051,20 +1101,19 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun stepDate(deltaDays: Long) {
-        val cur = LocalDate.parse(_ui.value.selectedDateIso)
-        val next = cur.plusDays(deltaDays)
-        val nextIso = next.toString()
-        val isToday = next == LocalDate.now()
+    private fun switchToDate(targetDate: LocalDate, isToday: Boolean) {
+        stepDateJob?.cancel()
+        val nextIso = targetDate.toString()
+        val label = if (isToday) "Today" else formatDateLabel(targetDate)
         val rawLoaded = repo.loadThaliForDate(nextIso, isToday = isToday)
         val missing = rawLoaded.map { it.code }.filter { it !in _ui.value.foodsByCode }
         if (missing.isEmpty()) {
-            val loaded = rawLoaded.filter { _ui.value.foodsByCode.containsKey(it.code) }
             _ui.update { s ->
+                val loaded = rawLoaded.filter { s.foodsByCode.containsKey(it.code) }
                 recomputeThaliMetrics(
                     s.copy(
                         selectedDateIso = nextIso,
-                        selectedDateLabel = formatDateLabel(next),
+                        selectedDateLabel = label,
                         thali = loaded,
                         snackMessage = null,
                         snackHasUndo = false
@@ -1072,8 +1121,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         } else {
-            viewModelScope.launch {
+            stepDateJob = viewModelScope.launch {
                 val fetched = repo.getCatalogFoodsByCodes(missing)
+                ensureActive()
                 _ui.update { s ->
                     val nextLookup = if (fetched.isEmpty()) s.foodsByCode else s.foodsByCode + fetched
                     val loaded = rawLoaded.filter { nextLookup.containsKey(it.code) }
@@ -1081,7 +1131,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         s.copy(
                             foodsByCode = nextLookup,
                             selectedDateIso = nextIso,
-                            selectedDateLabel = formatDateLabel(next),
+                            selectedDateLabel = label,
                             thali = loaded,
                             snackMessage = null,
                             snackHasUndo = false
@@ -1092,30 +1142,32 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun stepDate(deltaDays: Long) {
+        val cur = runCatching { LocalDate.parse(_ui.value.selectedDateIso) }.getOrElse { LocalDate.now() }
+        val next = cur.plusDays(deltaDays)
+        switchToDate(next, isToday = next == LocalDate.now())
+    }
+
     fun jumpToToday() {
         val today = LocalDate.now()
-        val todayIso = today.toString()
-        if (_ui.value.selectedDateIso == todayIso) return
-        val loaded = repo.loadThaliForDate(todayIso, isToday = true)
-            .filter { _ui.value.foodsByCode.containsKey(it.code) }
-        _ui.update { s ->
-            recomputeThaliMetrics(
-                s.copy(
-                    selectedDateIso = todayIso,
-                    selectedDateLabel = "Today",
-                    thali = loaded,
-                    snackMessage = null,
-                    snackHasUndo = false
-                )
-            )
-        }
+        if (_ui.value.selectedDateIso == today.toString()) return
+        switchToDate(today, isToday = true)
     }
 
     fun toggleThaliItemEaten(code: String, meal: String? = null) {
+        var persistedDate: String? = null
+        var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
             val list = s.thali.map { if (it.code == code && (meal == null || it.meal == meal)) it.copy(eaten = !it.eaten) else it }
-            repo.saveThaliForDate(s.selectedDateIso, list); scheduleAutoDriveSync()
+            persistedDate = s.selectedDateIso
+            persistedList = list
             s.copy(thali = list)
+        }
+        val dIso = persistedDate
+        val dList = persistedList
+        if (dIso != null && dList != null) {
+            repo.saveThaliForDate(dIso, dList)
+            scheduleAutoDriveSync()
         }
     }
 
@@ -1140,9 +1192,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addToThali(code: String, grams: Int, meal: MealSlot = _ui.value.activeMealSlot) {
-        val food = _ui.value.foodsByCode[code] ?: return
         val clamped = grams.coerceIn(1, 2000)
+        var persistedDate: String? = null
+        var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
+            val food = s.foodsByCode[code] ?: return@update s
             val list = s.thali.toMutableList()
             val idx = list.indexOfFirst { it.code == code && it.meal == meal.id }
             val msg: String
@@ -1154,19 +1208,39 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 list.add(ThaliEntry(code, clamped, eaten = false, meal = meal.id))
                 msg = "Added ${food.name} to ${meal.label}, $qtyLabel"
             }
-            repo.saveThaliForDate(_ui.value.selectedDateIso, list); scheduleAutoDriveSync()
+            persistedDate = s.selectedDateIso
+            persistedList = list
             recomputeThaliMetrics(s.copy(thali = list, snackMessage = msg, snackHasUndo = false))
+        }
+        val dIso = persistedDate
+        val dList = persistedList
+        if (dIso != null && dList != null) {
+            repo.saveThaliForDate(dIso, dList)
+            scheduleAutoDriveSync()
         }
     }
 
     fun setThaliItemGrams(code: String, newGrams: Int, meal: String? = null) {
         val clamped = newGrams.coerceIn(1, 2000)
+        var persistedDate: String? = null
+        var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
             val cur = s.thali.firstOrNull { it.code == code && (meal == null || it.meal == meal) }
-            if (cur?.grams == clamped) return@update s
+            if (cur == null || cur.grams == clamped) {
+                persistedDate = null
+                persistedList = null
+                return@update s
+            }
             val list = s.thali.map { if (it.code == code && (meal == null || it.meal == meal)) it.copy(grams = clamped) else it }
-            repo.saveThaliForDate(_ui.value.selectedDateIso, list); scheduleAutoDriveSync()
+            persistedDate = s.selectedDateIso
+            persistedList = list
             recomputeThaliMetrics(s.copy(thali = list))
+        }
+        val dIso = persistedDate
+        val dList = persistedList
+        if (dIso != null && dList != null) {
+            repo.saveThaliForDate(dIso, dList)
+            scheduleAutoDriveSync()
         }
     }
 
@@ -1177,20 +1251,37 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun moveThaliItem(fromIndex: Int, toIndex: Int) {
+        var persistedDate: String? = null
+        var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
-            if (fromIndex !in s.thali.indices || toIndex !in s.thali.indices || fromIndex == toIndex) return@update s
+            if (fromIndex !in s.thali.indices || toIndex !in s.thali.indices || fromIndex == toIndex) {
+                persistedDate = null
+                persistedList = null
+                return@update s
+            }
             val list = s.thali.toMutableList()
             val moved = list.removeAt(fromIndex)
             list.add(toIndex, moved)
-            repo.saveThaliForDate(s.selectedDateIso, list); scheduleAutoDriveSync()
+            persistedDate = s.selectedDateIso
+            persistedList = list
             s.copy(thali = list)
+        }
+        val dIso = persistedDate
+        val dList = persistedList
+        if (dIso != null && dList != null) {
+            repo.saveThaliForDate(dIso, dList)
+            scheduleAutoDriveSync()
         }
     }
 
     fun moveThaliItemInMeal(mealId: String, fromMealIndex: Int, toMealIndex: Int) {
+        var persistedDate: String? = null
+        var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
             val mealGlobalIndices = s.thali.indices.filter { MealSlot.fromId(s.thali[it].meal).id == mealId }
             if (fromMealIndex !in mealGlobalIndices.indices || toMealIndex !in mealGlobalIndices.indices || fromMealIndex == toMealIndex) {
+                persistedDate = null
+                persistedList = null
                 return@update s
             }
             val mealItems = mealGlobalIndices.map { s.thali[it] }.toMutableList()
@@ -1200,34 +1291,69 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             mealGlobalIndices.forEachIndexed { pos, globalIdx ->
                 nextList[globalIdx] = mealItems[pos]
             }
-            repo.saveThaliForDate(s.selectedDateIso, nextList); scheduleAutoDriveSync()
+            persistedDate = s.selectedDateIso
+            persistedList = nextList
             s.copy(thali = nextList)
+        }
+        val dIso = persistedDate
+        val dList = persistedList
+        if (dIso != null && dList != null) {
+            repo.saveThaliForDate(dIso, dList)
+            scheduleAutoDriveSync()
         }
     }
 
     fun removeFromThali(code: String, meal: String? = null) {
+        var pendingUndo: Triple<Int, ThaliEntry, String>? = null
+        var persistedDate: String? = null
+        var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
             val idx = s.thali.indexOfFirst { it.code == code && (meal == null || it.meal == meal) }
-            if (idx < 0) return@update s
+            if (idx < 0) {
+                pendingUndo = null
+                persistedDate = null
+                persistedList = null
+                return@update s
+            }
             val removed = s.thali[idx]
-            lastRemoved = Triple(idx, removed, s.selectedDateIso)
+            pendingUndo = Triple(idx, removed, s.selectedDateIso)
             val foodName = s.foodsByCode[code]?.name ?: "Food"
             val list = s.thali.toMutableList().apply { removeAt(idx) }
-            repo.saveThaliForDate(s.selectedDateIso, list); scheduleAutoDriveSync()
+            persistedDate = s.selectedDateIso
+            persistedList = list
             recomputeThaliMetrics(s.copy(thali = list, snackMessage = "Removed $foodName", snackHasUndo = true))
+        }
+        pendingUndo?.let { lastRemoved = it }
+        val dIso = persistedDate
+        val dList = persistedList
+        if (dIso != null && dList != null) {
+            repo.saveThaliForDate(dIso, dList)
+            scheduleAutoDriveSync()
         }
     }
 
     fun undoRemoveFromThali() {
         val (idx, entry, dateIso) = lastRemoved ?: return
         lastRemoved = null
+        var persistedDate: String? = null
+        var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
-            if (s.selectedDateIso != dateIso) return@update s.copy(snackMessage = null, snackHasUndo = false)
-            if (s.thali.any { it.code == entry.code && it.meal == entry.meal }) return@update s.copy(snackMessage = null, snackHasUndo = false)
+            if (s.selectedDateIso != dateIso || s.thali.any { it.code == entry.code && it.meal == entry.meal }) {
+                persistedDate = null
+                persistedList = null
+                return@update s.copy(snackMessage = null, snackHasUndo = false)
+            }
             val list = s.thali.toMutableList()
             list.add(idx.coerceIn(0, list.size), entry)
-            repo.saveThaliForDate(s.selectedDateIso, list); scheduleAutoDriveSync()
+            persistedDate = s.selectedDateIso
+            persistedList = list
             recomputeThaliMetrics(s.copy(thali = list, snackMessage = null, snackHasUndo = false))
+        }
+        val dIso = persistedDate
+        val dList = persistedList
+        if (dIso != null && dList != null) {
+            repo.saveThaliForDate(dIso, dList)
+            scheduleAutoDriveSync()
         }
     }
 
@@ -1328,6 +1454,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(customEditSeed = null, customEditingCode = null) }
     }
 
+    private fun nextCustomFoodCode(): String =
+        "CUST_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+
     fun saveFullCustomFood(
         existingCode: String?,
         name: String,
@@ -1340,7 +1469,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
         val serv = if (isTablet) 100 else servingGrams.coerceIn(1, 1000)
-        val code = existingCode ?: "U${(System.currentTimeMillis() % 100000).toString().padStart(5, '0')}"
+        val code = existingCode ?: nextCustomFoodCode()
 
         val item = FoodItem(
             code = code,
@@ -1355,9 +1484,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             defaultGrams = serv
         )
 
+        var persistedCustom: List<FoodItem>? = null
+        var persistedDate: String? = null
+        var persistedThali: List<ThaliEntry>? = null
+
         _ui.update { s ->
             val nextCustom = listOf(item) + s.customFoods.filterNot { it.code == code }
-            repo.saveCustomFoods(nextCustom); scheduleAutoDriveSync()
             val merged = buildList {
                 addAll(nextCustom)
                 addAll(s.cachedOnlineFoods)
@@ -1366,7 +1498,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val nextThali = if (addToThaliNow && s.thali.none { it.code == code && it.meal == s.activeMealSlot.id }) {
                 s.thali + ThaliEntry(code, serv, meal = s.activeMealSlot.id)
             } else s.thali
-            if (addToThaliNow) repo.saveThaliForDate(_ui.value.selectedDateIso, nextThali)
+            persistedCustom = nextCustom
+            persistedDate = if (addToThaliNow) s.selectedDateIso else null
+            persistedThali = if (addToThaliNow) nextThali else null
             recomputeThaliMetrics(
                 s.copy(
                     customFoods = nextCustom,
@@ -1380,6 +1514,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
         }
+        persistedCustom?.let { repo.saveCustomFoods(it) }
+        val dIso = persistedDate
+        val dThali = persistedThali
+        if (dIso != null && dThali != null) repo.saveThaliForDate(dIso, dThali)
+        if (persistedCustom != null) scheduleAutoDriveSync()
         triggerLocalSearch()
     }
 
@@ -1402,7 +1541,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val scaleTo100 = 100.0 / serv.toDouble()
         val computedKcal = kcalPerServing ?: (proteinG * 4.0 + carbsG * 4.0 + fatG * 9.0)
 
-        val code = "U${(System.currentTimeMillis() % 100000).toString().padStart(5, '0')}"
+        val code = nextCustomFoodCode()
         val values = HashMap<String, Double>()
         if (computedKcal > 0) values["enerc"] = computedKcal * 4.184 * scaleTo100
         if (proteinG > 0) values["protcnt"] = proteinG * scaleTo100
@@ -1426,16 +1565,23 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             defaultGrams = serv
         )
 
+        var persistedCustom: List<FoodItem>? = null
+        var persistedDate: String? = null
+        var persistedThali: List<ThaliEntry>? = null
+
         _ui.update { s ->
             val nextCustom = listOf(item) + s.customFoods
-            repo.saveCustomFoods(nextCustom); scheduleAutoDriveSync()
             val merged = buildList {
                 addAll(nextCustom)
                 addAll(s.cachedOnlineFoods)
                 s.db?.foods?.let { addAll(it) }
             }
-            val nextThali = if (addToThaliNow) s.thali + ThaliEntry(code, serv, meal = s.activeMealSlot.id) else s.thali
-            if (addToThaliNow) repo.saveThaliForDate(_ui.value.selectedDateIso, nextThali)
+            val nextThali = if (addToThaliNow && s.thali.none { it.code == code && it.meal == s.activeMealSlot.id }) {
+                s.thali + ThaliEntry(code, serv, meal = s.activeMealSlot.id)
+            } else s.thali
+            persistedCustom = nextCustom
+            persistedDate = if (addToThaliNow) s.selectedDateIso else null
+            persistedThali = if (addToThaliNow) nextThali else null
             recomputeThaliMetrics(
                 s.copy(
                     customFoods = nextCustom,
@@ -1447,19 +1593,30 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
         }
+        persistedCustom?.let { repo.saveCustomFoods(it) }
+        val dIso = persistedDate
+        val dThali = persistedThali
+        if (dIso != null && dThali != null) repo.saveThaliForDate(dIso, dThali)
+        if (persistedCustom != null) scheduleAutoDriveSync()
         triggerLocalSearch()
     }
 
     fun deleteCustomFood(code: String) {
+        var persistedCustom: List<FoodItem>? = null
+        var persistedDate: String? = null
+        var persistedThali: List<ThaliEntry>? = null
+
         _ui.update { s ->
             val nextCustom = s.customFoods.filterNot { it.code == code }
-            repo.saveCustomFoods(nextCustom); scheduleAutoDriveSync()
             val merged = buildList {
                 addAll(nextCustom)
+                addAll(s.cachedOnlineFoods)
                 s.db?.foods?.let { addAll(it) }
             }
             val nextThali = s.thali.filterNot { it.code == code }
-            repo.saveThaliForDate(_ui.value.selectedDateIso, nextThali)
+            persistedCustom = nextCustom
+            persistedDate = s.selectedDateIso
+            persistedThali = nextThali
             recomputeThaliMetrics(
                 s.copy(
                     customFoods = nextCustom,
@@ -1471,6 +1628,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
         }
+        persistedCustom?.let { repo.saveCustomFoods(it) }
+        val dIso = persistedDate
+        val dThali = persistedThali
+        if (dIso != null && dThali != null) repo.saveThaliForDate(dIso, dThali)
+        if (persistedCustom != null) scheduleAutoDriveSync()
         triggerLocalSearch()
     }
 
@@ -1537,16 +1699,20 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.isSyncingDrive) return
         _ui.update { it.copy(isSyncingDrive = true) }
         viewModelScope.launch {
-            val existingRaw = runCatching { GoogleDriveBackupService.downloadBackup(accessToken) }.getOrNull()
+            val existingRaw = try {
+                GoogleDriveBackupService.downloadBackup(accessToken)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             val summary = if (!existingRaw.isNullOrBlank()) summarizeBackupJson(existingRaw) else null
             if (summary != null) {
                 pendingDriveToken = accessToken
                 pendingDriveBackupJson = existingRaw
-                repo.saveDriveAutoBackupEnabled(true)
                 _ui.update {
                     it.copy(
                         isSyncingDrive = false,
-                        driveAutoBackupEnabled = true,
                         pendingExistingBackupSummary = summary,
                         pendingExistingBackupSource = "Google Drive"
                     )
@@ -1576,6 +1742,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 _ui.update { it.copy(isSyncingDrive = false, snackMessage = "Couldn't download Drive backup", snackHasUndo = false) }
             }
@@ -1600,9 +1768,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Safety check: NEVER blindly overwrite an existing niva_backup.json in the chosen folder!
         viewModelScope.launch {
-            val existingRaw = runCatching {
+            val existingRaw = try {
                 LocalFolderBackupService.readBackup(getApplication<Application>(), treeUri)
-            }.getOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (!existingRaw.isNullOrBlank()) {
                 val summary = summarizeBackupJson(existingRaw)
                 if (summary != null) {
@@ -1632,9 +1804,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (!driveRaw.isNullOrBlank()) {
             val ok = importFullBackupJson(driveRaw)
             val stamp = formatSyncTimestamp()
-            if (ok) repo.saveDriveLastSynced(stamp)
+            if (ok) {
+                repo.saveDriveLastSynced(stamp)
+                repo.saveDriveAutoBackupEnabled(true)
+            }
             _ui.update {
                 it.copy(
+                    driveAutoBackupEnabled = if (ok) true else it.driveAutoBackupEnabled,
                     driveLastSynced = if (ok) stamp else it.driveLastSynced,
                     loggedDaysCount = repo.countLoggedDays(),
                     snackMessage = if (ok) "Restored backup from Google Drive" else "Existing Drive backup was invalid",
@@ -1709,13 +1885,17 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.isSavingLocalBackup) return
         _ui.update { it.copy(isSavingLocalBackup = true) }
         viewModelScope.launch {
-            val ok = runCatching {
+            val ok = try {
                 LocalFolderBackupService.writeBackup(
                     getApplication<Application>(),
                     Uri.parse(uriStr),
                     repo.exportFullBackupJson()
                 )
-            }.getOrDefault(false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
             if (ok) {
                 val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
                 repo.saveLocalBackupLastSaved(stamp)
@@ -1746,9 +1926,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.isSavingLocalBackup) return
         _ui.update { it.copy(isSavingLocalBackup = true) }
         viewModelScope.launch {
-            val raw = runCatching {
+            val raw = try {
                 LocalFolderBackupService.readBackup(getApplication<Application>(), Uri.parse(uriStr))
-            }.getOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (raw.isNullOrBlank()) {
                 _ui.update {
                     it.copy(
@@ -1800,6 +1984,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // --- In-App GitHub Releases Update Checker ---
+    @Volatile
+    private var activeApkConn: HttpURLConnection? = null
+
     fun openAppUpdateDialog() {
         if (_ui.value.appUpdateInfo != null) {
             _ui.update { it.copy(showAppUpdateDialog = true) }
@@ -1811,7 +1998,43 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissAppUpdateDialog() {
         apkDownloadJob?.cancel()
         apkDownloadJob = null
+        runCatching { activeApkConn?.disconnect() }
+        activeApkConn = null
         _ui.update { it.copy(showAppUpdateDialog = false, apkDownloadProgress = null, apkDownloadLabel = null) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSignerDigests(pkgInfo: android.content.pm.PackageInfo?): Set<String> {
+        if (pkgInfo == null) return emptySet()
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.signingInfo?.apkContentsSigners
+        } else {
+            pkgInfo.signatures
+        } ?: return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return signatures.map { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyDownloadedApkSignature(apkFile: File): Boolean {
+        return try {
+            val app = getApplication<Application>()
+            val pm = app.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val installedSigners = extractSignerDigests(pm.getPackageInfo(app.packageName, flags))
+            val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, flags) ?: return false
+            if (archiveInfo.packageName != app.packageName) return false
+            val archiveSigners = extractSignerDigests(archiveInfo)
+            installedSigners.isNotEmpty() && archiveSigners.any { it in installedSigners }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun downloadAppUpdate(onApkReady: (File) -> Unit) {
@@ -1820,27 +2043,42 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         apkDownloadJob?.cancel()
         _ui.update { it.copy(apkDownloadProgress = 0f, apkDownloadLabel = "Starting download…") }
         apkDownloadJob = viewModelScope.launch {
+            var signatureMismatch = false
             val apkFile = withContext(Dispatchers.IO) {
                 try {
                     val updatesDir = File(getApplication<Application>().cacheDir, "updates").apply { mkdirs() }
                     updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
-                    val outFile = File(updatesDir, "Niva-v${info.latestVersion}.apk")
-                    var currentUrl = info.downloadUrl
+                    val safeVersion = info.latestVersion.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "update" }
+                    val outFile = File(updatesDir, "Niva-v$safeVersion.apk")
+                    if (outFile.canonicalFile.parentFile != updatesDir.canonicalFile) {
+                        return@withContext null
+                    }
+
+                    var currentUrl = URL(info.downloadUrl)
+                    if (!currentUrl.protocol.equals("https", ignoreCase = true)) {
+                        return@withContext null
+                    }
                     var conn: HttpURLConnection? = null
                     for (hop in 0 until 6) {
-                        val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        coroutineContext.ensureActive()
+                        val c = (currentUrl.openConnection() as HttpURLConnection).apply {
                             requestMethod = "GET"
                             instanceFollowRedirects = false
                             connectTimeout = 15000
                             readTimeout = 25000
                             setRequestProperty("User-Agent", "Niva-Android")
                         }
+                        activeApkConn = c
                         val code = c.responseCode
                         if (code in listOf(301, 302, 303, 307, 308)) {
                             val loc = c.getHeaderField("Location")
                             c.disconnect()
                             if (loc.isNullOrBlank()) return@withContext null
-                            currentUrl = loc
+                            val nextUrl = URL(currentUrl, loc)
+                            if (!nextUrl.protocol.equals("https", ignoreCase = true)) {
+                                return@withContext null
+                            }
+                            currentUrl = nextUrl
                         } else if (code in 200..299) {
                             conn = c
                             break
@@ -1858,6 +2096,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                             FileOutputStream(outFile).use { output ->
                                 val buf = ByteArray(16 * 1024)
                                 while (true) {
+                                    coroutineContext.ensureActive()
                                     val n = input.read(buf)
                                     if (n < 0) break
                                     output.write(buf, 0, n)
@@ -1873,19 +2112,35 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                                         } else {
                                             "${String.format(Locale.US, "%.1f", dlMb)} MB downloaded"
                                         }
-                                        _ui.update { it.copy(apkDownloadProgress = frac, apkDownloadLabel = lbl) }
+                                        if (coroutineContext.isActive) {
+                                            _ui.update { it.copy(apkDownloadProgress = frac, apkDownloadLabel = lbl) }
+                                        }
                                     }
                                 }
                             }
                         }
-                        if (outFile.exists() && outFile.length() > 100_000L) outFile else null
+                        coroutineContext.ensureActive()
+                        if (!outFile.exists() || outFile.length() <= 100_000L) {
+                            runCatching { outFile.delete() }
+                            null
+                        } else if (!verifyDownloadedApkSignature(outFile)) {
+                            signatureMismatch = true
+                            runCatching { outFile.delete() }
+                            null
+                        } else {
+                            outFile
+                        }
                     } finally {
+                        activeApkConn = null
                         activeConn.disconnect()
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     null
                 }
             }
+            if (!isActive) return@launch
             if (apkFile != null) {
                 _ui.update { it.copy(showAppUpdateDialog = false, apkDownloadProgress = null, apkDownloadLabel = null) }
                 onApkReady(apkFile)
@@ -1894,7 +2149,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         apkDownloadProgress = null,
                         apkDownloadLabel = null,
-                        snackMessage = "Download failed — check connection and retry",
+                        snackMessage = if (signatureMismatch) {
+                            "Update rejected — APK signature does not match installed app"
+                        } else {
+                            "Download failed — check connection and retry"
+                        },
                         snackHasUndo = false
                     )
                 }
@@ -2160,10 +2419,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     private fun collectHistoryCodes(windowDays: Int, todayThali: List<ThaliEntry>): Set<String> {
         val codes = HashSet<String>(64)
         todayThali.forEach { codes.add(it.code) }
-        val today = LocalDate.now()
-        for (d in 1..windowDays) {
-            val iso = today.minusDays(d.toLong()).toString()
-            repo.loadThaliForDate(iso, isToday = false).forEach { codes.add(it.code) }
+        if (windowDays > 0) {
+            repo.loadHistoryRange(LocalDate.now().minusDays(1), windowDays)
+                .forEach { (_, entries) -> entries.forEach { codes.add(it.code) } }
         }
         return codes
     }

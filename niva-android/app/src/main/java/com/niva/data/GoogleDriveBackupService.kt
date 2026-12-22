@@ -32,7 +32,7 @@ object GoogleDriveBackupService {
     }
 
     private fun findBackupFileId(accessToken: String): String? {
-        val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'$BACKUP_FILENAME'&fields=files(id,modifiedTime)&pageSize=1"
+        val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'$BACKUP_FILENAME'&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&pageSize=1"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 9000
@@ -42,9 +42,9 @@ object GoogleDriveBackupService {
         }
         return try {
             if (conn.responseCode !in 200..299) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val files = JSONObject(body).optJSONArray("files") ?: return null
-            if (files.length() > 0) files.getJSONObject(0).optString("id", "").ifEmpty { null } else null
+            if (files.length() > 0) files.optJSONObject(0)?.optString("id", "")?.ifEmpty { null } else null
         } finally {
             conn.disconnect()
         }

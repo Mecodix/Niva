@@ -38,13 +38,22 @@ data class MixedMethodRecipeResult(
 
 object RecipeRetentionEngine {
 
-    private val PRECOOKED_KEYWORDS = listOf(
-        "cooked", "boiled", "roasted", "fried", "baked", "steamed", "canned", "toasted",
-        "grilled", "broiled", "curd", "yogurt", "yoghurt", "paneer", "cheese", "butter",
-        "ghee", "bread", "roti", "chapati", "paratha", "idli", "dosa", "poha", "upma",
-        "salt", "sugar", "honey", "jaggery", "whey", "protein powder", "pickle", "chutney",
-        "peanut butter", "tahini", "tofu", "tempeh"
+    private val PRECOOKED_REGEX = Regex(
+        "\\b(" + listOf(
+            "cooked", "boiled", "roasted", "fried", "baked", "steamed", "canned", "toasted",
+            "grilled", "broiled", "curd", "yogurt", "yoghurt", "paneer", "cheese", "butter",
+            "ghee", "bread", "roti", "chapati", "paratha", "idli", "dosa", "poha", "upma",
+            "salt", "sugar", "honey", "jaggery", "whey", "protein powder", "pickle", "chutney",
+            "peanut butter", "tahini", "tofu", "tempeh"
+        ).joinToString("|") { Regex.escape(it) } + ")\\b"
     )
+
+    private fun hasWord(text: String, vararg words: String): Boolean {
+        for (w in words) {
+            if (Regex("\\b${Regex.escape(w)}\\b").containsMatchIn(text)) return true
+        }
+        return false
+    }
 
     /** Guardrail: returns true ONLY if the ingredient is raw and will undergo heat in this recipe. */
     fun isRawIngredient(food: FoodItem): Boolean {
@@ -55,7 +64,7 @@ object RecipeRetentionEngine {
             return false
         }
         val lower = food.name.lowercase(Locale.US).replace("parboiled", "")
-        if (PRECOOKED_KEYWORDS.any { it in lower }) return false
+        if (PRECOOKED_REGEX.containsMatchIn(lower)) return false
         return true
     }
 
@@ -64,17 +73,18 @@ object RecipeRetentionEngine {
         val code = food.code
         val g = food.groupName.lowercase(Locale.US)
         val n = food.name.lowercase(Locale.US)
+        val isFreshPodBean = hasWord(n, "green bean", "green beans", "french bean", "french beans", "snap bean", "snap beans", "string bean", "string beans", "cluster beans", "broad beans")
         return when {
-            code.startsWith("T") || "oil" in g || "fat" in g || "oil" in n || "ghee" in n -> RetentionGroup.OIL_FAT
-            code.startsWith("B") || "legume" in g || "pulse" in g || "dal" in n || "lentil" in n || "bean" in n || "chickpea" in n || "soy" in n -> RetentionGroup.LEGUME
-            code.startsWith("A") || "cereal" in g || "grain" in g || "rice" in n || "wheat" in n || "oat" in n || "millet" in n || "flour" in n || "pasta" in n -> RetentionGroup.GRAIN
-            code.startsWith("C") || "leafy" in g || "spinach" in n || "palak" in n || "methi" in n || "kale" in n || "amaranth" in n -> RetentionGroup.GREENS
-            code.startsWith("D") || code.startsWith("E") || code.startsWith("F") || "vegetable" in g || "root" in g || "tuber" in g || "fruit" in g -> RetentionGroup.VEG_ROOT
-            code.startsWith("L") || "milk" in g || "dairy" in g || "milk" in n -> RetentionGroup.DAIRY
-            code.startsWith("M") || "egg" in g || "egg" in n -> RetentionGroup.EGG
-            code.startsWith("P") || "fish" in g || "seafood" in g || "fish" in n || "prawn" in n -> RetentionGroup.FISH
-            code.startsWith("N") || code.startsWith("O") || "meat" in g || "poultry" in g || "chicken" in n || "mutton" in n -> RetentionGroup.MEAT_POULTRY
-            code.startsWith("H") || "nut" in g || "seed" in g || "almond" in n || "walnut" in n -> RetentionGroup.NUT_SEED
+            code.startsWith("T") || hasWord(g, "oil", "oils", "fat", "fats") || hasWord(n, "oil", "ghee", "butter", "lard", "tallow", "margarine") -> RetentionGroup.OIL_FAT
+            code.startsWith("L") || hasWord(g, "milk", "dairy") || hasWord(n, "milk", "soymilk", "soy milk", "almond milk", "oat milk", "curd", "yogurt", "yoghurt", "paneer", "cheese") -> RetentionGroup.DAIRY
+            code.startsWith("B") || hasWord(g, "legume", "legumes", "pulse", "pulses") || (!isFreshPodBean && hasWord(n, "dal", "lentil", "lentils", "bean", "beans", "chickpea", "chickpeas", "soy", "soya", "soybean", "soybeans", "rajma", "chana", "moong", "masoor", "urad", "toor")) -> RetentionGroup.LEGUME
+            code.startsWith("A") || hasWord(g, "cereal", "cereals", "grain", "grains") || hasWord(n, "rice", "wheat", "oat", "oats", "millet", "millets", "flour", "pasta", "ragi", "jowar", "bajra", "quinoa", "barley") -> RetentionGroup.GRAIN
+            code.startsWith("C") || hasWord(g, "leafy") || hasWord(n, "spinach", "palak", "methi", "kale", "amaranth", "lettuce", "coriander leaves", "mint leaves") -> RetentionGroup.GREENS
+            code.startsWith("D") || code.startsWith("E") || code.startsWith("F") || isFreshPodBean || hasWord(g, "vegetable", "vegetables", "root", "roots", "tuber", "tubers", "fruit", "fruits") -> RetentionGroup.VEG_ROOT
+            code.startsWith("M") || hasWord(g, "egg", "eggs") || hasWord(n, "egg", "eggs") -> RetentionGroup.EGG
+            code.startsWith("P") || hasWord(g, "fish", "finfish", "shellfish", "seafood") || hasWord(n, "fish", "prawn", "prawns", "shrimp", "salmon", "tuna", "sardine", "mackerel", "rohu", "katla") -> RetentionGroup.FISH
+            code.startsWith("N") || code.startsWith("O") || hasWord(g, "meat", "poultry", "beef", "pork", "lamb", "game") || hasWord(n, "chicken", "mutton", "goat", "lamb", "beef", "pork", "turkey", "duck") -> RetentionGroup.MEAT_POULTRY
+            code.startsWith("H") || hasWord(g, "nut", "nuts", "seed", "seeds") || hasWord(n, "almond", "almonds", "walnut", "walnuts", "cashew", "peanut", "peanuts", "pistachio", "flax", "chia", "sesame") -> RetentionGroup.NUT_SEED
             else -> RetentionGroup.VEG_ROOT
         }
     }
@@ -341,7 +351,7 @@ object RecipeRetentionEngine {
             if (v > 0.0) valuesPer100Cooked[k] = v * scaleTo100Cooked
         }
 
-        val perServGrams = (cookedGrams.toDouble() / safeServings).roundToInt().coerceIn(10, 2000)
+        val perServGrams = (cookedGrams.toDouble() / safeServings).roundToInt().coerceAtLeast(1)
         val perServKcal = (((totalValues["enerc"] ?: 0.0) / 4.184) / safeServings).roundToInt()
         val perServProt = (totalValues["protcnt"] ?: 0.0) / safeServings
         val perServCarb = (totalValues["choavldf"] ?: 0.0) / safeServings

@@ -210,20 +210,23 @@ data class NutritionRules(
             "vitb6c" to 0.012,
             "se" to 0.000255,
             "fe" to 0.040,
-            "mn" to 0.008,
+            "mn" to 0.011,
             "vite" to 0.300,
             "vitd" to 0.0001,
             "ca" to 2.5,
             "zn" to 0.040
         )
 
-        fun fromJson(raw: String): NutritionRules {
+        fun fromJsonOrNull(raw: String): NutritionRules? {
             return try {
                 val root = JSONObject(raw)
+                val version = root.optString("version", "").trim()
+                if (version.isEmpty()) return null
                 val mac = root.optJSONObject("macroDefaults")
                 val fao = root.optJSONObject("faoAminoPattern")
                 val thr = root.optJSONObject("thresholds")
                 val ulObj = root.optJSONObject("upperLimitsGrams")
+                if (mac == null && fao == null && thr == null && ulObj == null) return null
                 val uls = HashMap(DEFAULT_EFSA_ULS)
                 if (ulObj != null) {
                     val keys = ulObj.keys()
@@ -234,7 +237,7 @@ data class NutritionRules(
                     }
                 }
                 NutritionRules(
-                    version = root.optString("version", "2024.1").ifBlank { "2024.1" },
+                    version = version,
                     source = root.optString("source", "ICMR-NIN 2024, FAO 2013, EFSA/WHO"),
                     proteinPerKg = mac?.optDouble("proteinPerKg", 0.83)?.takeIf { it > 0.2 } ?: 0.83,
                     carbsG = mac?.optDouble("carbsG", 130.0)?.takeIf { it > 20.0 } ?: 130.0,
@@ -262,13 +265,29 @@ data class NutritionRules(
                     upperLimitsGrams = uls
                 )
             } catch (_: Exception) {
-                NutritionRules()
+                null
             }
         }
+
+        fun fromJson(raw: String): NutritionRules = fromJsonOrNull(raw) ?: NutritionRules()
     }
 }
 
 object IfctConstants {
+    val WHOLE_FOOD_UL_EXEMPT = setOf("vita", "folsum", "nia")
+
+    fun compareVersions(a: String, b: String): Int {
+        val pa = Regex("\\d+").findAll(a).mapNotNull { it.value.toLongOrNull() }.toList()
+        val pb = Regex("\\d+").findAll(b).mapNotNull { it.value.toLongOrNull() }.toList()
+        val n = maxOf(pa.size, pb.size)
+        for (i in 0 until n) {
+            val va = pa.getOrElse(i) { 0L }
+            val vb = pb.getOrElse(i) { 0L }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return a.trim().removePrefix("v").removePrefix("V")
+            .compareTo(b.trim().removePrefix("v").removePrefix("V"))
+    }
     @Volatile
     var activeRules: NutritionRules = NutritionRules()
     @Volatile
@@ -1082,11 +1101,12 @@ object IfctMath {
         val r = IfctConstants.activeRules
         val protG = prof.weightKg * r.proteinPerKg
         val fatG = prof.kcalTarget * (r.fatEnergyPct / 100.0) / 9.0
+        val carbsG = ((prof.kcalTarget - protG * 4.0 - fatG * 9.0) / 4.0).coerceAtLeast(r.carbsG)
         val fibG = prof.rda["fibtg"] ?: 30.0
         return ResolvedTargets(
             kcalTarget = prof.kcalTarget,
             proteinG = protG,
-            carbsG = r.carbsG,
+            carbsG = carbsG,
             fatG = fatG,
             fiberG = fibG,
             weightKg = prof.weightKg,
@@ -1147,9 +1167,10 @@ object IfctMath {
             target = if (meta.rdaMale < 0.0) abs(meta.rdaMale) * t.weightKg else meta.rdaMale
         }
         // Vitamin A UL applies ONLY to preformed Retinol (retol); Folate & Niacin ULs apply ONLY to synthetic/supplemental forms (never natural whole foods)!
-        val ul = when (code) {
-            "vita", "folsum", "nia" -> null
-            else -> IfctConstants.activeRules.upperLimitsGrams[code] ?: meta?.upperLimit
+        val ul = if (code in IfctConstants.WHOLE_FOOD_UL_EXEMPT) {
+            null
+        } else {
+            IfctConstants.activeRules.upperLimitsGrams[code] ?: meta?.upperLimit
         }
         if (target == null && ul == null) return null
 
@@ -1823,9 +1844,9 @@ object IfctMath {
                 for (servG in item.portions) {
                     val kcal = (scaledValue(f, "enerc", servG) / 4.184).roundToInt()
                     var ulPen = 0.0
-                    if (currentRetol + scaledValue(f, "retol", servG) > 3000e-6) ulPen += 2.5
+                    if (currentRetol + scaledValue(f, "retol", servG) > IfctConstants.activeRules.retinolUlUg * 1e-6) ulPen += 2.5
                     for (c in IfctConstants.CORE_MICROS) {
-                        if (c == "vita" || c == "folsum") continue
+                        if (c in IfctConstants.WHOLE_FOOD_UL_EXEMPT) continue
                         val ul = IfctConstants.activeRules.upperLimitsGrams[c] ?: nutrientsByCode[c]?.upperLimit ?: continue
                         if ((totals[c] ?: 0.0) + scaledValue(f, c, servG) > ul) ulPen += 1.8
                     }

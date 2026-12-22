@@ -65,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,7 +159,9 @@ fun ThaliDetailScreen(
 
     val detailListState = rememberLazyListState()
     LaunchedEffect(ui.selectedDateIso) { detailListState.scrollToItem(0) }
-    val isScrolled = detailListState.firstVisibleItemIndex > 0 || detailListState.firstVisibleItemScrollOffset > 40
+    val isScrolled by remember(detailListState) {
+        derivedStateOf { detailListState.firstVisibleItemIndex > 0 || detailListState.firstVisibleItemScrollOffset > 40 }
+    }
 
     Column(
         modifier = Modifier
@@ -688,7 +691,9 @@ fun ExploreScreen(
         }
     }
 
-    val isScrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2
+    val isScrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,

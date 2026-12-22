@@ -127,6 +127,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -295,7 +296,9 @@ fun MoreHubScreen(
     }
 
     val moreListState = rememberLazyListState()
-    val moreScrolled = moreListState.firstVisibleItemIndex > 0 || moreListState.firstVisibleItemScrollOffset > 2
+    val moreScrolled by remember(moreListState) {
+        derivedStateOf { moreListState.firstVisibleItemIndex > 0 || moreListState.firstVisibleItemScrollOffset > 2 }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -2028,7 +2031,10 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
             }
         }
             }
-            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = lbListState.firstVisibleItemIndex > 0 || lbListState.firstVisibleItemScrollOffset > 2)
+            val lbScrolled by remember(lbListState) {
+                derivedStateOf { lbListState.firstVisibleItemIndex > 0 || lbListState.firstVisibleItemScrollOffset > 2 }
+            }
+            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = lbScrolled)
         }
     }
 }
@@ -2072,15 +2078,13 @@ private fun EmptyBowlState(
 
     val dietLabel = when (dietKey) {
         "veg" -> "Vegetarian"
-        "vegan" -> "Vegan"
         "egg" -> "Egg"
-        "meat" -> "Meat"
-        "seafood" -> "Seafood"
-        "nonveg" -> "Non-Veg"
+        "fish" -> "Fish"
+        "nonveg" -> "Meat"
         else -> "selected"
     }
-    val isAnimalFiber = nutrientCode in setOf("fibtg", "fibins", "fibsol") && dietKey in setOf("meat", "egg", "seafood", "nonveg")
-    val headline = if (isAnimalFiber) "No $nutrientName in $dietLabel foods" else "Nothing logged yet"
+    val isAnimalFiber = nutrientCode in setOf("fibtg", "fibins", "fibsol") && dietKey in setOf("egg", "fish", "nonveg")
+    val headline = if (isAnimalFiber) "No $nutrientName in $dietLabel foods" else "No matching foods"
     val subline = if (isAnimalFiber) {
         "Animal foods naturally contain zero dietary fiber. Try switching to All Diets or Vegetarian."
     } else if (dietKey != "all") {
@@ -2602,7 +2606,10 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
                 }
                 }
-                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2)
+                val listScrolled by remember(listState) {
+                    derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+                }
+                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = listScrolled)
             }
         } else {
             // BORDERLESS EDITORIAL CUSTOM FOOD EDITOR (Unified #0F0F0E Canvas + Pinned Primary CTA)
@@ -2925,7 +2932,10 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
                 }
 
-                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2)
+                val editorScrolled by remember(listState) {
+                    derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+                }
+                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = editorScrolled)
 
                 // 3. Pinned Primary CTA at Bottom with Subtle Gradient Fade
                 Box(
@@ -4018,7 +4028,10 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                 }
 
             }
-            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2)
+            val profileScrolled by remember(listState) {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+            }
+            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = profileScrolled)
         }
     }
 

@@ -498,16 +498,19 @@ fun NivaBowlArc(
     val animF: Float by animateFloatAsState(fatPct / 100f * totalSweep, spec, label = "arcF")
 
     // Subtle organic breathing steam when goal is reached
-    val infinite = rememberInfiniteTransition(label = "steamBreath")
-    val steamPhase: Float by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "steamPhase"
-    )
+    val steamPhase: Float = if (goalReached) {
+        val infinite = rememberInfiniteTransition(label = "steamBreath")
+        val phase by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "steamPhase"
+        )
+        phase
+    } else 0f
     val steamAlpha = if (goalReached) 0.55f + 0.40f * steamPhase else 0.42f
     val steamLift = if (goalReached) steamPhase * 2.0f else 0f
 

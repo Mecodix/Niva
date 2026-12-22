@@ -73,6 +73,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -731,7 +732,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
                 }
             }
-            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2)
+            val isScrolled by remember(listState) {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+            }
+            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
         }
     }
 }
@@ -1056,7 +1060,10 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                         }
                     }
                 }
-                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = savedListState.firstVisibleItemIndex > 0 || savedListState.firstVisibleItemScrollOffset > 2)
+                val savedScrolled by remember(savedListState) {
+                    derivedStateOf { savedListState.firstVisibleItemIndex > 0 || savedListState.firstVisibleItemScrollOffset > 2 }
+                }
+                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = savedScrolled)
             }
         } else {
             // BORDERLESS MULTI-INGREDIENT RECIPE EDITOR (FAO/INFOODS Mixed Method + USDA Release 6 %TR)
@@ -1441,7 +1448,10 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
                 }
 
-                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = editorListState.firstVisibleItemIndex > 0 || editorListState.firstVisibleItemScrollOffset > 2)
+                val editorScrolled by remember(editorListState) {
+                    derivedStateOf { editorListState.firstVisibleItemIndex > 0 || editorListState.firstVisibleItemScrollOffset > 2 }
+                }
+                TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = editorScrolled)
 
 
             }

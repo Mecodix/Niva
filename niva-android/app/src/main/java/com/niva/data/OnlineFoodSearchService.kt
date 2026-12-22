@@ -1,5 +1,6 @@
 package com.niva.data
 
+import android.util.LruCache
 import com.niva.model.FoodItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,14 +28,19 @@ object OnlineFoodSearchService {
 
     private const val UA = "NivaAndroid/1.0 (Open-Source Nutrition Tracker; India)"
 
-    private val offMemCache = HashMap<String, List<FoodItem>>()
-    private val dsldSearchCache = HashMap<String, List<DsldHit>>()
-    private val dsldLabelCache = HashMap<String, FoodItem>()
+    private val offMemCache = LruCache<String, List<FoodItem>>(64)
+    private val dsldSearchCache = LruCache<String, List<DsldHit>>(64)
+    private val dsldLabelCache = LruCache<String, FoodItem>(128)
+
+    private val EPA_WORD_RE = Regex("""\bepa\b""")
+    private val DHA_WORD_RE = Regex("""\bdha\b""")
 
     /** Fast NIH DSLD search across 200,000+ supplement labels (zero API key!). */
     suspend fun searchNihDsld(query: String): List<DsldHit> = withContext(Dispatchers.IO) {
         val cleanQ = query.trim().lowercase(Locale.US)
-        dsldSearchCache[cleanQ]?.let { return@withContext it }
+        if (cleanQ.isNotEmpty()) {
+            dsldSearchCache.get(cleanQ)?.let { return@withContext it }
+        }
 
         val enc = URLEncoder.encode(query.trim(), "UTF-8")
         val url = "https://api.ods.od.nih.gov/dsld/v9/search-filter?q=$enc&size=22"
@@ -46,7 +52,7 @@ object OnlineFoodSearchService {
         val hits = root.optJSONArray("hits") ?: return@withContext emptyList()
         val out = ArrayList<DsldHit>(hits.length())
         for (i in 0 until hits.length()) {
-            val h = hits.getJSONObject(i)
+            val h = hits.optJSONObject(i) ?: continue
             val id = h.optString("_id", "").trim()
             val src = h.optJSONObject("_source") ?: continue
             val name = src.optString("fullName", "").trim()
@@ -55,13 +61,13 @@ object OnlineFoodSearchService {
             val form = src.optJSONObject("physicalState")?.optString("langualCodeDescription", "") ?: "Supplement"
             out.add(DsldHit(id = id, name = name, brand = brand, form = form))
         }
-        if (out.isNotEmpty()) dsldSearchCache[cleanQ] = out
+        if (cleanQ.isNotEmpty() && out.isNotEmpty()) dsldSearchCache.put(cleanQ, out)
         out
     }
 
     /** Fetches exact supplement label ingredients from NIH DSLD and maps to Niva IFCT nutrient codes. */
     suspend fun fetchNihDsldLabel(hit: DsldHit): FoodItem = withContext(Dispatchers.IO) {
-        dsldLabelCache[hit.id]?.let { return@withContext it }
+        dsldLabelCache.get(hit.id)?.let { return@withContext it }
 
         val url = "https://api.ods.od.nih.gov/dsld/v9/label/${URLEncoder.encode(hit.id, "UTF-8")}"
         val (status, body) = httpGet(url)
@@ -77,8 +83,8 @@ object OnlineFoodSearchService {
         var servDivisor = 1.0
         val servArr = root.optJSONArray("servingSizes")
         if (servArr != null && servArr.length() > 0) {
-            val s0 = servArr.getJSONObject(0)
-            val minQ = s0.optDouble("minQuantity", 1.0)
+            val s0 = servArr.optJSONObject(0)
+            val minQ = s0?.optDouble("minQuantity", 1.0) ?: 1.0
             if (minQ > 0.0 && minQ <= 10.0) servDivisor = minQ
         }
 
@@ -86,12 +92,12 @@ object OnlineFoodSearchService {
         val rows = root.optJSONArray("ingredientRows")
         if (rows != null) {
             for (i in 0 until rows.length()) {
-                val r = rows.getJSONObject(i)
+                val r = rows.optJSONObject(i) ?: continue
                 val ingName = r.optString("name", "").trim()
                 val ifctCode = mapDsldIngredientToIfct(ingName) ?: continue
                 val qtyArr = r.optJSONArray("quantity") ?: continue
                 if (qtyArr.length() == 0) continue
-                val qObj = qtyArr.getJSONObject(0)
+                val qObj = qtyArr.optJSONObject(0) ?: continue
                 val amt = qObj.optDouble("quantity", 0.0)
                 if (amt <= 0.0) continue
                 val unit = qObj.optString("unit", "").trim().lowercase(Locale.US)
@@ -116,32 +122,35 @@ object OnlineFoodSearchService {
             errors = emptyMap(),
             defaultGrams = 100
         )
-        dsldLabelCache[hit.id] = item
+        dsldLabelCache.put(hit.id, item)
         item
     }
 
     private fun mapDsldIngredientToIfct(rawName: String): String? {
         val n = rawName.lowercase(Locale.US)
+        val hasEpa = n.contains("eicosapentaenoic") || EPA_WORD_RE.containsMatchIn(n)
+        val hasDha = n.contains("docosahexaenoic") || DHA_WORD_RE.containsMatchIn(n)
         return when {
             n.contains("calories") || n == "energy" -> "enerc"
             n == "protein" -> "protcnt"
             n.contains("total carbohydrate") || n == "carbohydrate" -> "choavldf"
             n.contains("total fat") -> "fatce"
             n.contains("dietary fiber") -> "fibtg"
-            n.contains("vitamin a") -> "vita"
             n.contains("beta-carotene") || n.contains("beta carotene") -> "cartb"
+            n.contains("vitamin a") -> "vita"
             n.contains("vitamin c") || n.contains("ascorbic") -> "vitc"
             n.contains("vitamin d") || n.contains("cholecalciferol") || n.contains("ergocalciferol") -> "vitd"
             n.contains("vitamin e") || n.contains("tocopherol") -> "vite"
             n.contains("vitamin k") || n.contains("phylloquinone") || n.contains("menaquinone") -> "vitk"
+            // Check B12 before B1 so "vitamin b12" / "vitamin b-12" never matches "vitamin b1" / "vitamin b-1"
+            n.contains("vitamin b12") || n.contains("vitamin b-12") || n.contains("cobalamin") -> "vitb12"
             n.contains("thiamin") || n.contains("vitamin b1") || n.contains("vitamin b-1") -> "thia"
             n.contains("riboflavin") || n.contains("vitamin b2") || n.contains("vitamin b-2") -> "ribf"
             n.contains("niacin") || n.contains("vitamin b3") || n.contains("vitamin b-3") -> "nia"
             n.contains("pantothenic") || n.contains("vitamin b5") || n.contains("vitamin b-5") -> "pantac"
             n.contains("vitamin b6") || n.contains("vitamin b-6") || n.contains("pyridoxine") -> "vitb6c"
-            n.contains("biotin") || n.contains("vitamin b7") -> "biot"
-            n.contains("folate") || n.contains("folic acid") || n.contains("vitamin b9") -> "folsum"
-            n.contains("vitamin b12") || n.contains("vitamin b-12") || n.contains("cobalamin") -> "vitb12"
+            n.contains("biotin") || n.contains("vitamin b7") || n.contains("vitamin b-7") -> "biot"
+            n.contains("folate") || n.contains("folic acid") || n.contains("vitamin b9") || n.contains("vitamin b-9") -> "folsum"
             n.contains("choline") -> "choln"
             n == "calcium" || n.startsWith("calcium ") -> "ca"
             n == "iron" || n.startsWith("iron ") -> "fe"
@@ -155,34 +164,41 @@ object OnlineFoodSearchService {
             n == "selenium" || n.startsWith("selenium ") -> "se"
             n == "chromium" || n.startsWith("chromium ") -> "cr"
             n == "molybdenum" || n.startsWith("molybdenum ") -> "mo"
-            n.contains("omega-3") || n.contains("epa") || n.contains("dha") -> "facn3"
+            hasEpa && !hasDha && !n.contains("omega-3") -> "f20d5n3"
+            hasDha && !hasEpa && !n.contains("omega-3") -> "f22d6n3"
+            n.contains("omega-3") || hasEpa || hasDha -> "facn3"
             else -> null
         }
     }
 
     private fun convertDsldAmount(ifctCode: String, amount: Double, unit: String): Double? {
+        val cleanUnit = unit.trim().lowercase(Locale.US).replace(".", "")
         if (ifctCode == "enerc") {
-            return if (unit.contains("kj")) amount else amount * 4.184
+            return if (cleanUnit.contains("kj")) amount else amount * 4.184
         }
-        if (unit == "iu") {
+        if (cleanUnit == "iu") {
             return when (ifctCode) {
                 "vita" -> amount * 0.3e-6 // 1 IU = 0.3 µg RAE
+                "cartb" -> amount * 0.6e-6 // 1 IU supplemental beta-carotene = 0.6 µg
                 "vitd" -> amount * 0.025e-6 // 1 IU = 0.025 µg
                 "vite" -> amount * 0.67e-3 // 1 IU = 0.67 mg α-tocopherol
                 else -> null
             }
         }
         return when {
-            unit == "g" || unit == "gram" || unit == "grams" -> amount
-            unit == "mg" -> amount / 1000.0
-            unit == "mcg" || unit == "ug" || unit == "µg" || unit.contains("mcg") -> amount / 1_000_000.0
+            cleanUnit == "g" || cleanUnit == "gram" || cleanUnit == "grams" -> amount
+            cleanUnit == "mg" -> amount / 1000.0
+            cleanUnit == "mcg" || cleanUnit == "ug" || cleanUnit == "\u00b5g" || cleanUnit == "\u03bcg" ||
+                cleanUnit.contains("mcg") || cleanUnit.contains("\u00b5g") || cleanUnit.contains("\u03bcg") -> amount / 1_000_000.0
             else -> null
         }
     }
 
     suspend fun searchPackagedIndia(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
         val cleanQ = query.trim().lowercase(Locale.US)
-        offMemCache[cleanQ]?.let { return@withContext it }
+        if (cleanQ.isNotEmpty()) {
+            offMemCache.get(cleanQ)?.let { return@withContext it }
+        }
 
         val enc = URLEncoder.encode(query.trim(), "UTF-8")
         val fastUrl = "https://search.openfoodfacts.org/search?q=$enc&page_size=14&fields=code,product_name,brands,nutriments,serving_quantity"
@@ -193,7 +209,7 @@ object OnlineFoodSearchService {
             val fallbackUrl = "https://in.openfoodfacts.org/cgi/search.pl?search_terms=$enc&search_simple=1&action=process&json=1&page_size=20&fields=code,product_name,brands,nutriments,serving_quantity"
             fetchOffList(fallbackUrl, arrayKey = "products")
         }
-        if (finalRes.isNotEmpty()) offMemCache[cleanQ] = finalRes
+        if (cleanQ.isNotEmpty() && finalRes.isNotEmpty()) offMemCache.put(cleanQ, finalRes)
         finalRes
     }
 
@@ -287,7 +303,8 @@ object OnlineFoodSearchService {
         val arr = root.optJSONArray(arrayKey) ?: root.optJSONArray("products") ?: return emptyList()
         val out = ArrayList<FoodItem>(arr.length())
         for (i in 0 until arr.length()) {
-            parseOffProduct(arr.getJSONObject(i))?.let { out.add(it) }
+            val obj = arr.optJSONObject(i) ?: continue
+            parseOffProduct(obj)?.let { out.add(it) }
         }
         return out
     }
@@ -307,6 +324,7 @@ object OnlineFoodSearchService {
             .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }

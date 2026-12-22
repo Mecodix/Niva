@@ -48,8 +48,13 @@ class NivaCatalogDb(private val context: Context) {
                 context.assets.open(ASSET_NAME).use { input ->
                     tmp.outputStream().use { output -> input.copyTo(output, 65536) }
                 }
-                if (dbFile.exists()) dbFile.delete()
-                tmp.renameTo(dbFile)
+                if (dbFile.exists() && !dbFile.delete()) {
+                    throw IllegalStateException("Failed to remove stale catalog DB at ${dbFile.absolutePath}")
+                }
+                if (!tmp.renameTo(dbFile)) {
+                    tmp.delete()
+                    throw IllegalStateException("Failed to install catalog DB at ${dbFile.absolutePath}")
+                }
                 dbPrefs.edit().putInt(KEY_ASSET_VER, ASSET_SCHEMA_VERSION).apply()
             }
 
@@ -280,11 +285,15 @@ class NivaCatalogDb(private val context: Context) {
             }
 
             if (results.isEmpty()) {
-                val likeArg = "%${trimmed.lowercase(Locale.US)}%"
+                val escapedLike = trimmed.lowercase(Locale.US)
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_")
+                val likeArg = "%$escapedLike%"
                 val likeSql = if (dbSource != null) {
-                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE source = ? AND (LOWER(name) LIKE ? OR LOWER(local_names) LIKE ?) ORDER BY LENGTH(name) ASC"
+                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE source = ? AND (LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\') ORDER BY LENGTH(name) ASC"
                 } else {
-                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE LOWER(name) LIKE ? OR LOWER(local_names) LIKE ? ORDER BY CASE source WHEN 'ifct' THEN 0 WHEN 'indb' THEN 1 ELSE 2 END, LENGTH(name) ASC"
+                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\' ORDER BY CASE source WHEN 'ifct' THEN 0 WHEN 'indb' THEN 1 ELSE 2 END, LENGTH(name) ASC"
                 }
                 val likeArgs = if (dbSource != null) {
                     arrayOf(dbSource, likeArg, likeArg)
@@ -325,7 +334,7 @@ class NivaCatalogDb(private val context: Context) {
             ).use { c ->
                 while (c.moveToNext()) {
                     val grp = c.getString(4)
-                    if (grp in NON_WHOLE_USDA_GROUPS) continue
+                    if (isNonWholeUsdaGroup(grp)) continue
                     val tags = c.getString(6)
                     if (!IfctMath.matchesDietFilter(tags, dietFilter)) continue
                     val f = cursorToFood(c)
@@ -354,14 +363,16 @@ class NivaCatalogDb(private val context: Context) {
         synchronized(lock) {
             val db = ensureOpen()
             db.beginTransaction()
+            var foodStmt: android.database.sqlite.SQLiteStatement? = null
+            var ftsStmt: android.database.sqlite.SQLiteStatement? = null
             try {
                 db.delete("foods", "source = ?", arrayOf("usda"))
                 db.delete("foods_fts", "source = ?", arrayOf("usda"))
 
-                val foodStmt = db.compileStatement(
+                foodStmt = db.compileStatement(
                     "INSERT OR REPLACE INTO foods (code, source, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)"
                 )
-                val ftsStmt = db.compileStatement(
+                ftsStmt = db.compileStatement(
                     "INSERT INTO foods_fts (code, source, name, local_names, scientific_name, group_name) VALUES (?,?,?,?,?,?)"
                 )
                 for (f in foods) {
@@ -398,6 +409,8 @@ class NivaCatalogDb(private val context: Context) {
 
                 db.setTransactionSuccessful()
             } finally {
+                runCatching { foodStmt?.close() }
+                runCatching { ftsStmt?.close() }
                 db.endTransaction()
             }
         }
@@ -470,20 +483,31 @@ class NivaCatalogDb(private val context: Context) {
         private const val KEY_ASSET_VER = "catalog_asset_ver"
         private const val ASSET_SCHEMA_VERSION = 1
 
-        val NON_WHOLE_USDA_GROUPS = setOf(
-            "USDA - Baby Foods",
-            "USDA - Fast Foods",
-            "USDA - Restaurant Foods",
-            "USDA - Breakfast Cereals",
-            "USDA - Snacks",
-            "USDA - Sweets",
-            "USDA - Beverages",
-            "USDA - Baked Products",
-            "USDA - Meals, Entrees, and Side Dishes",
-            "USDA - Soups, Sauces, and Gravies",
-            "USDA - Sausages and Luncheon Meats",
-            "USDA - Spices and Herbs",
-            "USDA - American Indian/Alaska Native Foods"
+        private val NON_WHOLE_USDA_GROUP_NAMES = setOf(
+            "baby foods",
+            "fast foods",
+            "restaurant foods",
+            "breakfast cereals",
+            "snacks",
+            "sweets",
+            "beverages",
+            "baked products",
+            "meals, entrees, and side dishes",
+            "soups, sauces, and gravies",
+            "sausages and luncheon meats",
+            "spices and herbs",
+            "american indian/alaska native foods"
         )
+
+        fun isNonWholeUsdaGroup(groupName: String): Boolean {
+            val canonical = groupName
+                .trim()
+                .removePrefix("USDA")
+                .trim(' ', '\u00B7', '-', '\u2013', ':')
+                .lowercase(Locale.US)
+            return canonical in NON_WHOLE_USDA_GROUP_NAMES
+        }
+
+        val NON_WHOLE_USDA_GROUPS = NON_WHOLE_USDA_GROUP_NAMES.map { "USDA · $it" }.toSet()
     }
 }
