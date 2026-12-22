@@ -406,14 +406,14 @@ fun MoreHubScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(p.accBg)
+                                            .background(p.tonal2)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 vm.openNewRecipeDirectly()
                                             }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("+ New", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = p.acc)
+                                        Text("+ New", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.ink)
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -447,14 +447,14 @@ fun MoreHubScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(p.accBg)
+                                            .background(p.tonal2)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 vm.openNewCustomFoodDirectly()
                                             }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("+ New", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = p.acc)
+                                        Text("+ New", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.ink)
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -477,11 +477,11 @@ fun MoreHubScreen(
                         }
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(15.dp),
-                            verticalArrangement = Arrangement.spacedBy(11.dp)
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp),
+                            verticalArrangement = Arrangement.spacedBy(13.dp)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -493,9 +493,14 @@ fun MoreHubScreen(
                             }
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.CenterStart)
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Spacer(Modifier.width(8.dp))
                                     listOf("protcnt" to "Protein", "fe" to "Iron", "vitc" to "Vit C", "ca" to "Calcium", "zn" to "Zinc", "fibtg" to "Fiber").forEach { (code, label) ->
                                         Box(
                                             modifier = Modifier
@@ -514,11 +519,17 @@ fun MoreHubScreen(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .width(26.dp)
-                                        .height(32.dp)
-                                        .background(Brush.horizontalGradient(listOf(Color.Transparent, p.tonal1)))
-                                )
+                                        .matchParentSize()
+                                        .padding(start = 0.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .fillMaxHeight()
+                                            .width(28.dp)
+                                            .background(Brush.horizontalGradient(listOf(Color.Transparent, p.tonal1)))
+                                    )
+                                }
                             }
                         }
                     }
@@ -594,19 +605,13 @@ fun MoreHubScreen(
                                     color = p.inkDim
                                 )
                             }
-                            Switch(
+                            NivaToggle(
                                 checked = ui.hideZeros,
                                 onCheckedChange = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.toggleHideZeros()
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = p.accInk,
-                                    checkedTrackColor = p.acc,
-                                    uncheckedThumbColor = p.inkDim,
-                                    uncheckedTrackColor = p.tonal2,
-                                    uncheckedBorderColor = p.hairline
-                                )
+                                p = p
                             )
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
@@ -836,32 +841,32 @@ fun MoreHubScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 16.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(p.tonal1)
                     .border(1.dp, p.hairline, RoundedCornerShape(28.dp))
-                    .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 18.dp)
+                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 18.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 10.dp)
+                        .padding(bottom = 12.dp)
                         .width(36.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(50))
                         .background(p.inkDim.copy(alpha = 0.4f))
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Backup & Sync",
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        letterSpacing = (-0.3).sp,
+                        fontFamily = NivaFonts.Signature,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 23.sp,
+                        letterSpacing = (-0.2).sp,
                         color = p.ink
                     )
                     Text(
@@ -919,102 +924,126 @@ fun MoreHubScreen(
                     )
                 }
 
-                Spacer(Modifier.height(18.dp))
-                HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+                Spacer(Modifier.height(16.dp))
 
-                // 1. Local Auto-Backup (borderless row)
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp)) {
+                // 1. Local Auto-Backup card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(p.tonal2)
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
-                            Text(
-                                text = "Local Auto-Backup",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                color = p.ink
-                            )
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FolderOpen,
+                                    contentDescription = null,
+                                    tint = p.acc,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Local Auto-Backup Folder",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = p.ink
+                                )
+                            }
                             Spacer(Modifier.height(2.dp))
                             val localStatus = when {
                                 ui.isSavingLocalBackup -> "Saving niva_backup.json…"
                                 localEnabled && !ui.localBackupLastSaved.isNullOrBlank() -> "${ui.localBackupFolderName ?: "Folder"} — saved ${ui.localBackupLastSaved}"
                                 localEnabled -> "Auto-saves to ${ui.localBackupFolderName ?: "folder"}"
-                                else -> "Pick a device folder for instant auto-save"
+                                else -> "Pick a folder for instant auto-save"
                             }
                             Text(
                                 text = localStatus,
                                 fontFamily = NivaFonts.Manrope,
-                                fontSize = 12.5.sp,
+                                fontSize = 12.sp,
                                 color = if (localEnabled) p.good else p.inkDim,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Switch(
+                        NivaToggle(
                             checked = localEnabled,
                             onCheckedChange = { wantOn ->
                                 if (wantOn) pickBackupFolderLauncher.launch(null)
                                 else vm.disableLocalFolderBackup()
                             },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = p.accInk,
-                                checkedTrackColor = p.acc,
-                                uncheckedThumbColor = p.inkDim,
-                                uncheckedTrackColor = p.tonal2,
-                                uncheckedBorderColor = Color.Transparent
-                            )
+                            p = p
                         )
                     }
                     if (localEnabled) {
                         Row(
-                            modifier = Modifier.padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (ui.isSavingLocalBackup) "Saving…" else "Save now",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = p.acc,
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal1)
                                     .clickable(enabled = !ui.isSavingLocalBackup) { vm.syncLocalFolderBackup(silent = false) }
-                                    .padding(vertical = 2.dp)
-                            )
-                            Text(
-                                text = "Change folder",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp,
-                                color = p.inkSub,
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (ui.isSavingLocalBackup) "Saving…" else "Save now",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = p.ink
+                                )
+                            }
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal1)
                                     .clickable { pickBackupFolderLauncher.launch(null) }
-                                    .padding(vertical = 2.dp)
-                            )
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "Change folder",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = p.inkSub
+                                )
+                            }
                         }
                     }
                 }
 
-                HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+                Spacer(Modifier.height(10.dp))
 
-                // 2. Google Drive Auto-Backup (borderless row)
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp)) {
+                // 2. Google Drive Auto-Backup card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(p.tonal2)
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
-                                text = "Google Drive Sync",
+                                text = "Google Drive Auto-Backup",
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 color = p.ink
                             )
                             Spacer(Modifier.height(2.dp))
@@ -1027,79 +1056,63 @@ fun MoreHubScreen(
                             Text(
                                 text = driveStatus,
                                 fontFamily = NivaFonts.Manrope,
-                                fontSize = 12.5.sp,
+                                fontSize = 12.sp,
                                 color = if (ui.driveAutoBackupEnabled) p.good else p.inkDim,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Switch(
+                        NivaToggle(
                             checked = ui.driveAutoBackupEnabled,
                             onCheckedChange = { wantOn ->
                                 if (wantOn) triggerDriveAction("enable")
                                 else vm.setDriveAutoBackupEnabled(false)
                             },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = p.accInk,
-                                checkedTrackColor = p.acc,
-                                uncheckedThumbColor = p.inkDim,
-                                uncheckedTrackColor = p.tonal2,
-                                uncheckedBorderColor = Color.Transparent
-                            )
+                            p = p
                         )
                     }
                     if (ui.driveAutoBackupEnabled) {
                         Row(
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (ui.isSyncingDrive) "Syncing…" else "Sync now",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = p.acc,
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal1)
                                     .clickable(enabled = !ui.isSyncingDrive) { triggerDriveAction("sync") }
-                                    .padding(vertical = 2.dp)
-                            )
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (ui.isSyncingDrive) "Syncing…" else "Sync now",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = p.ink
+                                )
+                            }
                         }
                     }
                 }
 
-                HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+                Spacer(Modifier.height(12.dp))
 
-                // 3. Import .json Backup (clean borderless settings row)
-                Row(
+                // 3. Full-width Import .json Backup button
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.tonal2)
                         .clickable { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                        .padding(vertical = 15.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = "Import Backup",
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            color = p.ink
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Restore from a saved .json file",
-                            fontFamily = NivaFonts.Manrope,
-                            fontSize = 12.5.sp,
-                            color = p.inkDim
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = p.inkDim,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = "Import .json Backup",
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp,
+                        color = p.ink
                     )
                 }
             }
@@ -4047,4 +4060,45 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
         }
     }
 
+}
+
+
+/** Slim editorial toggle switch with consistent thumb size across ON/OFF states. */
+@Composable
+private fun NivaToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    p: NivaPalette,
+    modifier: Modifier = Modifier
+) {
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) p.acc else p.tonal1,
+        label = "niva_toggle_track"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) p.accInk else p.inkDim,
+        label = "niva_toggle_thumb"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 2.dp,
+        label = "niva_toggle_offset"
+    )
+    Box(
+        modifier = modifier
+            .width(44.dp)
+            .height(26.dp)
+            .clip(RoundedCornerShape(50))
+            .background(trackColor)
+            .then(if (!checked) Modifier.border(1.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
+            .clickable { onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
 }

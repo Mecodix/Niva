@@ -973,61 +973,38 @@ fun ExploreScreen(
                     lineHeight = 32.sp
                 )
 
-                // Borderless inline regional names (wraps cleanly via FlowRow when expanded)
+                // Calm single-line horizontal scroll for regional names with subtle right-edge fade
                 if (regional.isNotEmpty()) {
-                    if (ui.expandRegional) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             regional.forEachIndexed { idx, reg ->
                                 Text(
                                     text = if (idx < regional.lastIndex) "${reg.language}: ${reg.name}," else "${reg.language}: ${reg.name}",
                                     fontFamily = NivaFonts.Manrope,
                                     fontSize = 13.sp,
-                                    color = p.inkSub
+                                    color = p.inkSub,
+                                    maxLines = 1
                                 )
                             }
-                            Text(
-                                text = "Show less",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = p.acc,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { vm.toggleExpandRegional() }
-                                    .padding(horizontal = 4.dp)
-                            )
+                            Spacer(Modifier.width(20.dp))
                         }
-                    } else {
-                        val shown = regional.take(2)
-                        val remaining = regional.size - shown.size
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = shown.joinToString(", ") { "${it.language}: ${it.name}" },
-                                fontFamily = NivaFonts.Manrope,
-                                fontSize = 13.5.sp,
-                                color = p.inkSub,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .fillMaxHeight()
+                                    .width(24.dp)
+                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
                             )
-                            if (remaining > 0) {
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "+$remaining more",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.5.sp,
-                                    color = p.acc,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { vm.toggleExpandRegional() }
-                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
                         }
                     }
                 }
