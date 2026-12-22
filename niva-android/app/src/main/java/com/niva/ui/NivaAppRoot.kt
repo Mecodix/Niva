@@ -325,7 +325,7 @@ fun NivaAppRoot(
                                 }
                             }
 
-                            // Tab 1: Explore (owns ExploreSearchTriggerBar -> zero jump!)
+                            // Tab 1: Foods — full-screen live search by default; Food Detail when a food is selected
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -342,9 +342,22 @@ fun NivaAppRoot(
                                         indication = null
                                     ) {}
                             ) {
-                                ExploreSearchTriggerBar(ui = ui, vm = vm, onScanBarcode = launchBarcodeScan)
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    ExploreScreen(ui, vm, bp)
+                                val showingDetail = ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)
+                                if (showingDetail) {
+                                    ExploreSearchTriggerBar(ui = ui, vm = vm, onScanBarcode = launchBarcodeScan)
+                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                        ExploreScreen(ui, vm, bp)
+                                    }
+                                } else {
+                                    ActiveSearchOverlayBar(
+                                        ui = ui,
+                                        vm = vm,
+                                        onScanBarcode = launchBarcodeScan,
+                                        autoFocus = false
+                                    )
+                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                        FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
+                                    }
                                 }
                             }
 
@@ -701,14 +714,21 @@ private fun ExploreSearchTriggerBar(ui: NivaUiState, vm: NivaViewModel, onScanBa
 
 /** Active Spotlight Search Input Bar shown inside the smooth search overlay. */
 @Composable
-private fun ActiveSearchOverlayBar(ui: NivaUiState, vm: NivaViewModel, onScanBarcode: () -> Unit) {
+private fun ActiveSearchOverlayBar(
+    ui: NivaUiState,
+    vm: NivaViewModel,
+    onScanBarcode: () -> Unit,
+    autoFocus: Boolean = true
+) {
     val p = LocalNivaPalette.current
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     var showDietMenu by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
+        }
     }
 
     Row(
@@ -856,7 +876,11 @@ private fun ActiveSearchOverlayBar(ui: NivaUiState, vm: NivaViewModel, onScanBar
  * rows scroll cleanly flush into the rounded edges!
  */
 @Composable
-private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
+private fun FloatingSearchDropdown(
+    ui: NivaUiState,
+    vm: NivaViewModel,
+    fullScreen: Boolean = false
+) {
     val p = LocalNivaPalette.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
@@ -866,18 +890,25 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
     val localResults: List<FoodItem> = if (isLiveSource) emptyList() else ui.localSearchResults
 
     val shape = RoundedCornerShape(16.dp)
+    val listBottomPad = if (fullScreen) 116.dp else 8.dp
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .heightIn(max = 480.dp)
-            .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.45f))
-            .clip(shape)
-            .background(p.tonal1)
-            .border(0.75.dp, p.hairline, shape)
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f))
-            .clickable(enabled = false) {}
+        modifier = if (fullScreen) {
+            Modifier
+                .fillMaxSize()
+                .background(p.bg)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .heightIn(max = 480.dp)
+                .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                .clip(shape)
+                .background(p.tonal1)
+                .border(0.75.dp, p.hairline, shape)
+                .animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f))
+                .clickable(enabled = false) {}
+        }
     ) {
         // Sleek borderless target-meal strip (clear without competing with source tabs)
         if (!ui.recipePickerMode) {
@@ -1018,8 +1049,8 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
                     )
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(bottom = 8.dp)
+                        modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
                         itemsIndexed(ui.dsldResults, key = { _, hit -> "dsld_${hit.id}" }) { idx, hit ->
                             val isBusy = ui.loadingDsldId == hit.id
@@ -1110,8 +1141,8 @@ private fun FloatingSearchDropdown(ui: NivaUiState, vm: NivaViewModel) {
                     )
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(bottom = 8.dp)
+                        modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
                         itemsIndexed(activeList, key = { _, f -> "srch_${ui.searchSource}_${f.code}" }) { idx, food ->
                             val kcal = (IfctMath.effectiveEnergyKjPer100(food) / 4.184).roundToInt()

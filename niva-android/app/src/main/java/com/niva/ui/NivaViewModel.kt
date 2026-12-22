@@ -433,6 +433,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     expandRegional = false
                 )
             }
+            if (_ui.value.selectedCode.isEmpty()) triggerLocalSearch()
         } else {
             _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, searchExpanded = false) }
         }
@@ -761,7 +762,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Search (Offline + Live On-The-Fly USDA & Open Food Facts India) ---
     fun setSearchQuery(q: String) {
-        _ui.update { it.copy(searchQuery = q, searchExpanded = true) }
+        _ui.update { s ->
+            val inFullScreenSearch = s.activeTab == NivaTab.EXPLORE && s.selectedCode.isEmpty() && s.subRoute == SubRoute.NONE && !s.recipePickerMode
+            s.copy(searchQuery = q, searchExpanded = if (inFullScreenSearch) false else true)
+        }
         triggerLocalSearch()
         triggerOnlineSearchIfNeeded()
     }
@@ -1002,6 +1006,23 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSearchExpanded(expanded: Boolean) {
+        if (expanded && !_ui.value.recipePickerMode) {
+            val cur = _ui.value
+            if (cur.activeTab != NivaTab.EXPLORE || cur.selectedCode.isNotEmpty() || cur.subRoute != SubRoute.NONE) {
+                pushNavSnapshot(cur)
+            }
+            _ui.update {
+                it.copy(
+                    activeTab = NivaTab.EXPLORE,
+                    subRoute = SubRoute.NONE,
+                    selectedCode = "",
+                    searchExpanded = false,
+                    recipePickerMode = false
+                )
+            }
+            triggerLocalSearch()
+            return
+        }
         _ui.update { it.copy(searchExpanded = expanded, recipePickerMode = if (expanded) it.recipePickerMode else false) }
     }
 
@@ -1228,7 +1249,21 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSearchForMeal(slot: MealSlot) {
-        _ui.update { it.copy(activeMealSlot = slot, searchExpanded = true) }
+        val cur = _ui.value
+        if (cur.activeTab != NivaTab.EXPLORE || cur.selectedCode.isNotEmpty() || cur.subRoute != SubRoute.NONE) {
+            pushNavSnapshot(cur)
+        }
+        _ui.update {
+            it.copy(
+                activeMealSlot = slot,
+                activeTab = NivaTab.EXPLORE,
+                subRoute = SubRoute.NONE,
+                selectedCode = "",
+                searchExpanded = false,
+                recipePickerMode = false
+            )
+        }
+        triggerLocalSearch()
     }
 
     fun addToThali(code: String, grams: Int, meal: MealSlot = _ui.value.activeMealSlot) {
@@ -2532,7 +2567,44 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 dbHits.asSequence()
             }
             val ranked = IfctMath.rankFoodsByQuery(combined, query, limit = 45)
-            _ui.update { it.copy(localSearchResults = ranked) }
+            val finalResults = if (query.isBlank()) {
+                val scores = LinkedHashMap<String, Double>()
+                cur.recentFoodCodes.forEachIndexed { idx, code ->
+                    scores[code] = (scores[code] ?: 0.0) + (120.0 - idx * 6.0).coerceAtLeast(15.0)
+                }
+                cur.thali.forEach { entry ->
+                    scores[entry.code] = (scores[entry.code] ?: 0.0) + 40.0
+                }
+                val endDate = LocalDate.now()
+                val recentHistory = withContext(Dispatchers.IO) {
+                    repo.loadHistoryRange(endDate, 14)
+                }
+                recentHistory.forEach { (_, dayEntries) ->
+                    dayEntries.forEach { entry ->
+                        scores[entry.code] = (scores[entry.code] ?: 0.0) + 18.0
+                    }
+                }
+                val lookup = _ui.value.foodsByCode
+                val missingPriority = scores.keys.filter { it !in lookup }
+                val hydrated = if (missingPriority.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { repo.getCatalogFoodsByCodes(missingPriority) }
+                } else emptyMap()
+                fun matchesSource(f: FoodItem): Boolean = when (src) {
+                    "all" -> true
+                    "offline" -> !f.code.startsWith("USDA_") && !f.code.startsWith("INDB_") && !f.code.startsWith("REC_") && !f.code.startsWith("CUST_") && !f.code.startsWith("OFF_") && !f.code.startsWith("DSLD_")
+                    "recipes" -> f.code.startsWith("INDB_") || f.code.startsWith("REC_")
+                    "usda" -> f.code.startsWith("USDA_")
+                    else -> true
+                }
+                val topPersonal = scores.entries
+                    .sortedByDescending { it.value }
+                    .mapNotNull { (code, _) -> lookup[code] ?: hydrated[code] }
+                    .filter { matchesSource(it) && IfctMath.matchesDietFilter(it.tags, diet) }
+                (topPersonal + ranked).distinctBy { it.code }.take(45)
+            } else {
+                ranked
+            }
+            _ui.update { it.copy(localSearchResults = finalResults) }
         }
     }
 
