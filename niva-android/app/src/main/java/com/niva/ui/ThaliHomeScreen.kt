@@ -244,7 +244,23 @@ fun ThaliHomeScreen(
                                 modifier = Modifier.padding(bottom = 10.dp)
                             )
                         }
-
+                        val remainingKcal = kcalTarget - rawKcal
+                        val remainingText = when {
+                            remainingKcal > 0 -> "${String.format(Locale.US, "%,d", remainingKcal)} kcal left"
+                            remainingKcal == 0 -> "Target reached"
+                            else -> "Over by ${String.format(Locale.US, "%,d", -remainingKcal)} kcal"
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = remainingText,
+                            style = TextStyle(
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.5.sp,
+                                fontFeatureSettings = "tnum",
+                                color = if (remainingKcal < 0) p.warn else p.inkDim
+                            )
+                        )
                     }
 
                     NivaBowlArc(
@@ -260,7 +276,14 @@ fun ThaliHomeScreen(
 
                 Spacer(Modifier.height(22.dp))
 
-                MacroHairlineStrip(protG, pPct, carbG, cPct, fatG, fPct)
+                MacroTargetStrip(
+                    protG = protG,
+                    protTarget = targets.proteinG,
+                    carbG = carbG,
+                    carbTarget = targets.carbsG,
+                    fatG = fatG,
+                    fatTarget = targets.fatG
+                )
 
                 Spacer(Modifier.height(22.dp))
 
@@ -464,10 +487,13 @@ fun ThaliHomeScreen(
 
         // EDGE-TO-EDGE HAIRLINE LEDGER ROWS (Always show Breakfast/Lunch/Dinner/Snacks so every + targets a clear meal)
         if (true) {
+            val currentSlot = MealSlot.defaultForCurrentHour()
+            val isToday = ui.selectedDateLabel == "Today"
             val entriesByMeal = ui.thali.groupBy { MealSlot.fromId(it.meal) }
             for (slot in MealSlot.values()) {
                 val mealEntries = entriesByMeal[slot].orEmpty()
                 if (mealEntries.isEmpty()) {
+                    val isCurrentSlot = isToday && slot == currentSlot
                     item(key = "meal_empty_${ui.selectedDateIso}_${slot.id}") {
                         Row(
                             modifier = Modifier
@@ -477,7 +503,7 @@ fun ThaliHomeScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.openSearchForMeal(slot)
                                 }
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -487,14 +513,22 @@ fun ThaliHomeScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.5.sp,
                                 letterSpacing = 0.9.sp,
-                                color = p.inkDim
+                                color = if (isCurrentSlot) p.inkSub else p.inkDim
                             )
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add to ${slot.label}",
-                                tint = p.inkSub,
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .then(if (isCurrentSlot) Modifier.background(p.tonal2) else Modifier),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Add to ${slot.label}",
+                                    tint = if (isCurrentSlot) p.ink else p.inkSub,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.6.dp, color = p.sep)
                     }
@@ -724,7 +758,8 @@ fun ThaliHomeScreen(
                     }
                 }
             }
-            if (ui.thali.isEmpty()) {
+            val prevPreview = ui.prevDayPreview
+            if (ui.thali.isEmpty() && prevPreview != null) {
                 item(key = "copy_prev_day_${ui.selectedDateIso}") {
                     Row(
                         modifier = Modifier
@@ -780,10 +815,13 @@ fun ThaliHomeScreen(
                                     color = p.ink
                                 )
                                 Text(
-                                    text = "Copy meals from your last logged day",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontSize = 12.5.sp,
-                                    color = p.inkDim
+                                    text = prevPreview,
+                                    style = TextStyle(
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontSize = 12.5.sp,
+                                        fontFeatureSettings = "tnum",
+                                        color = p.inkDim
+                                    )
                                 )
                             }
                         }
@@ -924,16 +962,16 @@ fun InlineQuantityStepper(
 
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(50))
             .background(p.tonal1)
-            .border(0.75.dp, p.hairline, RoundedCornerShape(10.dp))
+            .border(0.75.dp, p.hairline, RoundedCornerShape(50))
             .padding(horizontal = 3.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(CircleShape)
                 .clickable {
                     focusManager.clearFocus()
                     onStep(-10)
@@ -1019,7 +1057,7 @@ fun InlineQuantityStepper(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(CircleShape)
                 .clickable {
                     focusManager.clearFocus()
                     onStep(10)
@@ -1088,6 +1126,106 @@ private fun MacroColumn(label: String, grams: Double, pct: Int, dotColor: Color,
                 color = p.inkSub,
                 modifier = Modifier.padding(bottom = 1.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun MacroTargetStrip(
+    protG: Double, protTarget: Double,
+    carbG: Double, carbTarget: Double,
+    fatG: Double, fatTarget: Double
+) {
+    val p = LocalNivaPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MacroTargetColumn("PROTEIN", protG, protTarget, p.mProt, Modifier.weight(1f).padding(end = 10.dp))
+        Box(Modifier.width(0.75.dp).height(42.dp).background(p.sep))
+        MacroTargetColumn("CARBS", carbG, carbTarget, p.mCarb, Modifier.weight(1f).padding(start = 10.dp, end = 10.dp))
+        Box(Modifier.width(0.75.dp).height(42.dp).background(p.sep))
+        MacroTargetColumn("FAT", fatG, fatTarget, p.mFat, Modifier.weight(1f).padding(start = 10.dp))
+    }
+}
+
+@Composable
+private fun MacroTargetColumn(
+    label: String,
+    grams: Double,
+    targetG: Double,
+    dotColor: Color,
+    modifier: Modifier
+) {
+    val p = LocalNivaPalette.current
+    val safeTarget = targetG.coerceAtLeast(1.0)
+    val frac by animateFloatAsState(
+        targetValue = (grams / safeTarget).toFloat().coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 380f),
+        label = "macroBar_$label"
+    )
+    val curText = when {
+        grams <= 0.0 -> "0"
+        grams >= 100.0 -> grams.roundToInt().toString()
+        else -> String.format(Locale.US, "%.1f", grams)
+    }
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = label,
+                fontFamily = NivaFonts.Manrope,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                letterSpacing = 0.7.sp,
+                color = p.inkDim
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            RollingNumberText(
+                text = curText,
+                numericValue = grams,
+                style = TextStyle(
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.5.sp,
+                    fontFeatureSettings = "tnum",
+                    color = p.ink
+                )
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = "/ ${safeTarget.roundToInt()}g",
+                style = TextStyle(
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.5.sp,
+                    fontFeatureSettings = "tnum",
+                    color = p.inkDim
+                ),
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = 1.dp)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(50))
+                .background(p.track)
+        ) {
+            if (frac > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(frac)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(dotColor)
+                )
+            }
         }
     }
 }

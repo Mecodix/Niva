@@ -349,11 +349,14 @@ fun NivaAppRoot(
                                 .fillMaxWidth()
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, p.bg.copy(alpha = 0.88f), p.bg)
+                                        0f to Color.Transparent,
+                                        0.45f to p.bg.copy(alpha = 0.72f),
+                                        0.78f to p.bg.copy(alpha = 0.96f),
+                                        1f to p.bg
                                     )
                                 )
                                 .navigationBarsPadding()
-                                .padding(horizontal = 32.dp, vertical = 12.dp),
+                                .padding(start = 32.dp, end = 32.dp, top = 44.dp, bottom = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             RefinedNavDock(
@@ -1377,7 +1380,7 @@ private fun RefinedNavDock(
                     Text(
                         text = label,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                         fontSize = 13.5.sp,
                         color = tint,
                         maxLines = 1
@@ -1390,7 +1393,7 @@ private fun RefinedNavDock(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .offset(x = barOffset, y = (-5).dp)
+                .offset(x = barOffset, y = (-6.5).dp)
                 .width(barWidth)
                 .height(2.5.dp)
                 .clip(RoundedCornerShape(50))

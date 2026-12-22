@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -618,6 +620,7 @@ private fun InlineNutrientContributors(
  * - Centered easy-tap inline quantity stepper
  * - Edge-to-edge All Nutrients ledger
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExploreScreen(
     ui: NivaUiState,
@@ -758,7 +761,7 @@ fun ExploreScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .background(p.tonal1)
                                 .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, CircleShape) else Modifier)
@@ -768,7 +771,7 @@ fun ExploreScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.EditNote, "Customize food", tint = p.inkSub, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.EditNote, "Customize food", tint = p.inkSub, modifier = Modifier.size(19.dp))
                         }
                         // Unified calm monochrome split pill: [+ Log / Update / Logged] | [Meal ⌄]
                         val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
@@ -799,7 +802,7 @@ fun ExploreScreen(
                             Row(
                                 modifier = Modifier
                                     .onGloballyPositioned { pillWidthPx = it.size.width }
-                                    .height(34.dp)
+                                    .height(38.dp)
                                     .clip(pillShape)
                                     .background(splitBg)
                                     .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, pillShape) else Modifier)
@@ -970,28 +973,32 @@ fun ExploreScreen(
                     lineHeight = 32.sp
                 )
 
-                // Borderless inline regional names (zero height jump when expanding/collapsing!)
+                // Borderless inline regional names (wraps cleanly via FlowRow when expanded)
                 if (regional.isNotEmpty()) {
                     if (ui.expandRegional) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            regional.forEachIndexed { idx, reg ->
+                                Text(
+                                    text = if (idx < regional.lastIndex) "${reg.language}: ${reg.name}," else "${reg.language}: ${reg.name}",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 13.sp,
+                                    color = p.inkSub
+                                )
+                            }
                             Text(
-                                text = regional.joinToString(", ") { "${it.language}: ${it.name}" },
+                                text = "Show less",
                                 fontFamily = NivaFonts.Manrope,
-                                fontSize = 13.5.sp,
-                                color = p.inkSub,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "Less",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp,
-                                color = p.ink,
-                                modifier = Modifier.clickable { vm.toggleExpandRegional() }
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = p.acc,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { vm.toggleExpandRegional() }
+                                    .padding(horizontal = 4.dp)
                             )
                         }
                     } else {
@@ -1010,12 +1017,15 @@ fun ExploreScreen(
                             if (remaining > 0) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "+$remaining",
+                                    text = "+$remaining more",
                                     fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.5.sp,
-                                    color = p.inkSub,
-                                    modifier = Modifier.clickable { vm.toggleExpandRegional() }
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp,
+                                    color = p.acc,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { vm.toggleExpandRegional() }
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
                                 )
                             }
                         }
@@ -1025,55 +1035,78 @@ fun ExploreScreen(
             Spacer(Modifier.height(14.dp))
         }
 
-        // Unified Single-Row Portion Control: Inline Stepper + Quick Presets (zero duplicate rows!)
+        // Unified Single-Row Portion Control: Inline Stepper + Quick Presets (full-pill + scroll fade mask!)
         item(key = "exp_portions") {
             val isTab = IfctMath.isTabletSupplement(food)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                InlineQuantityStepper(
-                    grams = ui.grams,
-                    isTablet = isTab,
-                    onStep = { delta ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val step = if (isTab) (if (delta > 0) 50 else -50) else delta
-                        vm.setGrams((ui.grams + step).coerceAtLeast(if (isTab) 50 else 1))
-                    },
-                    onDirectChange = { vm.setGrams(it) }
-                )
-                presets.forEach { preset ->
-                    val isSelected = ui.grams == preset.grams
+            val presetScroll = rememberScrollState()
+            val showStartFade by remember { derivedStateOf { presetScroll.canScrollBackward } }
+            val showEndFade by remember { derivedStateOf { presetScroll.canScrollForward } }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(presetScroll)
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InlineQuantityStepper(
+                        grams = ui.grams,
+                        isTablet = isTab,
+                        onStep = { delta ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val step = if (isTab) (if (delta > 0) 50 else -50) else delta
+                            vm.setGrams((ui.grams + step).coerceAtLeast(if (isTab) 50 else 1))
+                        },
+                        onDirectChange = { vm.setGrams(it) }
+                    )
+                    presets.forEach { preset ->
+                        val isSelected = ui.grams == preset.grams
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isSelected) p.tonal2 else p.tonal1)
+                                .border(
+                                    width = if (isSelected) 1.dp else 0.75.dp,
+                                    color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline,
+                                    shape = RoundedCornerShape(50)
+                                )
+                                .clickable {
+                                    focusManager.clearFocus()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.setGrams(preset.grams)
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.label,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.sp,
+                                color = if (isSelected) p.ink else p.inkSub
+                            )
+                        }
+                    }
+                }
+                if (showStartFade) {
                     Box(
                         modifier = Modifier
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) p.tonal2 else p.tonal1)
-                            .border(
-                                width = if (isSelected) 1.dp else 0.75.dp,
-                                color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline,
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable {
-                                focusManager.clearFocus()
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.setGrams(preset.grams)
-                            }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = preset.label,
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = if (isSelected) p.ink else p.inkSub
-                        )
-                    }
+                            .align(Alignment.CenterStart)
+                            .width(24.dp)
+                            .height(44.dp)
+                            .background(Brush.horizontalGradient(listOf(p.bg, Color.Transparent)))
+                    )
+                }
+                if (showEndFade) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(36.dp)
+                            .height(44.dp)
+                            .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                    )
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -1108,26 +1141,27 @@ fun ExploreScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .padding(bottom = 7.dp)
+                                    .padding(bottom = 6.dp)
+                                    .clip(RoundedCornerShape(50))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         vm.toggleKcal()
                                     }
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
                             ) {
                                 Text(
                                     text = primaryEnergyUnit,
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
-                                    color = p.inkSub
+                                    color = p.ink.copy(alpha = 0.85f)
                                 )
-                                Spacer(Modifier.width(3.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Icon(
                                     imageVector = Icons.Rounded.SwapHoriz,
                                     contentDescription = "Switch kcal / kJ",
-                                    tint = p.inkDim,
-                                    modifier = Modifier.size(15.dp)
+                                    tint = p.inkSub,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }

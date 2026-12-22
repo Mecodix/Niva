@@ -189,6 +189,7 @@ data class NivaUiState(
     val topDeficits: List<Pair<String, Int>> = emptyList(),
     val gapSuggestions: List<GapSuggestion> = emptyList(),
     val bioNudges: List<BioNudge> = emptyList(),
+    val prevDayPreview: String? = null,
 
     // Leaderboard
     val leaderNutrient: String = "protcnt",
@@ -380,6 +381,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             skippedCodes = state.skippedGapCodes
         )
         val nudges = IfctMath.computeBioNudges(totals, db.nutrientsByCode, state.profileKey, state.useKcal, entries = state.thali, foodsByCode = state.foodsByCode)
+        val prevPreview = if (state.thali.isEmpty()) {
+            computePrevDayPreview(state.selectedDateIso, state.foodsByCode)
+        } else null
 
         return state.copy(
             thaliTotals = totals,
@@ -389,8 +393,24 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             microScorePct = microScore,
             topDeficits = deficits,
             gapSuggestions = suggestions,
-            bioNudges = nudges
+            bioNudges = nudges,
+            prevDayPreview = prevPreview
         )
+    }
+
+    private fun computePrevDayPreview(selectedDateIso: String, foodsByCode: Map<String, FoodItem>): String? {
+        val curDate = runCatching { LocalDate.parse(selectedDateIso) }.getOrNull() ?: return null
+        val prev = repo.findMostRecentLoggedDay(curDate) ?: return null
+        val (prevDate, prevEntries) = prev
+        val valid = prevEntries.filter { foodsByCode.containsKey(it.code) }
+        if (valid.isEmpty()) return null
+        val prevKcal = valid.sumOf { e ->
+            val f = foodsByCode[e.code] ?: return@sumOf 0.0
+            IfctMath.effectiveEnergyKjPer100(f) * (e.grams / 100.0) / 4.184
+        }.roundToInt()
+        val itemWord = if (valid.size == 1) "item" else "items"
+        val dateLabel = formatDateLabel(prevDate)
+        return "$dateLabel — ${valid.size} $itemWord, ${String.format(Locale.US, "%,d", prevKcal)} kcal"
     }
 
     // --- Navigation ---

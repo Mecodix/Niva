@@ -952,7 +952,7 @@ object IfctMath {
         val str = when {
             scaled == 0.0 -> "0"
             scaled >= 1000.0 -> String.format(Locale.US, "%,d", scaled.roundToInt())
-            scaled >= 100.0 -> String.format(Locale.US, "%.1f", scaled)
+            scaled >= 10.0 -> String.format(Locale.US, "%.1f", scaled)
             scaled >= 1.0 -> String.format(Locale.US, "%.2f", scaled)
             scaled >= 0.01 -> String.format(Locale.US, "%.2f", scaled)
             scaled >= 0.001 -> String.format(Locale.US, "%.3f", scaled)
