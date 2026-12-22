@@ -2600,6 +2600,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     .sortedByDescending { it.value }
                     .mapNotNull { (code, _) -> lookup[code] ?: hydrated[code] }
                     .filter { matchesSource(it) && IfctMath.matchesDietFilter(it.tags, diet) }
+                if (hydrated.isNotEmpty()) {
+                    _ui.update { s ->
+                        val merged = HashMap(s.foodsByCode)
+                        merged.putAll(hydrated)
+                        s.copy(foodsByCode = merged, localSearchResults = (topPersonal + ranked).distinctBy { it.code }.take(45))
+                    }
+                    return@launch
+                }
                 (topPersonal + ranked).distinctBy { it.code }.take(45)
             } else {
                 ranked

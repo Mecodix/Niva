@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -208,7 +209,7 @@ fun NivaAppRoot(
                 Box(modifier = Modifier.fillMaxSize()) {
                     var dockScrollVisible by remember { mutableStateOf(true) }
                     var scrollAccum by remember { mutableStateOf(0f) }
-                    LaunchedEffect(ui.activeTab, ui.subRoute, ui.searchExpanded) {
+                    LaunchedEffect(ui.activeTab, ui.subRoute, ui.searchExpanded, ui.selectedCode) {
                         dockScrollVisible = true
                         scrollAccum = 0f
                     }
@@ -343,20 +344,37 @@ fun NivaAppRoot(
                                     ) {}
                             ) {
                                 val showingDetail = ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)
-                                if (showingDetail) {
-                                    ExploreSearchTriggerBar(ui = ui, vm = vm, onScanBarcode = launchBarcodeScan)
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        ExploreScreen(ui, vm, bp)
-                                    }
-                                } else {
-                                    ActiveSearchOverlayBar(
-                                        ui = ui,
-                                        vm = vm,
-                                        onScanBarcode = launchBarcodeScan,
-                                        autoFocus = false
-                                    )
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
+                                AnimatedContent(
+                                    targetState = showingDetail,
+                                    transitionSpec = {
+                                        if (targetState) {
+                                            (slideInHorizontally(spring(dampingRatio = 0.90f, stiffness = 420f)) { it / 5 } + fadeIn(tween(210, easing = NivaEasing))) togetherWith
+                                                (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -it / 8 } + fadeOut(tween(150, easing = FastOutSlowInEasing)))
+                                        } else {
+                                            (slideInHorizontally(spring(dampingRatio = 0.92f, stiffness = 440f)) { -it / 8 } + fadeIn(tween(200, easing = NivaEasing))) togetherWith
+                                                (slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { it / 5 } + fadeOut(tween(150, easing = FastOutSlowInEasing)))
+                                        }
+                                    },
+                                    label = "foods_search_detail_transition",
+                                    modifier = Modifier.fillMaxSize()
+                                ) { isDetail ->
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        if (isDetail) {
+                                            ExploreSearchTriggerBar(ui = ui, vm = vm, onScanBarcode = launchBarcodeScan)
+                                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                                ExploreScreen(ui, vm, bp)
+                                            }
+                                        } else {
+                                            ActiveSearchOverlayBar(
+                                                ui = ui,
+                                                vm = vm,
+                                                onScanBarcode = launchBarcodeScan,
+                                                autoFocus = false
+                                            )
+                                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                                FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -891,6 +909,14 @@ private fun FloatingSearchDropdown(
 
     val shape = RoundedCornerShape(16.dp)
     val listBottomPad = if (fullScreen) 116.dp else 8.dp
+    val rowPadH = if (fullScreen) 20.dp else 14.dp
+    val mainListState = rememberLazyListState()
+    val dsldListState = rememberLazyListState()
+    LaunchedEffect(mainListState.isScrollInProgress, dsldListState.isScrollInProgress) {
+        if (mainListState.isScrollInProgress || dsldListState.isScrollInProgress) {
+            focusManager.clearFocus()
+        }
+    }
 
     Column(
         modifier = if (fullScreen) {
@@ -916,7 +942,7 @@ private fun FloatingSearchDropdown(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .padding(horizontal = rowPadH, vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -954,12 +980,13 @@ private fun FloatingSearchDropdown(
             }
         }
 
-        // Horizontal 5-Source Switcher: IFCT | Recipes | USDA | Supplements | Packaged
+        // Horizontal Source Switcher with right-edge fade
+        Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = rowPadH, end = rowPadH + 14.dp, top = 10.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             listOf(
@@ -972,22 +999,37 @@ private fun FloatingSearchDropdown(
                 "custom" to "Custom"
             ).forEach { (src, label) ->
                 val active = ui.searchSource == src
-                NivaChip(
-                    active = active,
-                    onClick = { vm.setSearchSource(src) },
-                    modifier = Modifier.height(30.dp)
+                Box(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) p.tonal2 else Color.Transparent)
+                        .then(if (active && !p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.setSearchSource(src)
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 12.5.sp,
-                        color = if (active) p.accInk else p.inkSub,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 11.dp)
+                        color = if (active) p.ink else p.inkDim,
+                        maxLines = 1
                     )
                 }
             }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(28.dp)
+                .height(48.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, if (fullScreen) p.bg else p.tonal1)))
+        )
         }
 
         when {
@@ -1049,6 +1091,7 @@ private fun FloatingSearchDropdown(
                     )
                 } else {
                     LazyColumn(
+                        state = dsldListState,
                         modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
@@ -1141,9 +1184,23 @@ private fun FloatingSearchDropdown(
                     )
                 } else {
                     LazyColumn(
+                        state = mainListState,
                         modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
+                        if (fullScreen && ui.searchQuery.isBlank() && ui.searchSource != "packaged" && ui.searchSource != "supplements") {
+                            item(key = "srch_recent_hdr") {
+                                Text(
+                                    text = "RECENT & FREQUENT",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 0.9.sp,
+                                    color = p.inkDim,
+                                    modifier = Modifier.padding(start = rowPadH, end = rowPadH, top = 6.dp, bottom = 4.dp)
+                                )
+                            }
+                        }
                         itemsIndexed(activeList, key = { _, f -> "srch_${ui.searchSource}_${f.code}" }) { idx, food ->
                             val kcal = (IfctMath.effectiveEnergyKjPer100(food) / 4.184).roundToInt()
                             val prot = String.format(Locale.US, "%.1f", food.values["protcnt"] ?: 0.0)
@@ -1158,10 +1215,14 @@ private fun FloatingSearchDropdown(
                                             if (ui.recipePickerMode) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 vm.pickRecipeIngredient(food)
-                                            } else if (ui.searchSource != "packaged") { vm.cacheCatalogFood(food); vm.openFoodInExplore(food.code) }
-                                            else vm.openOnlineFoodInExplore(food)
+                                            } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
+                                                vm.openOnlineFoodInExplore(food)
+                                            } else {
+                                                vm.cacheCatalogFood(food)
+                                                vm.openFoodInExplore(food.code)
+                                            }
                                         }
-                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                        .padding(horizontal = rowPadH, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -1189,24 +1250,26 @@ private fun FloatingSearchDropdown(
                                             if (ui.recipePickerMode) {
                                                 focusManager.clearFocus()
                                                 vm.pickRecipeIngredient(food)
-                                            } else if (ui.searchSource != "packaged") { vm.cacheCatalogFood(food); vm.addToThali(food.code, servG) }
-                                            else vm.addOnlineFoodToThali(food, servG)
+                                            } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
+                                                vm.addOnlineFoodToThali(food, servG)
+                                            } else {
+                                                vm.cacheCatalogFood(food)
+                                                vm.addToThali(food.code, servG)
+                                            }
                                         },
-                                        modifier = Modifier
-                                            .height(28.dp)
-                                            .border(0.75.dp, p.hairline, RoundedCornerShape(8.dp))
+                                        modifier = Modifier.height(30.dp)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Rounded.Add, null, tint = p.acc, modifier = Modifier.size(13.dp))
-                                            Spacer(Modifier.width(2.dp))
+                                            Icon(Icons.Rounded.Add, null, tint = p.inkSub, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.width(3.dp))
                                             Text(
                                                 text = IfctMath.formatQuantity(food, servG),
                                                 fontFamily = NivaFonts.Manrope,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 12.5.sp,
+                                                fontSize = 12.sp,
                                                 color = p.ink
                                             )
                                         }
@@ -1224,7 +1287,7 @@ private fun FloatingSearchDropdown(
                         if (livePackagedInAll.isNotEmpty()) {
                             item(key = "all_live_off_hdr") {
                                 Text(
-                                    text = "PACKAGED  OPEN FOOD FACTS",
+                                    text = "PACKAGED — OPEN FOOD FACTS",
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.5.sp,
@@ -1261,7 +1324,7 @@ private fun FloatingSearchDropdown(
                                             }
                                         }
                                         NivaChip(
-                                            active = true,
+                                            backgroundColor = p.tonal2,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 if (ui.recipePickerMode) {
@@ -1269,12 +1332,12 @@ private fun FloatingSearchDropdown(
                                                     vm.pickRecipeIngredient(food)
                                                 } else vm.addOnlineFoodToThali(food, servG)
                                             },
-                                            modifier = Modifier.height(28.dp)
+                                            modifier = Modifier.height(30.dp)
                                         ) {
-                                            Row(modifier = Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(Icons.Rounded.Add, null, tint = p.accInk, modifier = Modifier.size(13.dp))
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("${servG}g", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = p.accInk)
+                                            Row(modifier = Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Rounded.Add, null, tint = p.inkSub, modifier = Modifier.size(13.dp))
+                                                Spacer(Modifier.width(3.dp))
+                                                Text("${servG}g", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.ink)
                                             }
                                         }
                                     }
@@ -1287,7 +1350,7 @@ private fun FloatingSearchDropdown(
                         if (liveSuppsInAll.isNotEmpty()) {
                             item(key = "all_live_dsld_hdr") {
                                 Text(
-                                    text = "SUPPLEMENTS  NIH DSLD",
+                                    text = "SUPPLEMENTS — NIH DSLD",
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.5.sp,
@@ -1319,22 +1382,22 @@ private fun FloatingSearchDropdown(
                                             }
                                         }
                                         NivaChip(
-                                            active = true,
+                                            backgroundColor = p.tonal2,
                                             onClick = {
                                                 if (!isBusy) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     vm.addDsldToThali(hit)
                                                 }
                                             },
-                                            modifier = Modifier.height(28.dp)
+                                            modifier = Modifier.height(30.dp)
                                         ) {
                                             if (isBusy) {
-                                                CircularProgressIndicator(color = p.accInk, strokeWidth = 2.dp, modifier = Modifier.padding(horizontal = 12.dp).size(13.dp))
+                                                CircularProgressIndicator(color = p.inkSub, strokeWidth = 2.dp, modifier = Modifier.padding(horizontal = 12.dp).size(13.dp))
                                             } else {
-                                                Row(modifier = Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Rounded.Add, null, tint = p.accInk, modifier = Modifier.size(13.dp))
-                                                    Spacer(Modifier.width(2.dp))
-                                                    Text("1 tab", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = p.accInk)
+                                                Row(modifier = Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Rounded.Add, null, tint = p.inkSub, modifier = Modifier.size(13.dp))
+                                                    Spacer(Modifier.width(3.dp))
+                                                    Text("1 tab", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.ink)
                                                 }
                                             }
                                         }
