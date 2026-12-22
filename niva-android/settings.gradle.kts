@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Katori"
+rootProject.name = "Niva"
 include(":app")

@@ -2,12 +2,22 @@ package com.niva.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipException
+
+sealed class DriveResult<out T> {
+    data class Success<T>(val data: T) : DriveResult<T>()
+    data class Error(val httpCode: Int?, val message: String) : DriveResult<Nothing>() {
+        val isAuthError: Boolean get() = httpCode == 401 || httpCode == 403
+    }
+}
 
 /**
  * Zero-dependency Google Drive REST API v3 client for Niva's hidden `appDataFolder` backup.
@@ -31,7 +41,15 @@ object GoogleDriveBackupService {
         }
     }
 
-    private fun findBackupFileId(accessToken: String): String? {
+    private fun errorForHttp(code: Int): DriveResult.Error = when (code) {
+        401, 403 -> DriveResult.Error(code, "Google Drive authorization expired — reconnect Drive")
+        404 -> DriveResult.Error(code, "Backup file not found on Google Drive")
+        429 -> DriveResult.Error(code, "Google Drive rate limit hit — try again shortly")
+        in 500..599 -> DriveResult.Error(code, "Google Drive server error (HTTP $code)")
+        else -> DriveResult.Error(code, "Google Drive sync failed (HTTP $code)")
+    }
+
+    private fun findBackupFileId(accessToken: String): DriveResult<String?> {
         val url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'$BACKUP_FILENAME'&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&pageSize=1"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -41,18 +59,31 @@ object GoogleDriveBackupService {
             setRequestProperty("Accept", "application/json")
         }
         return try {
-            if (conn.responseCode !in 200..299) return null
+            val code = conn.responseCode
+            if (code !in 200..299) return errorForHttp(code)
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val files = JSONObject(body).optJSONArray("files") ?: return null
-            if (files.length() > 0) files.optJSONObject(0)?.optString("id", "")?.ifEmpty { null } else null
+            val files = JSONObject(body).optJSONArray("files") ?: return DriveResult.Success(null)
+            val id = if (files.length() > 0) files.optJSONObject(0)?.optString("id", "")?.ifEmpty { null } else null
+            DriveResult.Success(id)
+        } catch (e: IOException) {
+            DriveResult.Error(null, "Couldn't reach Google Drive")
+        } catch (e: JSONException) {
+            DriveResult.Error(null, "Unexpected response from Google Drive")
         } finally {
             conn.disconnect()
         }
     }
 
-    suspend fun uploadBackup(accessToken: String, backupJson: String): Boolean = withContext(Dispatchers.IO) {
-        val gzBytes = gzip(backupJson)
-        val existingId = findBackupFileId(accessToken)
+    suspend fun uploadBackup(accessToken: String, backupJson: String): DriveResult<Unit> = withContext(Dispatchers.IO) {
+        val gzBytes = try {
+            gzip(backupJson)
+        } catch (_: IOException) {
+            return@withContext DriveResult.Error(null, "Failed to compress backup")
+        }
+        val existingId = when (val find = findBackupFileId(accessToken)) {
+            is DriveResult.Error -> return@withContext find
+            is DriveResult.Success -> find.data
+        }
         if (existingId != null) {
             val patchUrl = "https://www.googleapis.com/upload/drive/v3/files/$existingId?uploadType=media"
             val conn = (URL(patchUrl).openConnection() as HttpURLConnection).apply {
@@ -65,7 +96,10 @@ object GoogleDriveBackupService {
             }
             try {
                 conn.outputStream.use { it.write(gzBytes) }
-                conn.responseCode in 200..299
+                val code = conn.responseCode
+                if (code in 200..299) DriveResult.Success(Unit) else errorForHttp(code)
+            } catch (_: IOException) {
+                DriveResult.Error(null, "Couldn't reach Google Drive")
             } finally {
                 conn.disconnect()
             }
@@ -90,15 +124,21 @@ object GoogleDriveBackupService {
             }
             try {
                 conn.outputStream.use { it.write(payload) }
-                conn.responseCode in 200..299
+                val code = conn.responseCode
+                if (code in 200..299) DriveResult.Success(Unit) else errorForHttp(code)
+            } catch (_: IOException) {
+                DriveResult.Error(null, "Couldn't reach Google Drive")
             } finally {
                 conn.disconnect()
             }
         }
     }
 
-    suspend fun downloadBackup(accessToken: String): String? = withContext(Dispatchers.IO) {
-        val fileId = findBackupFileId(accessToken) ?: return@withContext null
+    suspend fun downloadBackup(accessToken: String): DriveResult<String?> = withContext(Dispatchers.IO) {
+        val fileId = when (val find = findBackupFileId(accessToken)) {
+            is DriveResult.Error -> return@withContext find
+            is DriveResult.Success -> find.data ?: return@withContext DriveResult.Success(null)
+        }
         val url = "https://www.googleapis.com/drive/v3/files/$fileId?alt=media"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -107,9 +147,15 @@ object GoogleDriveBackupService {
             setRequestProperty("Authorization", "Bearer $accessToken")
         }
         try {
-            if (conn.responseCode !in 200..299) return@withContext null
+            val code = conn.responseCode
+            if (code == 404) return@withContext DriveResult.Success(null)
+            if (code !in 200..299) return@withContext errorForHttp(code)
             val bytes = conn.inputStream.use { it.readBytes() }
-            if (bytes.isEmpty()) null else gunzip(bytes)
+            if (bytes.isEmpty()) DriveResult.Success(null) else DriveResult.Success(gunzip(bytes))
+        } catch (_: ZipException) {
+            DriveResult.Error(null, "Backup file on Drive is corrupted")
+        } catch (_: IOException) {
+            DriveResult.Error(null, "Couldn't reach Google Drive")
         } finally {
             conn.disconnect()
         }

@@ -2352,11 +2352,12 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
     val focusManager = LocalFocusManager.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
+    val editorListState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
     val customOnly = remember(ui.customFoods) { ui.customFoods.filter { !it.code.startsWith("REC_") } }
 
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) focusManager.clearFocus()
+    LaunchedEffect(listState.isScrollInProgress, editorListState.isScrollInProgress) {
+        if (listState.isScrollInProgress || editorListState.isScrollInProgress) focusManager.clearFocus()
     }
 
     var showEditor by remember { mutableStateOf(ui.customEditSeed != null || ui.openCustomEditorOnEnter) }
@@ -2491,7 +2492,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
 
         }
 
-        LaunchedEffect(showEditor) { listState.scrollToItem(0) }
+        LaunchedEffect(showEditor) { if (showEditor) editorListState.scrollToItem(0) }
         AnimatedContent(
             targetState = showEditor,
             transitionSpec = {
@@ -2615,13 +2616,13 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
             // BORDERLESS EDITORIAL CUSTOM FOOD EDITOR (Unified #0F0F0E Canvas + Pinned Primary CTA)
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
-                    state = listState,
+                    state = editorListState,
                     modifier = Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focusManager.clearFocus() },
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = navBottom + 104.dp)
                 ) {
                     // 1. Live Calorie Preview + Borderless Name Field + Segmented Controls + Compact 2x2 Macros
                     item(key = "cf_core") {
-                        val liveKcal = kcal.toIntOrNull() ?: autoKcal
+                        val liveKcal = kcal.toDoubleOrNull()?.roundToInt() ?: autoKcal
                         val animCfKcal by animateIntAsState(liveKcal, tween(260, easing = NivaEasing), label = "cfKcal")
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -2932,8 +2933,8 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
                 }
 
-                val editorScrolled by remember(listState) {
-                    derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+                val editorScrolled by remember(editorListState) {
+                    derivedStateOf { editorListState.firstVisibleItemIndex > 0 || editorListState.firstVisibleItemScrollOffset > 2 }
                 }
                 TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = editorScrolled)
 
@@ -3272,6 +3273,17 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
     }
     var customKcalText by remember { mutableStateOf(bp.customKcal?.toString() ?: "") }
     var customProtText by remember { mutableStateOf(bp.customProteinG?.toString() ?: "") }
+
+    LaunchedEffect(bp) {
+        if (bp.age != ageText.toIntOrNull()) ageText = bp.age.toString()
+        if (bp.heightCm != heightText.toIntOrNull()) heightText = bp.heightCm.toString()
+        if (bp.weightKg != weightText.toDoubleOrNull()) {
+            weightText = if (bp.weightKg % 1.0 == 0.0) bp.weightKg.toInt().toString() else String.format(Locale.US, "%.1f", bp.weightKg)
+        }
+        if (bp.customKcal != customKcalText.toIntOrNull()) customKcalText = bp.customKcal?.toString() ?: ""
+        if (bp.customProteinG != customProtText.toIntOrNull()) customProtText = bp.customProteinG?.toString() ?: ""
+        if (bp.customKcal != null || bp.customProteinG != null) showOverride = true
+    }
 
     Column(
         modifier = Modifier

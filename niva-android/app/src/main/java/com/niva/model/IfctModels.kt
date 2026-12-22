@@ -141,7 +141,7 @@ data class BioNudge(val title: String, val body: String, val isWarning: Boolean 
 @Immutable
 data class PortionPreset(val grams: Int, val label: String)
 
-enum class DietCategory { VEG, EGG, NONVEG }
+enum class DietCategory { VEG, EGG, FISH, NONVEG }
 
 @Immutable
 data class UserBodyProfile(
@@ -834,6 +834,7 @@ object IfctMath {
         return when {
             t.contains("vegetarian") -> DietCategory.VEG
             t.contains("eggetarian") -> DietCategory.EGG
+            t.contains("fishetarian") -> DietCategory.FISH
             else -> DietCategory.NONVEG
         }
     }

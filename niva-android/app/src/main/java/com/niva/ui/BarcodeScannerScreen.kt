@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -470,23 +471,53 @@ fun NivaBarcodeScannerOverlay(
                 color = Color.White
             )
 
+            val hasFlash = boundCamera?.cameraInfo?.hasFlashUnit() == true
+            val torchEnabled = hasCameraPermission && hasFlash
             Box(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(if (torchOn) p.acc else Color.Black.copy(alpha = 0.56f))
-                    .border(1.dp, if (torchOn) p.acc else Color.White.copy(alpha = 0.14f), CircleShape)
-                    .clickable(enabled = hasCameraPermission) {
+                    .background(
+                        when {
+                            torchOn && torchEnabled -> p.acc
+                            !torchEnabled -> Color.Black.copy(alpha = 0.28f)
+                            else -> Color.Black.copy(alpha = 0.56f)
+                        }
+                    )
+                    .border(
+                        1.dp,
+                        when {
+                            torchOn && torchEnabled -> p.acc
+                            !torchEnabled -> Color.White.copy(alpha = 0.08f)
+                            else -> Color.White.copy(alpha = 0.14f)
+                        },
+                        CircleShape
+                    )
+                    .clickable(enabled = torchEnabled) {
+                        val cam = boundCamera ?: return@clickable
                         val next = !torchOn
                         torchOn = next
-                        runCatching { boundCamera?.cameraControl?.enableTorch(next) }
+                        val future = runCatching { cam.cameraControl.enableTorch(next) }.getOrNull()
+                        if (future == null) {
+                            torchOn = !next
+                        } else {
+                            future.addListener({
+                                runCatching { future.get() }.onFailure {
+                                    if (!isDisposed.get()) torchOn = !next
+                                }
+                            }, ContextCompat.getMainExecutor(context))
+                        }
                     },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                    imageVector = if (torchOn && torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
                     contentDescription = "Toggle flashlight",
-                    tint = if (torchOn) p.accInk else Color.White,
+                    tint = when {
+                        torchOn && torchEnabled -> p.accInk
+                        !torchEnabled -> Color.White.copy(alpha = 0.35f)
+                        else -> Color.White
+                    },
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -496,6 +527,10 @@ fun NivaBarcodeScannerOverlay(
         var manualInputMode by remember { mutableStateOf(false) }
         var manualCode by remember { mutableStateOf("") }
         val focusRequester = remember { FocusRequester() }
+
+        BackHandler(enabled = manualInputMode) {
+            manualInputMode = false
+        }
 
         LaunchedEffect(manualInputMode) {
             if (manualInputMode) {

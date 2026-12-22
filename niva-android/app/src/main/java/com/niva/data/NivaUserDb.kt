@@ -1,18 +1,22 @@
 package com.niva.data
 
+import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
+import com.niva.model.FoodItem
 import com.niva.model.ThaliEntry
+import org.json.JSONObject
 
 /**
- * Dedicated SQLite storage for user daily food logs (`niva_user.db`), kept completely
- * separate from the replaceable read-mostly `niva_catalog.db` asset so catalog schema
- * upgrades and USDA OTA syncs never affect user history.
+ * Dedicated SQLite storage for user data (`niva_user.db`), kept completely separate
+ * from the replaceable read-mostly `niva_catalog.db` asset so catalog schema upgrades
+ * and USDA OTA syncs never affect user history or logged online foods.
  *
- * Scales to years of daily logs with indexed date/range queries and atomic transactions
- * instead of re-parsing and rewriting a single SharedPreferences JSON blob.
+ * Tables:
+ * - `daily_logs`: indexed per-day logged food entries (scales to years of history)
+ * - `online_foods`: persisted Open Food Facts & NIH DSLD foods with no LRU eviction
  */
 class NivaUserDb(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
@@ -38,6 +42,20 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
                 eaten INTEGER NOT NULL,
                 meal TEXT NOT NULL,
                 PRIMARY KEY (date_iso, position)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS online_foods (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                scientific_name TEXT NOT NULL,
+                group_name TEXT NOT NULL,
+                tags TEXT NOT NULL,
+                default_grams INTEGER,
+                values_json TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL
             )
             """.trimIndent()
         )
@@ -152,7 +170,7 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
         try {
             db.delete("daily_logs", "date_iso = ?", arrayOf(dateKey))
             if (entries.isNotEmpty()) {
-                stmt = db.compileStatement(INSERT_SQL)
+                stmt = db.compileStatement(INSERT_LOG_SQL)
                 for (i in entries.indices) {
                     bindEntry(stmt, dateKey, i, entries[i])
                     stmt.executeInsert()
@@ -171,7 +189,7 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
         var stmt: SQLiteStatement? = null
         try {
             db.delete("daily_logs", null, null)
-            stmt = db.compileStatement(INSERT_SQL)
+            stmt = db.compileStatement(INSERT_LOG_SQL)
             for ((dateKey, entries) in logs) {
                 for (i in entries.indices) {
                     bindEntry(stmt, dateKey, i, entries[i])
@@ -182,6 +200,97 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
         } finally {
             runCatching { stmt?.close() }
             db.endTransaction()
+        }
+    }
+
+    fun upsertOnlineFood(food: FoodItem) = synchronized(lock) {
+        val vObj = JSONObject()
+        food.values.forEach { (k, v) -> if (v.isFinite() && v > 0.0) vObj.put(k, v) }
+        val cv = ContentValues().apply {
+            put("code", food.code)
+            put("name", food.name)
+            put("scientific_name", food.scientificName)
+            put("group_name", food.groupName)
+            put("tags", food.tags)
+            put("default_grams", food.defaultGrams ?: 100)
+            put("values_json", vObj.toString())
+            put("updated_at_ms", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict("online_foods", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getAllOnlineFoods(): List<FoodItem> = synchronized(lock) {
+        val out = ArrayList<FoodItem>()
+        readableDatabase.rawQuery(
+            "SELECT code, name, scientific_name, group_name, tags, default_grams, values_json FROM online_foods ORDER BY updated_at_ms DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val values = parseValuesMap(c.getString(6))
+                out.add(
+                    FoodItem(
+                        code = c.getString(0),
+                        name = c.getString(1),
+                        scientificName = c.getString(2),
+                        localNames = "",
+                        groupName = c.getString(3),
+                        regions = 0,
+                        tags = c.getString(4),
+                        values = values,
+                        errors = emptyMap(),
+                        defaultGrams = if (c.isNull(5)) 100 else c.getInt(5)
+                    )
+                )
+            }
+        }
+        out
+    }
+
+    fun replaceAllOnlineFoods(foods: List<FoodItem>) = synchronized(lock) {
+        val db = writableDatabase
+        val now = System.currentTimeMillis()
+        db.beginTransaction()
+        var stmt: SQLiteStatement? = null
+        try {
+            db.delete("online_foods", null, null)
+            if (foods.isNotEmpty()) {
+                stmt = db.compileStatement(INSERT_ONLINE_FOOD_SQL)
+                for ((idx, f) in foods.withIndex()) {
+                    val vObj = JSONObject()
+                    f.values.forEach { (k, v) -> if (v.isFinite() && v > 0.0) vObj.put(k, v) }
+                    stmt.clearBindings()
+                    stmt.bindString(1, f.code)
+                    stmt.bindString(2, f.name)
+                    stmt.bindString(3, f.scientificName)
+                    stmt.bindString(4, f.groupName)
+                    stmt.bindString(5, f.tags)
+                    stmt.bindLong(6, (f.defaultGrams ?: 100).toLong())
+                    stmt.bindString(7, vObj.toString())
+                    stmt.bindLong(8, now - idx)
+                    stmt.executeInsert()
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            runCatching { stmt?.close() }
+            db.endTransaction()
+        }
+    }
+
+    private fun parseValuesMap(raw: String): Map<String, Double> {
+        if (raw.length <= 2) return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val map = HashMap<String, Double>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optDouble(k, Double.NaN)
+                if (v.isFinite() && v > 0.0) map[k] = v
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 
@@ -197,8 +306,10 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val DB_NAME = "niva_user.db"
-        private const val DB_VERSION = 1
-        private const val INSERT_SQL =
+        private const val DB_VERSION = 2
+        private const val INSERT_LOG_SQL =
             "INSERT INTO daily_logs (date_iso, position, code, grams, eaten, meal) VALUES (?,?,?,?,?,?)"
+        private const val INSERT_ONLINE_FOOD_SQL =
+            "INSERT OR REPLACE INTO online_foods (code, name, scientific_name, group_name, tags, default_grams, values_json, updated_at_ms) VALUES (?,?,?,?,?,?,?,?)"
     }
 }

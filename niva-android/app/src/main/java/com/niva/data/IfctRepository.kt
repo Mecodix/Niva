@@ -349,46 +349,11 @@ class IfctRepository(private val context: Context) {
     fun loadSpiceAccent(): String = prefs.getString("spice_accent_v2", "saffron") ?: "saffron"
     fun saveSpiceAccent(accent: String) = prefs.edit().putString("spice_accent_v2", accent).apply()
 
-    fun loadCachedOnlineFoods(): List<FoodItem> {
-        val raw = prefs.getString("online_cache_v3", null) ?: return emptyList()
-        return try {
-            val arr = JSONArray(raw)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
-                FoodItem(
-                    code = o.getString("code"),
-                    name = o.getString("name"),
-                    scientificName = o.optString("scie", ""),
-                    localNames = "",
-                    groupName = o.optString("grup", "Online"),
-                    regions = 0,
-                    tags = o.optString("tags", "vegetarian veg"),
-                    values = jsonObjectToDoubleMap(o.optJSONObject("v")),
-                    errors = emptyMap(),
-                    defaultGrams = o.optInt("dg", 100)
-                )
-            }
-        } catch (_: Exception) { emptyList() }
-    }
+    fun loadCachedOnlineFoods(): List<FoodItem> = userDb.getAllOnlineFoods()
 
-    fun saveCachedOnlineFoods(foods: List<FoodItem>) {
-        val arr = JSONArray()
-        foods.take(120).forEach { f ->
-            val vObj = JSONObject()
-            f.values.forEach { (k, v) -> vObj.put(k, v) }
-            arr.put(
-                JSONObject()
-                    .put("code", f.code)
-                    .put("name", f.name)
-                    .put("scie", f.scientificName)
-                    .put("grup", f.groupName)
-                    .put("tags", f.tags)
-                    .put("dg", f.defaultGrams ?: 100)
-                    .put("v", vObj)
-            )
-        }
-        prefs.edit().putString("online_cache_v3", arr.toString()).apply()
-    }
+    fun saveCachedOnlineFood(food: FoodItem) = userDb.upsertOnlineFood(food)
+
+    fun saveCachedOnlineFoods(foods: List<FoodItem>) = userDb.replaceAllOnlineFoods(foods)
 
     fun loadGithubRepo(): String = prefs.getString("github_repo_v3", "Mecodix/Niva") ?: "Mecodix/Niva"
     fun saveGithubRepo(repo: String) = prefs.edit().putString("github_repo_v3", repo.trim()).apply()
@@ -426,7 +391,22 @@ class IfctRepository(private val context: Context) {
         root.put("dailyLogs", dailyLogsObj)
         root.put("customFoods", try { JSONArray(prefs.getString("custom_foods_v2", "[]") ?: "[]") } catch (_: Exception) { JSONArray() })
         root.put("templates", try { JSONObject(prefs.getString("templates_v2", "{}") ?: "{}") } catch (_: Exception) { JSONObject() })
-        root.put("cachedOnlineFoods", try { JSONArray(prefs.getString("online_cache_v3", "[]") ?: "[]") } catch (_: Exception) { JSONArray() })
+        val onlineArr = JSONArray()
+        userDb.getAllOnlineFoods().forEach { f ->
+            val vObj = JSONObject()
+            f.values.forEach { (k, v) -> if (v.isFinite() && v > 0.0) vObj.put(k, v) }
+            onlineArr.put(
+                JSONObject()
+                    .put("code", f.code)
+                    .put("name", f.name)
+                    .put("scie", f.scientificName)
+                    .put("grup", f.groupName)
+                    .put("tags", f.tags)
+                    .put("dg", f.defaultGrams ?: 100)
+                    .put("v", vObj)
+            )
+        }
+        root.put("cachedOnlineFoods", onlineArr)
         prefs.getString("body_profile_v4", null)?.let {
             try { root.put("userProfile", JSONObject(it)) } catch (_: Exception) {}
         }
@@ -459,6 +439,72 @@ class IfctRepository(private val context: Context) {
             val name = o.optString("name", "").trim()
             if (code.isEmpty() || name.isEmpty()) continue
             out.put(o)
+        }
+        return out
+    }
+
+    private fun parseOnlineFoodArray(arr: JSONArray): List<FoodItem> {
+        val out = ArrayList<FoodItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val code = o.optString("code", "").trim()
+            val name = o.optString("name", "").trim()
+            if (code.isEmpty() || name.isEmpty()) continue
+            val vObj = o.optJSONObject("v")
+            val values = HashMap<String, Double>(vObj?.length() ?: 0)
+            if (vObj != null) {
+                val keys = vObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = vObj.optDouble(k, Double.NaN)
+                    if (v.isFinite() && v > 0.0) values[k] = v
+                }
+            }
+            out.add(
+                FoodItem(
+                    code = code,
+                    name = name,
+                    scientificName = o.optString("scie", ""),
+                    localNames = "",
+                    groupName = o.optString("grup", "Online"),
+                    regions = 0,
+                    tags = o.optString("tags", "vegetarian veg"),
+                    values = values,
+                    errors = emptyMap(),
+                    defaultGrams = o.optInt("dg", 100).coerceIn(1, 2000)
+                )
+            )
+        }
+        return out
+    }
+
+    private fun sanitizeBodyProfileJson(o: JSONObject): JSONObject {
+        val sex = o.optString("sex", "male").takeIf { it in setOf("male", "female") } ?: "male"
+        val activity = o.optString("activity", "moderate")
+            .takeIf { it in setOf("sedentary", "light", "moderate", "active", "very_active") } ?: "moderate"
+        val goal = o.optString("goal", "maintain")
+            .takeIf { it in setOf("lose", "maintain", "gain") } ?: "maintain"
+        val proteinTier = o.optString("proteinTier", "active")
+            .takeIf { it in setOf("baseline", "active", "muscle", "cut") } ?: "active"
+        val out = JSONObject()
+            .put("usePersonal", o.optBoolean("usePersonal", false))
+            .put("sex", sex)
+            .put("age", o.optInt("age", 25).coerceIn(15, 90))
+            .put("heightCm", o.optInt("heightCm", 172).coerceIn(120, 230))
+            .put("weightKg", o.optDouble("weightKg", 68.0).takeIf { it.isFinite() }?.coerceIn(30.0, 220.0) ?: 68.0)
+            .put("activity", activity)
+            .put("goal", goal)
+            .put("proteinTier", proteinTier)
+            .put("paceKgPerWeek", o.optDouble("paceKgPerWeek", 0.25).takeIf { it.isFinite() }?.coerceIn(0.15, 0.8) ?: 0.25)
+        if (o.has("customKcal") && !o.isNull("customKcal")) {
+            out.put("customKcal", o.optInt("customKcal").coerceIn(1000, 6000))
+        } else {
+            out.put("customKcal", JSONObject.NULL)
+        }
+        if (o.has("customProteinG") && !o.isNull("customProteinG")) {
+            out.put("customProteinG", o.optInt("customProteinG").coerceIn(35, 300))
+        } else {
+            out.put("customProteinG", JSONObject.NULL)
         }
         return out
     }
@@ -503,10 +549,11 @@ class IfctRepository(private val context: Context) {
                 editor.putString("templates_v2", cleanTpls.toString())
             }
             obj.optJSONArray("cachedOnlineFoods")?.let { onArr ->
-                editor.putString("online_cache_v3", sanitizeFoodArray(onArr).toString())
+                userDb.replaceAllOnlineFoods(parseOnlineFoodArray(onArr))
+                editor.remove("online_cache_v3")
             }
             obj.optJSONObject("userProfile")?.let { bpObj ->
-                editor.putString("body_profile_v4", bpObj.toString())
+                editor.putString("body_profile_v4", sanitizeBodyProfileJson(bpObj).toString())
             }
             val pk = obj.optString("profileKey", "")
             if (pk.isNotEmpty() && IfctConstants.ICMR_BY_KEY.containsKey(pk)) {

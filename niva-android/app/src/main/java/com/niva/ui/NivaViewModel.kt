@@ -12,6 +12,7 @@ import com.niva.data.DsldHit
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import com.niva.data.DriveResult
 import com.niva.data.GoogleDriveBackupService
 import com.niva.data.LocalFolderBackupService
 import com.niva.data.OnlineFoodSearchService
@@ -891,20 +892,15 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun ensureOnlineFoodCached(food: FoodItem) {
-        var persistedCached: List<FoodItem>? = null
+        var shouldPersist = false
         _ui.update { s ->
             if (s.foodsByCode.containsKey(food.code)) {
-                persistedCached = null
+                shouldPersist = false
                 return@update s
             }
+            shouldPersist = true
             val nextCached = (listOf(food) + s.cachedOnlineFoods)
-                .distinctBy { f ->
-                    if (f.code.startsWith("DSLD_") || f.code.startsWith("OFF_")) {
-                        f.code.substringBefore("_") + "|" + f.name.trim().lowercase(Locale.US)
-                    } else f.code
-                }
-                .take(120)
-            persistedCached = nextCached
+                .distinctBy { it.code }
             val merged = buildList {
                 addAll(s.customFoods)
                 addAll(nextCached)
@@ -916,7 +912,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 foodsByCode = mergeLookup(s.foodsByCode, merged)
             )
         }
-        persistedCached?.let { repo.saveCachedOnlineFoods(it) }
+        if (shouldPersist) {
+            repo.saveCachedOnlineFood(food)
+        }
     }
 
     fun openOnlineFoodInExplore(food: FoodItem) {
@@ -1052,6 +1050,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 subRoute = SubRoute.NONE,
                 searchQuery = "",
                 searchExpanded = false,
+                recipePickerMode = false,
                 expandRegional = false
             )
         }
@@ -1332,6 +1331,27 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun scheduleRemoveFromThali(code: String, meal: String? = null, dateIso: String, delayMs: Long = 175L) {
+        viewModelScope.launch {
+            delay(delayMs)
+            if (_ui.value.selectedDateIso == dateIso) {
+                removeFromThali(code, meal)
+            } else {
+                val existing = repo.loadThaliForDate(dateIso)
+                val idx = existing.indexOfFirst { it.code == code && (meal == null || it.meal == meal) }
+                if (idx >= 0) {
+                    val removed = existing[idx]
+                    val next = existing.toMutableList().apply { removeAt(idx) }
+                    lastRemoved = Triple(idx, removed, dateIso)
+                    repo.saveThaliForDate(dateIso, next)
+                    scheduleAutoDriveSync()
+                    val foodName = _ui.value.foodsByCode[code]?.name ?: "Food"
+                    _ui.update { it.copy(snackMessage = "Removed $foodName", snackHasUndo = true) }
+                }
+            }
+        }
+    }
+
     fun undoRemoveFromThali() {
         val (idx, entry, dateIso) = lastRemoved ?: return
         lastRemoved = null
@@ -1403,7 +1423,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 leaderNutrient = code,
                 leaderDiet = diet ?: it.leaderDiet,
-                subRoute = SubRoute.LEADERBOARD
+                subRoute = SubRoute.LEADERBOARD,
+                searchExpanded = false,
+                recipePickerMode = false
             )
         }
         refreshUsdaLeaderFallbackIfNeeded()
@@ -1656,29 +1678,33 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(isSyncingDrive = true) }
         viewModelScope.launch {
             try {
-                val ok = GoogleDriveBackupService.uploadBackup(accessToken, repo.exportFullBackupJson())
-                if (ok) {
-                    val stamp = formatSyncTimestamp()
-                    repo.saveDriveLastSynced(stamp)
-                    repo.saveDriveAutoBackupEnabled(true)
-                    _ui.update {
-                        it.copy(
-                            isSyncingDrive = false,
-                            driveAutoBackupEnabled = true,
-                            driveLastSynced = stamp,
-                            snackMessage = if (silent) it.snackMessage else "Synced backup to Google Drive",
-                            snackHasUndo = false
-                        )
+                when (val res = GoogleDriveBackupService.uploadBackup(accessToken, repo.exportFullBackupJson())) {
+                    is DriveResult.Success -> {
+                        val stamp = formatSyncTimestamp()
+                        repo.saveDriveLastSynced(stamp)
+                        repo.saveDriveAutoBackupEnabled(true)
+                        _ui.update {
+                            it.copy(
+                                isSyncingDrive = false,
+                                driveAutoBackupEnabled = true,
+                                driveLastSynced = stamp,
+                                snackMessage = if (silent) it.snackMessage else "Synced backup to Google Drive",
+                                snackHasUndo = false
+                            )
+                        }
                     }
-                } else {
-                    _ui.update {
-                        it.copy(
-                            isSyncingDrive = false,
-                            snackMessage = if (silent) it.snackMessage else "Google Drive sync failed",
-                            snackHasUndo = false
-                        )
+                    is DriveResult.Error -> {
+                        _ui.update {
+                            it.copy(
+                                isSyncingDrive = false,
+                                snackMessage = if (silent) it.snackMessage else res.message,
+                                snackHasUndo = false
+                            )
+                        }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 _ui.update {
                     it.copy(
@@ -1699,27 +1725,41 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.isSyncingDrive) return
         _ui.update { it.copy(isSyncingDrive = true) }
         viewModelScope.launch {
-            val existingRaw = try {
+            val result = try {
                 GoogleDriveBackupService.downloadBackup(accessToken)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                null
+                DriveResult.Error(null, "Couldn't check existing Google Drive backup")
             }
-            val summary = if (!existingRaw.isNullOrBlank()) summarizeBackupJson(existingRaw) else null
-            if (summary != null) {
-                pendingDriveToken = accessToken
-                pendingDriveBackupJson = existingRaw
-                _ui.update {
-                    it.copy(
-                        isSyncingDrive = false,
-                        pendingExistingBackupSummary = summary,
-                        pendingExistingBackupSource = "Google Drive"
-                    )
+            when (result) {
+                is DriveResult.Error -> {
+                    _ui.update {
+                        it.copy(
+                            isSyncingDrive = false,
+                            snackMessage = result.message,
+                            snackHasUndo = false
+                        )
+                    }
                 }
-            } else {
-                _ui.update { it.copy(isSyncingDrive = false) }
-                syncBackupToDrive(accessToken, silent = false)
+                is DriveResult.Success -> {
+                    val existingRaw = result.data
+                    val summary = if (!existingRaw.isNullOrBlank()) summarizeBackupJson(existingRaw) else null
+                    if (summary != null) {
+                        pendingDriveToken = accessToken
+                        pendingDriveBackupJson = existingRaw
+                        _ui.update {
+                            it.copy(
+                                isSyncingDrive = false,
+                                pendingExistingBackupSummary = summary,
+                                pendingExistingBackupSource = "Google Drive"
+                            )
+                        }
+                    } else {
+                        _ui.update { it.copy(isSyncingDrive = false) }
+                        syncBackupToDrive(accessToken, silent = false)
+                    }
+                }
             }
         }
     }
@@ -1729,17 +1769,36 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(isSyncingDrive = true) }
         viewModelScope.launch {
             try {
-                val raw = GoogleDriveBackupService.downloadBackup(accessToken)
-                if (raw.isNullOrBlank()) {
-                    _ui.update { it.copy(isSyncingDrive = false, snackMessage = "No Niva backup found on Google Drive", snackHasUndo = false) }
-                } else {
-                    val ok = importFullBackupJson(raw)
-                    _ui.update {
-                        it.copy(
-                            isSyncingDrive = false,
-                            snackMessage = if (ok) "Restored backup from Google Drive" else "Backup file on Drive was invalid",
-                            snackHasUndo = false
-                        )
+                when (val result = GoogleDriveBackupService.downloadBackup(accessToken)) {
+                    is DriveResult.Error -> {
+                        _ui.update {
+                            it.copy(
+                                isSyncingDrive = false,
+                                snackMessage = result.message,
+                                snackHasUndo = false
+                            )
+                        }
+                    }
+                    is DriveResult.Success -> {
+                        val raw = result.data
+                        if (raw.isNullOrBlank()) {
+                            _ui.update {
+                                it.copy(
+                                    isSyncingDrive = false,
+                                    snackMessage = "No Niva backup found on Google Drive",
+                                    snackHasUndo = false
+                                )
+                            }
+                        } else {
+                            val ok = importFullBackupJson(raw)
+                            _ui.update {
+                                it.copy(
+                                    isSyncingDrive = false,
+                                    snackMessage = if (ok) "Restored backup from Google Drive" else "Backup file on Drive was invalid",
+                                    snackHasUndo = false
+                                )
+                            }
+                        }
                     }
                 }
             } catch (e: CancellationException) {

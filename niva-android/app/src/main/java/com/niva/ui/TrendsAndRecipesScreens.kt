@@ -1285,11 +1285,16 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 CompactQuantityPill(
                                     grams = grams,
                                     isTablet = IfctMath.isTabletSupplement(food),
-                                    onDirectChange = { newG -> ingredients[idx] = food to newG.coerceIn(1, 2000) }
+                                    onDirectChange = { newG ->
+                                        val curIdx = ingredients.indexOfFirst { it.first.code == food.code }
+                                        if (curIdx >= 0) ingredients[curIdx] = food to newG.coerceIn(1, 2000)
+                                    }
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Box(
-                                    modifier = Modifier.size(28.dp).clip(CircleShape).clickable { ingredients.removeAt(idx) },
+                                    modifier = Modifier.size(28.dp).clip(CircleShape).clickable {
+                                        ingredients.removeAll { it.first.code == food.code }
+                                    },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Rounded.Close, "Remove", tint = p.inkDim, modifier = Modifier.size(16.dp))

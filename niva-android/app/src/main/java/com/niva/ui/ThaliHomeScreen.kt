@@ -612,13 +612,6 @@ fun ThaliHomeScreen(
                             val isDragging = draggingCode == entryKey
                             var isDismissed by remember(entryKey) { mutableStateOf(false) }
 
-                            LaunchedEffect(isDismissed) {
-                                if (isDismissed) {
-                                    delay(175)
-                                    vm.removeFromThali(food.code, entry.meal)
-                                }
-                            }
-
                             val dismissState = rememberSwipeToDismissBoxState(
                                 positionalThreshold = { totalDistance -> totalDistance * 0.35f },
                                 confirmValueChange = { value ->
@@ -626,6 +619,7 @@ fun ThaliHomeScreen(
                                         focusManager.clearFocus()
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         isDismissed = true
+                                        vm.scheduleRemoveFromThali(food.code, entry.meal, ui.selectedDateIso)
                                         true
                                     } else false
                                 }
