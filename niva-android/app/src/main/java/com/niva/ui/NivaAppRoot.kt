@@ -1202,7 +1202,7 @@ private fun FloatingSearchDropdown(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Icon(Icons.Rounded.Add, null, tint = p.ink, modifier = Modifier.size(15.dp))
                                     Text(
-                                        text = if (trimmedQ.isNotEmpty()) "Create "$trimmedQ" as Custom Food" else "Create Custom Food",
+                                        text = if (trimmedQ.isNotEmpty()) "Create \"$trimmedQ\" as Custom Food" else "Create Custom Food",
                                         fontFamily = NivaFonts.Manrope,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.5.sp,
