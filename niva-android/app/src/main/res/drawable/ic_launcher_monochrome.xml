@@ -1,0 +1,41 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateY="2">
+        <!-- Spoon peeking behind meal mound -->
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M62.6,44.2 C65.4,40.0 68.5,35.8 70.8,33.0 C72.6,30.8 76.2,33.6 74.3,35.9 C71.6,39.1 68.6,42.8 66.2,46.0 Z" />
+
+        <!-- Two-leaf sprout rising from meal mound -->
+        <path
+            android:pathData="M50.8,41.0 Q50.4,37.0 50.7,34.0"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="2.3"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M50.7,35.0 C44.0,34.8 40.6,30.9 41.0,28.0 C46.4,27.6 50.2,31.0 50.7,35.0 Z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M50.9,34.2 C51.6,28.6 56.6,24.8 62.2,26.0 C61.4,31.8 56.2,35.0 50.9,34.2 Z" />
+
+        <!-- Meal mound separated from bowl rim by true negative space -->
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M34.6,43.8 C36.6,38.4 44.0,37.6 52.5,38.2 C61.0,37.4 70.2,39.0 73.2,43.8 Q54.0,42.8 34.6,43.8 Z" />
+
+        <!-- Bowl foot -->
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M48.1,68.4 L59.9,68.4 C61.7,68.4 63.2,69.9 63.2,71.7 L63.2,72.2 C63.2,74.0 61.7,75.5 59.9,75.5 L48.1,75.5 C46.3,75.5 44.8,74.0 44.8,72.2 L44.8,71.7 C44.8,69.9 46.3,68.4 48.1,68.4 Z" />
+
+        <!-- Solid bowl body with true evenOdd negative-space cutouts for eyes and smile -->
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M31.2,46.2 Q54.0,45.4 76.8,46.2 C79.7,46.3 81.1,48.0 80.6,51.2 C78.6,64.2 68.0,72.2 54.0,72.2 C40.0,72.2 29.4,64.2 27.4,51.2 C26.9,48.0 28.3,46.3 31.2,46.2 Z M41.35,58.2 A2.65,2.65 0 1,0 46.65,58.2 A2.65,2.65 0 1,0 41.35,58.2 Z M61.35,58.2 A2.65,2.65 0 1,0 66.65,58.2 A2.65,2.65 0 1,0 61.35,58.2 Z M50.92,59.28 Q54.0,62.35 57.08,59.28 A1.02,1.02 0 1,1 58.52,60.72 Q54.0,65.35 49.48,60.72 A1.02,1.02 0 1,1 50.92,59.28 Z" />
+    </group>
+</vector>
