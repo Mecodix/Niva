@@ -1166,7 +1166,7 @@ private fun MacroTargetColumn(
     )
     val curText = when {
         grams <= 0.0 -> "0"
-        grams >= 100.0 -> grams.roundToInt().toString()
+        grams >= 10.0 -> grams.roundToInt().toString()
         else -> String.format(Locale.US, "%.1f", grams)
     }
     Column(modifier = modifier) {

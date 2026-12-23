@@ -1399,7 +1399,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         val active = cookingMethod == m
                                         NivaChip(
                                             active = active,
-                                            backgroundColor = if (active) (if (p.isDark) Color(0xFF2A2724) else p.tonal2) else p.tonal1,
+                                            backgroundColor = if (active) p.tonal2 else p.tonal1,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 cookingMethod = m

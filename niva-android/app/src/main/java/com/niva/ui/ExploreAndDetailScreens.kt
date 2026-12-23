@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1163,8 +1165,10 @@ fun ExploreScreen(
             AnimatedContent(
                 targetState = ui.exploreSubTab,
                 transitionSpec = {
-                    fadeIn(tween(180, delayMillis = 30, easing = NivaEasing)) togetherWith
-                        fadeOut(tween(100, easing = FastOutSlowInEasing))
+                    val toAll = targetState == ExploreSubTab.ALL
+                    val dir = if (toAll) 1 else -1
+                    (slideInHorizontally(spring(dampingRatio = 0.92f, stiffness = 460f)) { dir * (it / 8) } + fadeIn(tween(180, easing = NivaEasing))) togetherWith
+                        (slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { -dir * (it / 10) } + fadeOut(tween(110, easing = FastOutSlowInEasing)))
                 },
                 label = "expSubTabBody"
             ) { subTab ->
@@ -1997,7 +2001,7 @@ fun MiniSegmentedToggle(
     onSelect: (Int) -> Unit
 ) {
     val p = LocalNivaPalette.current
-    val pillBg = if (p.isDark) Color(0xFF2A2724) else p.tonal2
+    val pillBg = p.tonal2
 
     BoxWithConstraints(
         modifier = Modifier

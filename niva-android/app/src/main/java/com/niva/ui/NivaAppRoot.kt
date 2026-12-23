@@ -511,12 +511,17 @@ fun NivaAppRoot(
                         }
                     }
 
+                    val snackBottomPad by animateDpAsState(
+                        targetValue = if (ui.subRoute == SubRoute.NONE && !ui.searchExpanded && dockScrollVisible) 80.dp else 16.dp,
+                        animationSpec = spring(dampingRatio = 0.90f, stiffness = 420f),
+                        label = "snackBottomPad"
+                    )
                     SnackbarHost(
                         hostState = snackState,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = if (ui.subRoute == SubRoute.NONE) 80.dp else 16.dp, start = 16.dp, end = 16.dp)
+                            .padding(bottom = snackBottomPad, start = 16.dp, end = 16.dp)
                             .zIndex(25f),
                         snackbar = { data ->
                             val capsuleShape = RoundedCornerShape(22.dp)
@@ -531,7 +536,7 @@ fun NivaAppRoot(
                                         spotColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f)
                                     )
                                     .clip(capsuleShape)
-                                    .background(if (p.isDark) Color(0xFF1E1D1B) else p.tonal1)
+                                    .background(if (p.isDark) p.tonal2 else p.tonal1)
                                     .border(0.75.dp, p.hairline, capsuleShape)
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -548,7 +553,7 @@ fun NivaAppRoot(
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 14.sp,
-                                    color = if (p.isDark) Color(0xFFF5F2EB) else p.ink,
+                                    color = p.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)

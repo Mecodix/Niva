@@ -366,7 +366,7 @@ fun MoreHubScreen(
                                 val bw = 7.dp.toPx()
                                 val rad = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
                                 val stubH = 4.dp.toPx()
-                                val emptyCol = if (p.isDark) Color(0xFF2B2926) else p.track
+                                val emptyCol = p.track
                                 for (i in 0 until count) {
                                     val pt = pts.getOrNull(i)
                                     val left = i * slot + (slot - bw) / 2f

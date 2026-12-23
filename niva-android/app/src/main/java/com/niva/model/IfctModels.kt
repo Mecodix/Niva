@@ -1397,7 +1397,7 @@ object IfctMath {
             return "Polyphenols can blunt iron uptake — add Vit C or space tea/coffee 1 hr"
         }
         if (dailyFePct < 100.0 && feG >= 0.0035 && caG >= 0.35) {
-            return "High calcium with iron — space dairy 1–2 hrs if building iron stores"
+            return "High calcium with iron — space dairy 1–2 hrs if low on iron"
         }
         return null
     }
