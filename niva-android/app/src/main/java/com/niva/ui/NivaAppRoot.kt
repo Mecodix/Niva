@@ -358,13 +358,10 @@ fun NivaAppRoot(
                                     label = "foods_search_detail_transition",
                                     modifier = Modifier.fillMaxSize()
                                 ) { isDetail ->
-                                    Column(modifier = Modifier.fillMaxSize()) {
-                                        if (isDetail) {
-                                            ExploreSearchTriggerBar(ui = ui, vm = vm, onScanBarcode = launchBarcodeScan)
-                                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                                ExploreScreen(ui, vm, bp)
-                                            }
-                                        } else {
+                                    if (isDetail) {
+                                        ExploreScreen(ui, vm, bp)
+                                    } else {
+                                        Column(modifier = Modifier.fillMaxSize()) {
                                             ActiveSearchOverlayBar(
                                                 ui = ui,
                                                 vm = vm,
@@ -679,57 +676,6 @@ private fun LogDateHeaderBar(ui: NivaUiState, vm: NivaViewModel) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.ChevronRight, "Next day", tint = p.inkSub, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-/** Explore Tab Header: Clean full-width Search trigger bar (no < Today > clutter). */
-@Composable
-private fun ExploreSearchTriggerBar(ui: NivaUiState, vm: NivaViewModel, onScanBarcode: () -> Unit) {
-    val p = LocalNivaPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .clip(RoundedCornerShape(50))
-                .background(p.tonal1)
-                .border(1.dp, p.hairline, RoundedCornerShape(50))
-                .clickable { vm.setSearchExpanded(true) }
-                .padding(start = 16.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Rounded.Search, "Search", tint = p.inkSub, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = if (ui.searchQuery.isNotEmpty()) ui.searchQuery else "Search foods or recipes…",
-                fontFamily = NivaFonts.Manrope,
-                fontWeight = if (ui.searchQuery.isNotEmpty()) FontWeight.Medium else FontWeight.Normal,
-                fontSize = 14.sp,
-                color = if (ui.searchQuery.isNotEmpty()) p.ink else p.inkSub,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = !ui.isLookingUpBarcode) { onScanBarcode() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (ui.isLookingUpBarcode) {
-                    CircularProgressIndicator(color = p.acc, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                } else {
-                    Icon(Icons.Rounded.QrCodeScanner, "Scan barcode", tint = p.inkSub, modifier = Modifier.size(19.dp))
-                }
             }
         }
     }

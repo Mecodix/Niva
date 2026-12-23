@@ -462,7 +462,7 @@ fun ThaliDetailScreen(
         )
             }
             }
-            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
+            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), height = statusTop + 28.dp, visible = isScrolled)
         }
     }
 }
@@ -696,6 +696,7 @@ fun ExploreScreen(
         }
     }
 
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val isScrolled by remember(listState) {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
     }
@@ -709,7 +710,7 @@ fun ExploreScreen(
                 indication = null
             ) { focusManager.clearFocus() },
         contentPadding = PaddingValues(
-            top = 16.dp,
+            top = statusTop + 14.dp,
             bottom = bottomPadding.calculateBottomPadding() + 108.dp
         )
     ) {
