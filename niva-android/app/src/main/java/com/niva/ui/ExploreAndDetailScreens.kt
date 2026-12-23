@@ -1165,7 +1165,7 @@ fun ExploreScreen(
             AnimatedContent(
                 targetState = ui.exploreSubTab,
                 transitionSpec = {
-                    val toAll = targetState == ExploreSubTab.ALL
+                    val toAll = targetState != ExploreSubTab.OVERVIEW
                     val dir = if (toAll) 1 else -1
                     (slideInHorizontally(spring(dampingRatio = 0.92f, stiffness = 460f)) { dir * (it / 8) } + fadeIn(tween(180, easing = NivaEasing))) togetherWith
                         (slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { -dir * (it / 10) } + fadeOut(tween(110, easing = FastOutSlowInEasing)))
