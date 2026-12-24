@@ -439,7 +439,7 @@ fun NivaAppRoot(
                         ) {
                             val codeToRender = activeDetailCode.ifEmpty { lastDetailCode }
                             if (codeToRender.isNotEmpty()) {
-                                ExploreScreen(ui, vm, bp, forcedFoodCode = codeToRender)
+                                ExploreScreen(ui, vm, PaddingValues(0.dp), forcedFoodCode = codeToRender)
                             }
                         }
                     }
