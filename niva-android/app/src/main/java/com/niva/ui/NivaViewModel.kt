@@ -760,25 +760,27 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val prev = navBackStack.removeLast()
             if (prev.subRoute != SubRoute.NONE) {
                 // Returning to a Layer 1 sub-route (e.g. Top Foods, Full Day Nutrition, Trends):
-                // keep current Layer 0 intact while Layer 1 slides back in for zero flash.
+                // clear any Food Detail opened on top and restore sub-route cleanly.
                 _ui.update {
                     it.copy(
                         subRoute = prev.subRoute,
-                        leaderNutrient = prev.leaderNutrient,
-                        leaderDiet = prev.leaderDiet
+                        selectedCode = prev.selectedCode,
+                        grams = prev.grams,
+                        exploreSubTab = prev.exploreSubTab,
+                        expandRegional = false
                     )
                 }
             } else {
-                // Returning to Layer 0 (Log, More, or Explore with the exact original food/grams/tab).
+                // Returning to Layer 0 (Log, Foods, More): restore exact Layer 0 + Layer 1A state
+                // without mutating leaderNutrient/leaderDiet while Top Foods slides out.
                 _ui.update {
                     it.copy(
                         activeTab = prev.activeTab,
                         subRoute = SubRoute.NONE,
-                        selectedCode = if (prev.activeTab == NivaTab.EXPLORE) prev.selectedCode else it.selectedCode,
-                        grams = if (prev.activeTab == NivaTab.EXPLORE) prev.grams else it.grams,
-                        exploreSubTab = if (prev.activeTab == NivaTab.EXPLORE) prev.exploreSubTab else it.exploreSubTab,
-                        leaderNutrient = prev.leaderNutrient,
-                        leaderDiet = prev.leaderDiet
+                        selectedCode = prev.selectedCode,
+                        grams = prev.grams,
+                        exploreSubTab = prev.exploreSubTab,
+                        expandRegional = false
                     )
                 }
             }
@@ -1536,7 +1538,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     // --- Leaderboard ---
     fun openLeaderboardForNutrient(code: String, diet: String? = null) {
         val cur = _ui.value
-        if (cur.subRoute != SubRoute.LEADERBOARD || cur.leaderNutrient != code) {
+        if (cur.subRoute != SubRoute.LEADERBOARD) {
             pushNavSnapshot(cur)
         }
         _ui.update {
