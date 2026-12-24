@@ -737,13 +737,8 @@ fun ExploreScreen(
             AnimatedContent(
                 targetState = showFoodInHeader,
                 transitionSpec = {
-                    if (targetState) {
-                        (fadeIn(tween(180, easing = NivaEasing)) + slideInVertically(tween(200, easing = NivaEasing)) { it / 3 }) togetherWith
-                            (fadeOut(tween(120, easing = FastOutSlowInEasing)) + slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { -it / 3 })
-                    } else {
-                        (fadeIn(tween(180, easing = NivaEasing)) + slideInVertically(tween(200, easing = NivaEasing)) { -it / 3 }) togetherWith
-                            (fadeOut(tween(120, easing = FastOutSlowInEasing)) + slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { it / 3 })
-                    }
+                    fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(130, easing = FastOutSlowInEasing))
                 },
                 label = "explore_header_title_swap",
                 modifier = Modifier.weight(1f).padding(end = 10.dp)
@@ -821,7 +816,7 @@ fun ExploreScreen(
                             Row(
                                 modifier = Modifier
                                     .onGloballyPositioned { pillWidthPx = it.size.width }
-                                    .height(38.dp)
+                                    .height(34.dp)
                                     .clip(pillShape)
                                     .background(splitBg)
                                     .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, pillShape) else Modifier)
@@ -1050,6 +1045,74 @@ fun ExploreScreen(
             Spacer(Modifier.height(14.dp))
         }
 
+        // Open-Canvas Hero Macros (Niva Bowl Arc only — zero duplicate bar!)
+        item(key = "exp_macros") {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            RollingNumberText(
+                                text = primaryEnergyText,
+                                numericValue = if (ui.useKcal) targetKcal else energyRaw,
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 44.sp,
+                                    lineHeight = 46.sp,
+                                    letterSpacing = (-1.5).sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.ink
+                                )
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .padding(bottom = 6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.toggleKcal()
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = primaryEnergyUnit,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = p.ink.copy(alpha = 0.85f)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapHoriz,
+                                    contentDescription = "Switch kcal / kJ",
+                                    tint = p.inkSub,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                    }
+                    NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
+                }
+
+                Spacer(Modifier.height(14.dp))
+                MacroHairlineStrip(
+                    protG.coerceAtLeast(0.0), pPct,
+                    carbG.coerceAtLeast(0.0), cPct,
+                    fatG.coerceAtLeast(0.0), fPct
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+
         // Unified Single-Row Portion Control: Inline Stepper + Quick Presets (full-pill + scroll fade mask!)
         item(key = "exp_portions") {
             val isTab = IfctMath.isTabletSupplement(food)
@@ -1124,75 +1187,7 @@ fun ExploreScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(22.dp))
-        }
-
-        // Open-Canvas Hero Macros (Niva Bowl Arc only — zero duplicate bar!)
-        item(key = "exp_macros") {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            RollingNumberText(
-                                text = primaryEnergyText,
-                                numericValue = if (ui.useKcal) targetKcal else energyRaw,
-                                style = TextStyle(
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 44.sp,
-                                    lineHeight = 46.sp,
-                                    letterSpacing = (-1.5).sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = p.ink
-                                )
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .padding(bottom = 6.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.toggleKcal()
-                                    }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = primaryEnergyUnit,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    color = p.ink.copy(alpha = 0.85f)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Rounded.SwapHoriz,
-                                    contentDescription = "Switch kcal / kJ",
-                                    tint = p.inkSub,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                    }
-                    NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
-                }
-
-                Spacer(Modifier.height(14.dp))
-                MacroHairlineStrip(
-                    protG.coerceAtLeast(0.0), pPct,
-                    carbG.coerceAtLeast(0.0), cPct,
-                    fatG.coerceAtLeast(0.0), fPct
-                )
-            }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
         }
 
         item(key = "exp_tabs") {

@@ -344,12 +344,32 @@ fun NivaAppRoot(
                                     ) {}
                             ) {
                                 val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
+                                val detailOpen = activeDetailCode.isNotEmpty()
                                 var lastDetailCode by remember { mutableStateOf("") }
-                                if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
+                                if (detailOpen) lastDetailCode = activeDetailCode
+
+                                val searchBgScale by animateFloatAsState(
+                                    targetValue = if (detailOpen) 0.965f else 1f,
+                                    animationSpec = tween(220, easing = NivaEasing),
+                                    label = "searchBgScale"
+                                )
+                                val searchBgAlpha by animateFloatAsState(
+                                    targetValue = if (detailOpen) 0.55f else 1f,
+                                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                    label = "searchBgAlpha"
+                                )
 
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    // Always-mounted Full-Screen Search underneath (zero rebuild jank on Back!)
-                                    Column(modifier = Modifier.fillMaxSize()) {
+                                    // Always-mounted Full-Screen Search that subtly recedes as Food Detail rises
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                scaleX = searchBgScale
+                                                scaleY = searchBgScale
+                                                alpha = searchBgAlpha
+                                            }
+                                    ) {
                                         ActiveSearchOverlayBar(
                                             ui = ui,
                                             vm = vm,
@@ -361,11 +381,17 @@ fun NivaAppRoot(
                                         }
                                     }
 
-                                    // Food Detail slides cleanly over Search with the exact Layer 1 spring/ease curve
+                                    // Shared-Axis Depth Food Detail (critically damped scale + fade, zero bounce)
                                     androidx.compose.animation.AnimatedVisibility(
-                                        visible = activeDetailCode.isNotEmpty(),
-                                        enter = slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 360f)) { it } + fadeIn(tween(200, easing = NivaEasing)),
-                                        exit = slideOutHorizontally(tween(250, easing = NivaEasing)) { it } + fadeOut(tween(180, easing = NivaEasing)),
+                                        visible = detailOpen,
+                                        enter = fadeIn(tween(210, easing = NivaEasing)) + scaleIn(
+                                            initialScale = 0.96f,
+                                            animationSpec = tween(230, easing = NivaEasing)
+                                        ),
+                                        exit = fadeOut(tween(170, easing = FastOutSlowInEasing)) + scaleOut(
+                                            targetScale = 0.96f,
+                                            animationSpec = tween(190, easing = FastOutSlowInEasing)
+                                        ),
                                         modifier = Modifier.fillMaxSize().zIndex(4f)
                                     ) {
                                         Box(
@@ -714,20 +740,25 @@ private fun ActiveSearchOverlayBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 2.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp)
+                .height(44.dp)
                 .clip(RoundedCornerShape(50))
-                .background(p.tonal2)
-                .border(1.dp, p.ink.copy(alpha = 0.14f), RoundedCornerShape(50))
-                .padding(start = 16.dp, end = 6.dp),
+                .background(p.tonal1)
+                .border(0.75.dp, p.hairline, RoundedCornerShape(50))
+                .padding(start = 15.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.Search, "Search", tint = p.acc, modifier = Modifier.size(19.dp))
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Search",
+                tint = if (ui.searchQuery.isNotEmpty()) p.ink else p.inkDim,
+                modifier = Modifier.size(18.dp)
+            )
             Spacer(Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (ui.searchQuery.isEmpty()) {
@@ -909,47 +940,44 @@ private fun FloatingSearchDropdown(
                 .clickable(enabled = false) {}
         }
     ) {
-        // Sleek borderless target-meal strip (clear without competing with source tabs)
+        // Quiet borderless target-meal strip (no divider line; whitespace separates cleanly)
         if (!ui.recipePickerMode) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = rowPadH, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MealSlot.values().forEach { slot ->
-                        val active = ui.activeMealSlot == slot
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = rowPadH, end = rowPadH, top = 8.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MealSlot.values().forEach { slot ->
+                    val active = ui.activeMealSlot == slot
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.setActiveMealSlot(slot)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = slot.label,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.5.sp,
+                            color = if (active) p.ink else p.inkDim
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.setActiveMealSlot(slot)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = slot.label,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 12.5.sp,
-                                color = if (active) p.acc else p.inkDim
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(18.dp)
-                                    .height(2.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (active) p.acc else Color.Transparent)
-                            )
-                        }
+                                .width(16.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) p.acc else Color.Transparent)
+                        )
                     }
                 }
-                HorizontalDivider(thickness = 0.6.dp, color = p.sep)
             }
         }
 
@@ -959,8 +987,8 @@ private fun FloatingSearchDropdown(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(start = rowPadH, end = rowPadH + 14.dp, top = 10.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                .padding(start = rowPadH, end = rowPadH + 14.dp, top = 5.dp, bottom = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
                 "all" to "All",
@@ -974,9 +1002,9 @@ private fun FloatingSearchDropdown(
                 val active = ui.searchSource == src
                 Box(
                     modifier = Modifier
-                        .height(30.dp)
+                        .height(28.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) p.tonal2 else Color.Transparent)
+                        .background(if (active) p.tonal1 else Color.Transparent)
                         .then(if (active && !p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1071,9 +1099,9 @@ private fun FloatingSearchDropdown(
                         itemsIndexed(ui.dsldResults, key = { _, hit -> "dsld_${hit.id}" }) { idx, hit ->
                             val isBusy = ui.loadingDsldId == hit.id
                             Column(modifier = Modifier.fillMaxWidth().animateItem(
-                                    fadeInSpec = tween(durationMillis = 190, easing = NivaEasing),
-                                    fadeOutSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
-                                    placementSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                                    fadeInSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
+                                    fadeOutSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+                                    placementSpec = null
                                 )) {
                                 Row(
                                     modifier = Modifier
@@ -1217,9 +1245,9 @@ private fun FloatingSearchDropdown(
                             val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
 
                             Column(modifier = Modifier.fillMaxWidth().animateItem(
-                                    fadeInSpec = tween(durationMillis = 190, easing = NivaEasing),
-                                    fadeOutSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
-                                    placementSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                                    fadeInSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
+                                    fadeOutSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+                                    placementSpec = null
                                 )) {
                                 Row(
                                     modifier = Modifier
@@ -1236,17 +1264,17 @@ private fun FloatingSearchDropdown(
                                                 vm.openFoodInExplore(food.code)
                                             }
                                         }
-                                        .padding(horizontal = rowPadH, vertical = 12.dp),
+                                        .padding(horizontal = rowPadH, vertical = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                         Text(
                                             text = food.name,
                                             fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            lineHeight = 18.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.5.sp,
+                                            lineHeight = 19.sp,
                                             color = p.ink,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -1258,7 +1286,7 @@ private fun FloatingSearchDropdown(
                                         }
                                     }
                                     NivaChip(
-                                        backgroundColor = if (loggedEntry != null) p.good.copy(alpha = 0.14f) else p.tonal2,
+                                        backgroundColor = if (loggedEntry != null) p.good.copy(alpha = 0.14f) else p.tonal1,
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             if (ui.recipePickerMode) {
@@ -1325,9 +1353,9 @@ private fun FloatingSearchDropdown(
                                 val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
                                 val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
                                 Column(modifier = Modifier.fillMaxWidth().animateItem(
-                                    fadeInSpec = tween(durationMillis = 190, easing = NivaEasing),
-                                    fadeOutSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
-                                    placementSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                                    fadeInSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
+                                    fadeOutSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+                                    placementSpec = null
                                 )) {
                                     Row(
                                         modifier = Modifier
