@@ -79,7 +79,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -703,49 +702,68 @@ fun ExploreScreen(
     }
 
     val scope = rememberCoroutineScope()
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val isScrolled by remember(listState) {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
     }
-    val showStickyTop by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 190 }
+    val showFoodInHeader by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96 }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-    LazyColumn(
-        state = listState,
+    val cleanEyebrow = remember(food.code, food.groupName) {
+        when {
+            food.code.startsWith("USDA_") -> "USDA"
+            food.code.startsWith("INDB_") || food.code.startsWith("REC_") -> "RECIPE"
+            food.code.startsWith("DSLD_") -> "SUPPLEMENT"
+            food.code.startsWith("OFF_") -> "PACKAGED"
+            food.code.startsWith("CUST_") -> "CUSTOM"
+            else -> "IFCT"
+        }
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { focusManager.clearFocus() },
-        contentPadding = PaddingValues(
-            top = statusTop + 14.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 108.dp
-        )
+            .background(p.bg)
     ) {
-        item(key = "exp_header") {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val cleanEyebrow = remember(food.code, food.groupName) {
-                        when {
-                            food.code.startsWith("USDA_") -> "USDA"
-                            food.code.startsWith("INDB_") || food.code.startsWith("REC_") -> "RECIPE"
-                            food.code.startsWith("DSLD_") -> "SUPPLEMENT"
-                            food.code.startsWith("OFF_") -> "PACKAGED"
-                            food.code.startsWith("CUST_") -> "CUSTOM"
-                            else -> "IFCT"
-                        }
+        // Slim Editorial Sticky Top Bar — matches LogDateHeaderBar & ThaliDetailScreen (no box, no divider)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(p.bg)
+                .statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AnimatedContent(
+                targetState = showFoodInHeader,
+                transitionSpec = {
+                    if (targetState) {
+                        (fadeIn(tween(180, easing = NivaEasing)) + slideInVertically(tween(200, easing = NivaEasing)) { it / 3 }) togetherWith
+                            (fadeOut(tween(120, easing = FastOutSlowInEasing)) + slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { -it / 3 })
+                    } else {
+                        (fadeIn(tween(180, easing = NivaEasing)) + slideInVertically(tween(200, easing = NivaEasing)) { -it / 3 }) togetherWith
+                            (fadeOut(tween(120, easing = FastOutSlowInEasing)) + slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { it / 3 })
                     }
+                },
+                label = "explore_header_title_swap",
+                modifier = Modifier.weight(1f).padding(end = 10.dp)
+            ) { showingTitle ->
+                if (showingTitle) {
+                    Text(
+                        text = food.name,
+                        fontFamily = NivaFonts.Signature,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { scope.launch { listState.animateScrollToItem(0) } }
+                    )
+                } else {
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -753,8 +771,8 @@ fun ExploreScreen(
                             text = cleanEyebrow,
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp,
-                            letterSpacing = 0.8.sp,
+                            fontSize = 12.sp,
+                            letterSpacing = 1.2.sp,
                             color = p.inkDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -764,12 +782,14 @@ fun ExploreScreen(
                             text = IfctMath.getDietLabel(food.tags).uppercase(Locale.US),
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp,
-                            letterSpacing = 0.8.sp,
+                            fontSize = 12.sp,
+                            letterSpacing = 1.0.sp,
                             color = p.inkDim.copy(alpha = 0.7f),
                             maxLines = 1
                         )
                     }
+                }
+            }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         // Unified calm monochrome split pill: [+ Log / Update / Logged] | [Meal ⌄]
@@ -924,8 +944,27 @@ fun ExploreScreen(
                             }
                         }
                     }
-                }
+        }
 
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { focusManager.clearFocus() },
+        contentPadding = PaddingValues(
+            top = 6.dp,
+            bottom = bottomPadding.calculateBottomPadding() + 108.dp
+        )
+    ) {
+        item(key = "exp_header") {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 val styledTitle = remember(food.name, p.ink, p.inkDim) {
                     val parenIdx = food.name.indexOf('(')
                     val commaIdx = food.name.indexOf(',')
@@ -1248,116 +1287,8 @@ fun ExploreScreen(
             }
         }
     }
-    TopScrollFade(
-        modifier = Modifier.align(Alignment.TopCenter),
-        height = statusTop + 34.dp,
-        visible = isScrolled
-    )
-    AnimatedVisibility(
-        visible = showStickyTop,
-        enter = fadeIn(tween(180, easing = NivaEasing)) + slideInVertically(spring(dampingRatio = 0.86f, stiffness = 420f)) { -it / 2 },
-        exit = fadeOut(tween(130, easing = FastOutSlowInEasing)) + slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { -it / 2 },
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
-    ) {
-        val stickyLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
-        val stickyPillBg by animateColorAsState(
-            targetValue = if (stickyLoggedUnchanged) p.good.copy(alpha = 0.16f) else p.tonal2,
-            animationSpec = tween(180, easing = FastOutSlowInEasing),
-            label = "stickyLogBg"
-        )
-        val stickyPillInk by animateColorAsState(
-            targetValue = if (stickyLoggedUnchanged) p.good else p.ink,
-            animationSpec = tween(180, easing = FastOutSlowInEasing),
-            label = "stickyLogInk"
-        )
-        val stickyActionLabel = when {
-            existingEntry == null -> "+ Log"
-            stickyLoggedUnchanged -> "Logged"
-            else -> "Update"
+    TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
         }
-        val capsuleShape = RoundedCornerShape(50)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .shadow(
-                    elevation = if (p.isDark) 10.dp else 6.dp,
-                    shape = capsuleShape,
-                    ambientColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f),
-                    spotColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f)
-                )
-                .clip(capsuleShape)
-                .background(p.tonal1.copy(alpha = 0.96f))
-                .border(0.75.dp, p.hairline, capsuleShape)
-                .padding(start = 16.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 10.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { scope.launch { listState.animateScrollToItem(0) } },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = food.name,
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = p.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = IfctMath.formatQuantity(food, ui.grams),
-                    style = TextStyle(
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        fontFeatureSettings = "tnum",
-                        color = p.inkDim
-                    ),
-                    maxLines = 1
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .height(32.dp)
-                    .clip(capsuleShape)
-                    .background(stickyPillBg)
-                    .clickable {
-                        focusManager.clearFocus()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        vm.addToThali(food.code, ui.grams)
-                    }
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (stickyLoggedUnchanged) {
-                        Icon(Icons.Rounded.Check, null, tint = stickyPillInk, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(
-                        text = stickyActionLabel,
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp,
-                        color = stickyPillInk
-                    )
-                }
-            }
-        }
-    }
     }
 }
 
