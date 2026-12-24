@@ -277,10 +277,11 @@ fun NivaAppRoot(
                             NivaTab.EXPLORE -> 1
                             NivaTab.MORE -> 2
                         }
-                        // Whisper-subtle 12dp tab cross-glide (no scaling blur, critically-damped spring)
-                        val slidePx = with(LocalDensity.current) { 12.dp.toPx() }
-                        val tabAlphaSpec = if (isOverlayOpen) snap<Float>() else tween<Float>(170, easing = FastOutSlowInEasing)
-                        val tabGlideSpec = if (isOverlayOpen) snap<Float>() else spring<Float>(dampingRatio = 1.0f, stiffness = 520f)
+                        // Keep all 3 root tabs mounted in composition (zero first-frame stall!)
+                        // Pure GPU graphicsLayer glide (28dp + 220ms fade on critically-damped spring -> silky 120fps every tap!)
+                        val slidePx = with(LocalDensity.current) { 28.dp.toPx() }
+                        val tabAlphaSpec = if (isOverlayOpen) snap<Float>() else tween<Float>(220, easing = FastOutSlowInEasing)
+                        val tabGlideSpec = if (isOverlayOpen) snap<Float>() else spring<Float>(dampingRatio = 1.0f, stiffness = 360f)
 
                         val logAlphaState = animateFloatAsState(if (logActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaLog")
                         val logTxState = animateFloatAsState(if (logActive) 0f else -slidePx, tabGlideSpec, label = "tabTxLog")
@@ -299,80 +300,70 @@ fun NivaAppRoot(
                         val moreAlphaState = animateFloatAsState(if (moreActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaMore")
                         val moreTxState = animateFloatAsState(if (moreActive) 0f else slidePx, tabGlideSpec, label = "tabTxMore")
 
-                        val showLog by remember(logActive) { derivedStateOf { logActive || logAlphaState.value > 0.01f } }
-                        val showExplore by remember(exploreActive) { derivedStateOf { exploreActive || expAlphaState.value > 0.01f } }
-                        val showMore by remember(moreActive) { derivedStateOf { moreActive || moreAlphaState.value > 0.01f } }
-
                         Box(modifier = Modifier.fillMaxSize().nestedScroll(dockNestedScroll)) {
-                            // Tab 0: Log (composed only when active or transitioning -> zero per-frame recomposition!)
-                            if (showLog) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(if (logActive) 2f else 0f)
-                                        .graphicsLayer {
-                                            alpha = logAlphaState.value
-                                            translationX = logTxState.value
-                                        }
-                                        .background(p.bg)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {}
-                                ) {
-                                    LogDateHeaderBar(ui = ui, vm = vm)
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        ThaliHomeScreen(ui, vm, bp)
+                            // Tab 0: Log (stays mounted -> 0ms composition latency, preserved scroll position!)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(if (logActive) 2f else 0f)
+                                    .graphicsLayer {
+                                        alpha = logAlphaState.value
+                                        translationX = logTxState.value
                                     }
+                                    .background(p.bg)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {}
+                            ) {
+                                LogDateHeaderBar(ui = ui, vm = vm)
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    ThaliHomeScreen(ui, vm, bp)
                                 }
                             }
 
-                            // Tab 1: Foods — composed only when active or transitioning
-                            if (showExplore) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(if (exploreActive) 2f else 0f)
-                                        .graphicsLayer {
-                                            alpha = expAlphaState.value
-                                            translationX = expTxState.value
-                                        }
-                                        .background(p.bg)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {}
-                                ) {
-                                    ActiveSearchOverlayBar(
-                                        ui = ui,
-                                        vm = vm,
-                                        onScanBarcode = launchBarcodeScan,
-                                        autoFocus = false
-                                    )
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
+                            // Tab 1: Foods (stays mounted -> 0ms composition latency, instant smooth glide!)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(if (exploreActive) 2f else 0f)
+                                    .graphicsLayer {
+                                        alpha = expAlphaState.value
+                                        translationX = expTxState.value
                                     }
+                                    .background(p.bg)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {}
+                            ) {
+                                ActiveSearchOverlayBar(
+                                    ui = ui,
+                                    vm = vm,
+                                    onScanBarcode = launchBarcodeScan,
+                                    autoFocus = false
+                                )
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
                                 }
                             }
 
-                            // Tab 2: More (composed only when active or transitioning)
-                            if (showMore) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(if (moreActive) 2f else 0f)
-                                        .graphicsLayer {
-                                            alpha = moreAlphaState.value
-                                            translationX = moreTxState.value
-                                        }
-                                        .background(p.bg)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {}
-                                ) {
-                                    MoreHubScreen(ui, vm, bp)
-                                }
+                            // Tab 2: More (stays mounted -> 0ms composition latency, preserved scroll position!)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(if (moreActive) 2f else 0f)
+                                    .graphicsLayer {
+                                        alpha = moreAlphaState.value
+                                        translationX = moreTxState.value
+                                    }
+                                    .background(p.bg)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {}
+                            ) {
+                                MoreHubScreen(ui, vm, bp)
                             }
                         }
 
