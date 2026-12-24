@@ -963,16 +963,6 @@ object IfctMath {
         }
     }
 
-    fun getDietCategory(tags: String): DietCategory {
-        val t = tags.lowercase(Locale.US)
-        return when {
-            t.contains("vegetarian") -> DietCategory.VEG
-            t.contains("eggetarian") -> DietCategory.EGG
-            t.contains("fishetarian") -> DietCategory.FISH
-            else -> DietCategory.NONVEG
-        }
-    }
-
     fun getDietLabel(tags: String): String {
         val t = tags.lowercase(Locale.US)
         return when {
@@ -1024,9 +1014,6 @@ object IfctMath {
         val base = if (code == "enerc") effectiveEnergyKjPer100(food) else (food.values[code] ?: 0.0)
         return base * (grams / 100.0)
     }
-
-    fun scaledError(food: FoodItem, code: String, grams: Int): Double =
-        (food.errors[code] ?: 0.0) * (grams / 100.0)
 
     private val CANONICAL_UG_CODES = setOf(
         "vita", "retol", "cartbeq", "folsum", "biot", "vitd", "ergcal", "chocal", "doh25",

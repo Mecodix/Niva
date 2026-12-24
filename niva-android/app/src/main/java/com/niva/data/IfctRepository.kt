@@ -36,10 +36,6 @@ class IfctRepository(private val context: Context) {
         catalogDb.loadStats()
     }
 
-    suspend fun getCatalogFoodByCode(code: String): FoodItem? = withContext(Dispatchers.IO) {
-        catalogDb.getFoodByCode(code)
-    }
-
     suspend fun getCatalogFoodsByCodes(codes: Collection<String>): Map<String, FoodItem> = withContext(Dispatchers.IO) {
         catalogDb.getFoodsByCodes(codes)
     }
@@ -263,33 +259,6 @@ class IfctRepository(private val context: Context) {
         prefs.edit().putString("custom_foods_v2", arr.toString()).apply()
     }
 
-    fun loadTemplates(): Map<String, List<ThaliEntry>> {
-        val out = LinkedHashMap<String, List<ThaliEntry>>()
-        out.putAll(IfctConstants.DEFAULT_TEMPLATES)
-        val raw = prefs.getString("templates_v2", null) ?: return out
-        return try {
-            val obj = JSONObject(raw)
-            val keys = obj.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val arr = obj.getJSONArray(k)
-                out[k] = List(arr.length()) { i -> val o = arr.getJSONObject(i); ThaliEntry(o.getString("code"), o.optInt("grams", 100), o.optBoolean("eaten", false), o.optString("meal", "lunch")) }
-            }
-            out
-        } catch (_: Exception) { out }
-    }
-
-    fun saveTemplates(templates: Map<String, List<ThaliEntry>>) {
-        val obj = JSONObject()
-        templates.forEach { (name, items) ->
-            val arr = JSONArray()
-            items.forEach { arr.put(JSONObject().put("code", it.code).put("grams", it.grams).put("eaten", it.eaten).put("meal", it.meal)) }
-            obj.put(name, arr)
-        }
-        prefs.edit().putString("templates_v2", obj.toString()).apply()
-    }
-
-    
     fun loadBodyProfile(): UserBodyProfile {
         val raw = prefs.getString("body_profile_v4", null) ?: return UserBodyProfile()
         return try {
@@ -353,8 +322,6 @@ class IfctRepository(private val context: Context) {
     fun loadCachedOnlineFoods(): List<FoodItem> = userDb.getAllOnlineFoods()
 
     fun saveCachedOnlineFood(food: FoodItem) = userDb.upsertOnlineFood(food)
-
-    fun saveCachedOnlineFoods(foods: List<FoodItem>) = userDb.replaceAllOnlineFoods(foods)
 
     fun loadGithubRepo(): String = prefs.getString("github_repo_v3", "Mecodix/Niva") ?: "Mecodix/Niva"
     fun saveGithubRepo(repo: String) = prefs.edit().putString("github_repo_v3", repo.trim()).apply()

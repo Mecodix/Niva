@@ -123,7 +123,6 @@ data class NivaUiState(
 
     // Search Dropdown (Offline IFCT + Live USDA + Live Packaged India)
     val searchQuery: String = "",
-    val searchExpanded: Boolean = false,
     val recipePickerMode: Boolean = false,
     val pendingRecipeIngredient: FoodItem? = null,
     val searchDietFilter: String = "all",
@@ -182,7 +181,6 @@ data class NivaUiState(
 
     // Precomputed Thali aggregates
     val thaliTotals: Map<String, Double> = emptyMap(),
-    val thaliNonZeroCount: Int = 0,
     val thaliRatios: List<RatioCardData> = emptyList(),
     val microsMetCount: Int = 0,
     val microScorePct: Int = 0,
@@ -387,7 +385,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
         return state.copy(
             thaliTotals = totals,
-            thaliNonZeroCount = nonZero,
             thaliRatios = ratios,
             microsMetCount = met,
             microScorePct = microScore,
@@ -418,34 +415,37 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         navBackStack.clear()
         if (tab == NivaTab.MORE) {
             val summary = buildTrendsSummary(_ui.value, 7)
-            _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, searchExpanded = false, trendsSummary = summary) }
+            _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, recipePickerMode = false, trendsSummary = summary) }
         } else if (tab == NivaTab.EXPLORE) {
             _ui.update {
                 val clearDetail = it.activeTab == NivaTab.EXPLORE && it.selectedCode.isNotEmpty()
                 it.copy(
                     activeTab = tab,
                     subRoute = SubRoute.NONE,
-                    searchExpanded = false,
+                    recipePickerMode = false,
                     selectedCode = if (clearDetail) "" else it.selectedCode,
                     expandRegional = false
                 )
             }
-            if (_ui.value.selectedCode.isEmpty()) triggerLocalSearch()
+            val cur = _ui.value
+            if (cur.selectedCode.isEmpty() && cur.localSearchResults.isEmpty() && cur.searchSource != "packaged" && cur.searchSource != "supplements") {
+                triggerLocalSearch()
+            }
         } else {
-            _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, searchExpanded = false) }
+            _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, recipePickerMode = false) }
         }
     }
 
     fun openNewRecipeDirectly() {
         val cur = _ui.value
         if (cur.subRoute != SubRoute.RECIPES) pushNavSnapshot(cur)
-        _ui.update { it.copy(subRoute = SubRoute.RECIPES, openRecipeEditorOnEnter = true, searchExpanded = false) }
+        _ui.update { it.copy(subRoute = SubRoute.RECIPES, openRecipeEditorOnEnter = true) }
     }
 
     fun openNewCustomFoodDirectly() {
         val cur = _ui.value
         if (cur.subRoute != SubRoute.CUSTOM) pushNavSnapshot(cur)
-        _ui.update { it.copy(subRoute = SubRoute.CUSTOM, customEditSeed = null, customEditingCode = null, openCustomEditorOnEnter = true, searchExpanded = false) }
+        _ui.update { it.copy(subRoute = SubRoute.CUSTOM, customEditSeed = null, customEditingCode = null, openCustomEditorOnEnter = true) }
     }
 
     fun openNewCustomFoodWithName(prefillName: String) {
@@ -474,7 +474,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 customEditSeed = blankSeed,
                 customEditingCode = null,
                 openCustomEditorOnEnter = true,
-                searchExpanded = false,
                 recipePickerMode = false
             )
         }
@@ -489,9 +488,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (cur.subRoute != route || cur.selectedCode.isNotEmpty()) pushNavSnapshot(cur)
         if (route == SubRoute.TRENDS) {
             val summary = buildTrendsSummary(cur, cur.trendsWindowDays)
-            _ui.update { it.copy(subRoute = route, selectedCode = "", searchExpanded = false, trendsSummary = summary) }
+            _ui.update { it.copy(subRoute = route, selectedCode = "", trendsSummary = summary) }
         } else {
-            _ui.update { it.copy(subRoute = route, selectedCode = "", searchExpanded = false) }
+            _ui.update { it.copy(subRoute = route, selectedCode = "") }
         }
     }
 
@@ -737,8 +736,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun navigateBack(): Boolean {
         val cur = _ui.value
-        if (cur.searchExpanded) {
-            _ui.update { it.copy(searchExpanded = false, recipePickerMode = false) }
+        if (cur.recipePickerMode) {
+            _ui.update { it.copy(recipePickerMode = false) }
             return true
         }
         if (cur.showAppearanceSheet) {
@@ -782,11 +781,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(subRoute = SubRoute.NONE) }
             return true
         }
-        if (cur.selectedCode.isNotEmpty()) {
-            _ui.update { it.copy(selectedCode = "", expandRegional = false) }
-            if (cur.activeTab == NivaTab.EXPLORE && cur.searchQuery.isBlank()) triggerLocalSearch()
-            return true
-        }
         if (cur.activeTab != NivaTab.THALI) {
             _ui.update { it.copy(activeTab = NivaTab.THALI) }
             return true
@@ -796,10 +790,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Search (Offline + Live On-The-Fly USDA & Open Food Facts India) ---
     fun setSearchQuery(q: String) {
-        _ui.update { s ->
-            val inFullScreenSearch = s.activeTab == NivaTab.EXPLORE && s.selectedCode.isEmpty() && s.subRoute == SubRoute.NONE && !s.recipePickerMode
-            s.copy(searchQuery = q, searchExpanded = if (inFullScreenSearch) false else true)
-        }
+        _ui.update { it.copy(searchQuery = q) }
         triggerLocalSearch(debounceMs = if (q.isNotBlank()) 130L else 0L)
         triggerOnlineSearchIfNeeded()
     }
@@ -1009,7 +1000,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (_ui.value.isLookingUpBarcode) return
         val pickForRecipe = _ui.value.recipePickerMode
-        _ui.update { it.copy(isLookingUpBarcode = true, searchExpanded = false, recipePickerMode = false) }
+        _ui.update { it.copy(isLookingUpBarcode = true, recipePickerMode = false) }
         viewModelScope.launch {
             try {
                 val found = OnlineFoodSearchService.lookupBarcode(clean)
@@ -1042,39 +1033,18 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         addToThali(food.code, grams)
     }
 
-    fun setSearchExpanded(expanded: Boolean) {
-        if (expanded && !_ui.value.recipePickerMode) {
-            val cur = _ui.value
-            if (cur.activeTab != NivaTab.EXPLORE || cur.selectedCode.isNotEmpty() || cur.subRoute != SubRoute.NONE) {
-                pushNavSnapshot(cur)
-            }
-            _ui.update {
-                it.copy(
-                    activeTab = NivaTab.EXPLORE,
-                    subRoute = SubRoute.NONE,
-                    selectedCode = "",
-                    searchExpanded = false,
-                    recipePickerMode = false
-                )
-            }
-            triggerLocalSearch()
-            return
-        }
-        _ui.update { it.copy(searchExpanded = expanded, recipePickerMode = if (expanded) it.recipePickerMode else false) }
-    }
-
     fun openRecipeIngredientPicker() {
         onlineSearchJob?.cancel()
         _ui.update {
             it.copy(
                 searchQuery = "",
-                searchExpanded = true,
                 recipePickerMode = true,
                 onlineResults = emptyList(),
                 isSearchingOnline = false,
                 onlineError = null
             )
         }
+        if (_ui.value.localSearchResults.isEmpty()) triggerLocalSearch()
     }
 
     fun pickRecipeIngredient(food: FoodItem) {
@@ -1085,7 +1055,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 pendingRecipeIngredient = food,
-                searchExpanded = false,
                 recipePickerMode = false,
                 searchQuery = "",
                 onlineResults = emptyList(),
@@ -1100,13 +1069,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSearchDietFilter(diet: String) {
-        _ui.update { it.copy(searchDietFilter = diet) }
-        triggerLocalSearch()
-    }
-
-    fun clearSearch() {
-        onlineSearchJob?.cancel()
-        _ui.update { it.copy(searchQuery = "", searchExpanded = false, recipePickerMode = false, onlineResults = emptyList(), isSearchingOnline = false, onlineError = null) }
+        val src = _ui.value.searchSource
+        if (src == "packaged" || src == "supplements") {
+            _ui.update { it.copy(searchDietFilter = diet) }
+        } else {
+            triggerLocalSearch(debounceMs = 0L, overrideDiet = diet)
+        }
     }
 
     // --- Appearance ---
@@ -1140,7 +1108,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 selectedCode = code,
                 grams = g,
                 activeMealSlot = targetMeal,
-                searchExpanded = false,
                 recipePickerMode = false,
                 expandRegional = false
             )
@@ -1161,10 +1128,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleHideZeros() {
         _ui.update { it.copy(hideZeros = !it.hideZeros) }
-    }
-
-    fun toggleExpandRegional() {
-        _ui.update { it.copy(expandRegional = !it.expandRegional) }
     }
 
     fun toggleChapter(chapterId: String, isDetail: Boolean = false) {
@@ -1268,6 +1231,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Thali CRUD + Meal Slots + Reorder + Swipe Undo ---
     fun setActiveMealSlot(slot: MealSlot) {
+        val cur = _ui.value
+        if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isEmpty() && cur.searchQuery.isBlank() && cur.searchSource != "packaged" && cur.searchSource != "supplements") {
+            triggerLocalSearch(debounceMs = 0L, overrideMealSlot = slot)
+            return
+        }
         _ui.update { s ->
             val existingInSlot = s.thali.firstOrNull { it.code == s.selectedCode && it.meal == slot.id }
             if (existingInSlot != null && s.activeTab == NivaTab.EXPLORE) {
@@ -1275,10 +1243,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 s.copy(activeMealSlot = slot)
             }
-        }
-        val cur = _ui.value
-        if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isEmpty() && cur.searchQuery.isBlank()) {
-            triggerLocalSearch()
         }
     }
 
@@ -1293,11 +1257,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 activeTab = NivaTab.EXPLORE,
                 subRoute = SubRoute.NONE,
                 selectedCode = "",
-                searchExpanded = false,
                 recipePickerMode = false
             )
         }
-        triggerLocalSearch()
+        triggerLocalSearch(debounceMs = 0L, overrideMealSlot = slot)
     }
 
     fun addToThali(code: String, grams: Int, meal: MealSlot = _ui.value.activeMealSlot) {
@@ -1348,36 +1311,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             persistedList = list
             val nextLastGrams = HashMap(s.lastGramsByCode).apply { put(code, clamped) }
             recomputeThaliMetrics(s.copy(thali = list, lastGramsByCode = nextLastGrams))
-        }
-        val dIso = persistedDate
-        val dList = persistedList
-        if (dIso != null && dList != null) {
-            repo.saveThaliForDate(dIso, dList)
-            scheduleAutoDriveSync()
-        }
-    }
-
-    fun stepThaliItem(code: String, delta: Int, meal: String? = null) {
-        val cur = _ui.value.thali.firstOrNull { it.code == code && (meal == null || it.meal == meal) } ?: return
-        val next = (cur.grams + delta).coerceIn(1, 2000)
-        setThaliItemGrams(code, next, cur.meal)
-    }
-
-    fun moveThaliItem(fromIndex: Int, toIndex: Int) {
-        var persistedDate: String? = null
-        var persistedList: List<ThaliEntry>? = null
-        _ui.update { s ->
-            if (fromIndex !in s.thali.indices || toIndex !in s.thali.indices || fromIndex == toIndex) {
-                persistedDate = null
-                persistedList = null
-                return@update s
-            }
-            val list = s.thali.toMutableList()
-            val moved = list.removeAt(fromIndex)
-            list.add(toIndex, moved)
-            persistedDate = s.selectedDateIso
-            persistedList = list
-            s.copy(thali = list)
         }
         val dIso = persistedDate
         val dList = persistedList
@@ -1529,34 +1462,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Custom Foods ---
 
-    fun openCustomEditorWithCopy(food: FoodItem) {
-        val cur = _ui.value
-        if (cur.subRoute != SubRoute.CUSTOM || cur.selectedCode.isNotEmpty()) pushNavSnapshot(cur)
-        _ui.update {
-            it.copy(
-                customEditSeed = food,
-                customEditingCode = null,
-                subRoute = SubRoute.CUSTOM,
-                selectedCode = "",
-                searchExpanded = false
-            )
-        }
-    }
-
-    fun openCustomEditorForEdit(food: FoodItem) {
-        val cur = _ui.value
-        if (cur.subRoute != SubRoute.CUSTOM || cur.selectedCode.isNotEmpty()) pushNavSnapshot(cur)
-        _ui.update {
-            it.copy(
-                customEditSeed = food,
-                customEditingCode = food.code,
-                subRoute = SubRoute.CUSTOM,
-                selectedCode = "",
-                searchExpanded = false
-            )
-        }
-    }
-
     fun clearCustomEditSeed() {
         _ui.update { it.copy(customEditSeed = null, customEditingCode = null) }
     }
@@ -1617,85 +1522,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     customEditSeed = null,
                     customEditingCode = null,
                     snackMessage = if (existingCode != null) "Updated $cleanName" else "Saved $cleanName",
-                    snackHasUndo = false
-                )
-            )
-        }
-        persistedCustom?.let { repo.saveCustomFoods(it) }
-        val dIso = persistedDate
-        val dThali = persistedThali
-        if (dIso != null && dThali != null) repo.saveThaliForDate(dIso, dThali)
-        if (persistedCustom != null) scheduleAutoDriveSync()
-        triggerLocalSearch()
-    }
-
-    fun addCustomFood(
-        name: String,
-        servingGrams: Int,
-        kcalPerServing: Double?,
-        proteinG: Double,
-        carbsG: Double,
-        fatG: Double,
-        fiberG: Double,
-        calciumMg: Double,
-        ironMg: Double,
-        vitCMg: Double,
-        addToThaliNow: Boolean
-    ) {
-        val cleanName = name.trim()
-        if (cleanName.isEmpty()) return
-        val serv = servingGrams.coerceIn(1, 1000)
-        val scaleTo100 = 100.0 / serv.toDouble()
-        val computedKcal = kcalPerServing ?: (proteinG * 4.0 + carbsG * 4.0 + fatG * 9.0)
-
-        val code = nextCustomFoodCode()
-        val values = HashMap<String, Double>()
-        if (computedKcal > 0) values["enerc"] = computedKcal * 4.184 * scaleTo100
-        if (proteinG > 0) values["protcnt"] = proteinG * scaleTo100
-        if (carbsG > 0) values["choavldf"] = carbsG * scaleTo100
-        if (fatG > 0) values["fatce"] = fatG * scaleTo100
-        if (fiberG > 0) values["fibtg"] = fiberG * scaleTo100
-        if (calciumMg > 0) values["ca"] = (calciumMg / 1000.0) * scaleTo100
-        if (ironMg > 0) values["fe"] = (ironMg / 1000.0) * scaleTo100
-        if (vitCMg > 0) values["vitc"] = (vitCMg / 1000.0) * scaleTo100
-
-        val item = FoodItem(
-            code = code,
-            name = cleanName,
-            scientificName = "Custom (${serv}g serving)",
-            localNames = "",
-            groupName = "My Custom Foods",
-            regions = 0,
-            tags = "vegetarian veg",
-            values = values,
-            errors = emptyMap(),
-            defaultGrams = serv
-        )
-
-        var persistedCustom: List<FoodItem>? = null
-        var persistedDate: String? = null
-        var persistedThali: List<ThaliEntry>? = null
-
-        _ui.update { s ->
-            val nextCustom = listOf(item) + s.customFoods
-            val merged = buildList {
-                addAll(nextCustom)
-                addAll(s.cachedOnlineFoods)
-                s.db?.foods?.let { addAll(it) }
-            }
-            val nextThali = if (addToThaliNow && s.thali.none { it.code == code && it.meal == s.activeMealSlot.id }) {
-                s.thali + ThaliEntry(code, serv, meal = s.activeMealSlot.id)
-            } else s.thali
-            persistedCustom = nextCustom
-            persistedDate = if (addToThaliNow) s.selectedDateIso else null
-            persistedThali = if (addToThaliNow) nextThali else null
-            recomputeThaliMetrics(
-                s.copy(
-                    customFoods = nextCustom,
-                    allFoods = merged,
-                    foodsByCode = mergeLookup(s.foodsByCode, merged),
-                    thali = nextThali,
-                    snackMessage = "Saved \"$cleanName\"",
                     snackHasUndo = false
                 )
             )
@@ -2058,40 +1884,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         isSavingLocalBackup = false,
                         snackMessage = if (silent) it.snackMessage else "Couldn't write to backup folder — pick folder again",
-                        snackHasUndo = false
-                    )
-                }
-            }
-        }
-    }
-
-    fun restoreLocalFolderBackup() {
-        val uriStr = _ui.value.localBackupFolderUri ?: return
-        if (_ui.value.isSavingLocalBackup) return
-        _ui.update { it.copy(isSavingLocalBackup = true) }
-        viewModelScope.launch {
-            val raw = try {
-                LocalFolderBackupService.readBackup(getApplication<Application>(), Uri.parse(uriStr))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (raw.isNullOrBlank()) {
-                _ui.update {
-                    it.copy(
-                        isSavingLocalBackup = false,
-                        snackMessage = "No backup file found in that folder",
-                        snackHasUndo = false
-                    )
-                }
-            } else {
-                val ok = importFullBackupJson(raw)
-                _ui.update {
-                    it.copy(
-                        isSavingLocalBackup = false,
-                        loggedDaysCount = repo.countLoggedDays(),
-                        snackMessage = if (ok) "Restored backup from ${_ui.value.localBackupFolderName ?: "folder"}" else "Backup file was invalid",
                         snackHasUndo = false
                     )
                 }
@@ -2493,19 +2285,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun buildShareSummaryText(): String {
-        val s = _ui.value
-        val t = IfctMath.effectiveTargets(s.profileKey, s.bodyProfile)
-        val kcal = ((s.thaliTotals["enerc"] ?: 0.0) / 4.184).roundToInt()
-        val p = String.format(Locale.US, "%.1f", s.thaliTotals["protcnt"] ?: 0.0)
-        val c = String.format(Locale.US, "%.1f", s.thaliTotals["choavldf"] ?: 0.0)
-        val f = String.format(Locale.US, "%.1f", s.thaliTotals["fatce"] ?: 0.0)
-        val items = s.thali.mapNotNull { e ->
-            s.foodsByCode[e.code]?.let { "• ${it.name} (${IfctMath.formatQuantity(it, e.grams)})" }
-        }.joinToString("\n")
-        return "My Daily Intake (${s.selectedDateLabel}, Niva)\n$kcal / ${t.kcalTarget} kcal  P ${p}g  C ${c}g  F ${f}g\nMicronutrients: ${s.microsMetCount}/${IfctConstants.CORE_MICROS.size} ≥ 100%\n\n$items"
-    }
-
     fun consumeSnack() {
         _ui.update { it.copy(snackMessage = null, snackHasUndo = false) }
     }
@@ -2538,19 +2317,25 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { s -> s.copy(foodsByCode = s.foodsByCode + (food.code to food)) }
     }
 
-    private fun triggerLocalSearch(debounceMs: Long = 0L, overrideSource: String? = null) {
+    private fun triggerLocalSearch(
+        debounceMs: Long = 0L,
+        overrideSource: String? = null,
+        overrideMealSlot: MealSlot? = null,
+        overrideDiet: String? = null
+    ) {
         localSearchJob?.cancel()
         val cur = _ui.value
         val src = overrideSource ?: cur.searchSource
+        val mealSlot = overrideMealSlot ?: cur.activeMealSlot
+        val diet = overrideDiet ?: cur.searchDietFilter
         if (src == "packaged" || src == "supplements") {
-            _ui.update { it.copy(localSearchResults = emptyList()) }
+            _ui.update { it.copy(searchSource = src, activeMealSlot = mealSlot, searchDietFilter = diet, localSearchResults = emptyList()) }
             return
         }
         val query = cur.searchQuery
-        val diet = cur.searchDietFilter
         val custom = cur.customFoods
         val cached = cur.cachedOnlineFoods
-        val activeMealId = cur.activeMealSlot.id
+        val activeMealId = mealSlot.id
         if (src == "custom") {
             localSearchJob = viewModelScope.launch {
                 if (debounceMs > 0L) delay(debounceMs)
@@ -2564,6 +2349,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update {
                     it.copy(
                         searchSource = src,
+                        activeMealSlot = mealSlot,
+                        searchDietFilter = diet,
                         onlineError = if (overrideSource != null) null else it.onlineError,
                         localSearchResults = ranked
                     )
@@ -2643,6 +2430,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 val mergedFoods = if (hydrated.isNotEmpty()) HashMap(s.foodsByCode).apply { putAll(hydrated) } else s.foodsByCode
                 s.copy(
                     searchSource = src,
+                    activeMealSlot = mealSlot,
+                    searchDietFilter = diet,
                     onlineError = if (overrideSource != null) null else s.onlineError,
                     foodsByCode = mergedFoods,
                     lastGramsByCode = refreshedLastGrams ?: s.lastGramsByCode,

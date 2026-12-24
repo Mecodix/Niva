@@ -441,32 +441,5 @@ class NivaCatalogDb(private val context: Context) {
         private const val ASSET_NAME = "niva_catalog.db"
         private const val KEY_ASSET_VER = "catalog_asset_ver"
         private const val ASSET_SCHEMA_VERSION = 1
-
-        private val NON_WHOLE_USDA_GROUP_NAMES = setOf(
-            "baby foods",
-            "fast foods",
-            "restaurant foods",
-            "breakfast cereals",
-            "snacks",
-            "sweets",
-            "beverages",
-            "baked products",
-            "meals, entrees, and side dishes",
-            "soups, sauces, and gravies",
-            "sausages and luncheon meats",
-            "spices and herbs",
-            "american indian/alaska native foods"
-        )
-
-        fun isNonWholeUsdaGroup(groupName: String): Boolean {
-            val canonical = groupName
-                .trim()
-                .removePrefix("USDA")
-                .trim(' ', '\u00B7', '-', '\u2013', ':')
-                .lowercase(Locale.US)
-            return canonical in NON_WHOLE_USDA_GROUP_NAMES
-        }
-
-        val NON_WHOLE_USDA_GROUPS = NON_WHOLE_USDA_GROUP_NAMES.map { "USDA · $it" }.toSet()
     }
 }

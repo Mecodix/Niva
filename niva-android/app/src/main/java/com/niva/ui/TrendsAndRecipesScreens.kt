@@ -805,7 +805,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
         showEditor = true
     }
 
-    BackHandler(enabled = showEditor && !ui.searchExpanded) {
+    BackHandler(enabled = showEditor && !ui.recipePickerMode) {
         focusManager.clearFocus()
         showEditor = false
     }

@@ -190,7 +190,7 @@ fun NivaAppRoot(
         }
     }
 
-    val canNavigateBack = showBarcodeScanner || ui.searchExpanded || ui.showAppearanceSheet || ui.subRoute != SubRoute.NONE || ui.selectedCode.isNotEmpty() || ui.activeTab != NivaTab.THALI
+    val canNavigateBack = showBarcodeScanner || ui.recipePickerMode || ui.showAppearanceSheet || ui.subRoute != SubRoute.NONE || ui.selectedCode.isNotEmpty() || ui.activeTab != NivaTab.THALI
     BackHandler(enabled = canNavigateBack) {
         focusManager.clearFocus()
         if (showBarcodeScanner) {
@@ -214,7 +214,7 @@ fun NivaAppRoot(
                 Box(modifier = Modifier.fillMaxSize()) {
                     var dockScrollVisible by remember { mutableStateOf(true) }
                     val scrollAccum = remember { floatArrayOf(0f) }
-                    LaunchedEffect(ui.activeTab, ui.subRoute, ui.searchExpanded, ui.selectedCode) {
+                    LaunchedEffect(ui.activeTab, ui.subRoute, ui.recipePickerMode, ui.selectedCode) {
                         dockScrollVisible = true
                         scrollAccum[0] = 0f
                     }
@@ -340,14 +340,14 @@ fun NivaAppRoot(
                                         indication = null
                                     ) {}
                             ) {
-                                ActiveSearchOverlayBar(
+                                SearchInputBar(
                                     ui = ui,
                                     vm = vm,
                                     onScanBarcode = launchBarcodeScan,
                                     autoFocus = false
                                 )
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
+                                    SearchFoodList(ui = ui, vm = vm)
                                 }
                             }
 
@@ -374,7 +374,7 @@ fun NivaAppRoot(
 
                     // Bottom soft gradient fade + Sleek Micro-Animated Floating Dock
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = ui.subRoute == SubRoute.NONE && activeDetailCode.isEmpty() && !ui.searchExpanded && dockScrollVisible,
+                        visible = ui.subRoute == SubRoute.NONE && activeDetailCode.isEmpty() && !ui.recipePickerMode && dockScrollVisible,
                         enter = fadeIn(tween(200, easing = NivaEasing)) + slideInVertically(tween(220, easing = NivaEasing)) { it / 2 },
                         exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 },
                         modifier = Modifier.align(Alignment.BottomCenter).zIndex(5f)
@@ -465,47 +465,32 @@ fun NivaAppRoot(
                         }
                     }
 
-                    // Smooth Spotlight-style Search Overlay (works over Layer 0 AND over Recipe Builder in ingredient-picker mode)
-                    val searchOverlayVisible = ui.searchExpanded && (ui.subRoute == SubRoute.NONE || ui.recipePickerMode)
+                    // Full-screen Ingredient Picker sheet when adding ingredients in Recipe Builder
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = searchOverlayVisible,
-                        enter = fadeIn(tween(220, easing = NivaEasing)),
-                        exit = fadeOut(tween(250, easing = FastOutSlowInEasing)),
+                        visible = ui.recipePickerMode,
+                        enter = slideInHorizontally(spring(dampingRatio = 1.0f, stiffness = 420f)) { it },
+                        exit = slideOutHorizontally(spring(dampingRatio = 1.0f, stiffness = 480f)) { it },
                         modifier = Modifier.fillMaxSize().zIndex(20f)
                     ) {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(p.bg.copy(alpha = 0.88f))
+                                .background(p.bg)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
-                                ) {
-                                    focusManager.clearFocus()
-                                    vm.setSearchExpanded(false)
-                                }
-                        )
-                    }
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = searchOverlayVisible,
-                        enter = fadeIn(tween(210, easing = NivaEasing)) +
-                            slideInVertically(spring(dampingRatio = 0.84f, stiffness = 420f)) { -36 } +
-                            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)),
-                        exit = fadeOut(tween(220, easing = FastOutSlowInEasing)) +
-                            slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { -56 } +
-                            scaleOut(targetScale = 0.94f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
-                        modifier = Modifier.fillMaxWidth().zIndex(21f)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            ActiveSearchOverlayBar(ui = ui, vm = vm, onScanBarcode = launchBarcodeScan)
-                            FloatingSearchDropdown(ui = ui, vm = vm)
+                                ) {}
+                        ) {
+                            SearchInputBar(ui = ui, vm = vm, onScanBarcode = launchBarcodeScan, autoFocus = true)
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                SearchFoodList(ui = ui, vm = vm)
+                            }
                         }
                     }
 
                     NivaSnackbarOverlay(
                         snackState = snackState,
-                        dockVisible = !isOverlayOpen && !ui.searchExpanded && dockScrollVisible,
+                        dockVisible = !isOverlayOpen && !ui.recipePickerMode && dockScrollVisible,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .zIndex(25f)
@@ -690,9 +675,9 @@ private fun LogDateHeaderBar(ui: NivaUiState, vm: NivaViewModel) {
     }
 }
 
-/** Active Spotlight Search Input Bar shown inside the smooth search overlay. */
+/** Search Input Bar for the Foods tab and Recipe Ingredient Picker. */
 @Composable
-private fun ActiveSearchOverlayBar(
+private fun SearchInputBar(
     ui: NivaUiState,
     vm: NivaViewModel,
     onScanBarcode: () -> Unit,
@@ -864,15 +849,11 @@ private fun ActiveSearchOverlayBar(
     }
 }
 
-/**
- * Sleek Floating Rounded Search Dropdown — zero extra inner border below filter strip;
- * rows scroll cleanly flush into the rounded edges!
- */
+/** Full-screen Foods Search & Recents list with zero-flash Frame-0 GPU transitions. */
 @Composable
-private fun FloatingSearchDropdown(
+private fun SearchFoodList(
     ui: NivaUiState,
-    vm: NivaViewModel,
-    fullScreen: Boolean = false
+    vm: NivaViewModel
 ) {
     val p = LocalNivaPalette.current
     val haptic = LocalHapticFeedback.current
@@ -882,19 +863,14 @@ private fun FloatingSearchDropdown(
 
     val localResults: List<FoodItem> = if (isLiveSource) emptyList() else ui.localSearchResults
 
-    val shape = RoundedCornerShape(16.dp)
-    val listBottomPad = if (fullScreen) 116.dp else 8.dp
-    val rowPadH = if (fullScreen) 20.dp else 14.dp
+    val listBottomPad = if (ui.recipePickerMode) 28.dp else 116.dp
+    val rowPadH = 20.dp
     val mainListState = rememberLazyListState()
     val dsldListState = rememberLazyListState()
-    val topMainCode = if (ui.searchSource == "packaged") ui.onlineResults.firstOrNull()?.code else localResults.firstOrNull()?.code
-    val topDsldId = ui.dsldResults.firstOrNull()?.id
-    LaunchedEffect(ui.searchQuery, ui.searchSource, ui.searchDietFilter, topMainCode) {
+    LaunchedEffect(ui.searchQuery) {
         if (mainListState.firstVisibleItemIndex != 0 || mainListState.firstVisibleItemScrollOffset != 0) {
             mainListState.scrollToItem(0)
         }
-    }
-    LaunchedEffect(ui.searchQuery, ui.searchSource, topDsldId) {
         if (dsldListState.firstVisibleItemIndex != 0 || dsldListState.firstVisibleItemScrollOffset != 0) {
             dsldListState.scrollToItem(0)
         }
@@ -907,38 +883,31 @@ private fun FloatingSearchDropdown(
             }
     }
 
-    // Single-list GPU entrance glide when switching databases (0 extra LazyColumns, 0 recompositions!)
-    val listAlpha = remember { Animatable(1f) }
-    val listOffsetY = remember { Animatable(0f) }
+    // Frame-0 keyed GPU entrance glide on database / meal / diet change (0 one-frame flash, 0 extra LazyColumns!)
     val sourceGlidePx = with(LocalDensity.current) { 10.dp.toPx() }
-    var lastAnimatedSource by remember { mutableStateOf(ui.searchSource) }
-    LaunchedEffect(ui.searchSource) {
-        if (ui.searchSource != lastAnimatedSource) {
-            lastAnimatedSource = ui.searchSource
-            listAlpha.snapTo(0.32f)
-            listOffsetY.snapTo(sourceGlidePx)
-            launch { listAlpha.animateTo(1f, tween(190, easing = FastOutSlowInEasing)) }
+    val listTransitionKey = "${ui.searchSource}|${ui.activeMealSlot.id}|${ui.searchDietFilter}"
+    var hasMountedOnce by remember { mutableStateOf(false) }
+    val listAlpha = remember(listTransitionKey) { Animatable(if (hasMountedOnce) 0f else 1f) }
+    val listOffsetY = remember(listTransitionKey) { Animatable(if (hasMountedOnce) sourceGlidePx else 0f) }
+    LaunchedEffect(listTransitionKey) {
+        if (!hasMountedOnce) {
+            hasMountedOnce = true
+        } else {
+            if (mainListState.firstVisibleItemIndex != 0 || mainListState.firstVisibleItemScrollOffset != 0) {
+                mainListState.scrollToItem(0)
+            }
+            if (dsldListState.firstVisibleItemIndex != 0 || dsldListState.firstVisibleItemScrollOffset != 0) {
+                dsldListState.scrollToItem(0)
+            }
+            launch { listAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
             launch { listOffsetY.animateTo(0f, spring(dampingRatio = 1.0f, stiffness = 460f)) }
         }
     }
 
     Column(
-        modifier = if (fullScreen) {
-            Modifier
-                .fillMaxSize()
-                .background(p.bg)
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .heightIn(max = 480.dp)
-                .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                .clip(shape)
-                .background(p.tonal1)
-                .border(0.75.dp, p.hairline, shape)
-                .animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f))
-                .clickable(enabled = false) {}
-        }
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.bg)
     ) {
         // Unified Single-Row Filter Strip: compact Meal pill (left) + scrollable Source pills (right)
         var showMealMenu by remember { mutableStateOf(false) }
@@ -1076,7 +1045,7 @@ private fun FloatingSearchDropdown(
                         .align(Alignment.CenterEnd)
                         .width(26.dp)
                         .height(34.dp)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, if (fullScreen) p.bg else p.tonal1)))
+                        .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
                 )
             }
         }
@@ -1141,7 +1110,9 @@ private fun FloatingSearchDropdown(
                 } else {
                     LazyColumn(
                         state = dsldListState,
-                        modifier = (if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth())
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
                             .graphicsLayer {
                                 alpha = listAlpha.value
                                 translationY = listOffsetY.value
@@ -1274,14 +1245,16 @@ private fun FloatingSearchDropdown(
                     }
                     LazyColumn(
                         state = mainListState,
-                        modifier = (if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth())
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
                             .graphicsLayer {
                                 alpha = listAlpha.value
                                 translationY = listOffsetY.value
                             },
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
-                        if (fullScreen && ui.searchQuery.isBlank() && ui.searchSource != "packaged" && ui.searchSource != "supplements") {
+                        if (ui.searchQuery.isBlank() && ui.searchSource != "packaged" && ui.searchSource != "supplements") {
                             item(key = "srch_recent_hdr", contentType = "section_hdr") {
                                 Text(
                                     text = "RECENT & FREQUENT",
@@ -1575,14 +1548,24 @@ private fun SearchFoodRow(
                     )
                 }
             }
+            val pillBg by animateColorAsState(
+                targetValue = if (isLogged) p.good.copy(alpha = 0.14f) else p.tonal1,
+                animationSpec = tween(160),
+                label = "srchPillBg"
+            )
+            val pillBorder by animateColorAsState(
+                targetValue = if (isLogged) p.good.copy(alpha = 0.35f) else p.hairline,
+                animationSpec = tween(160),
+                label = "srchPillBorder"
+            )
             Box(
                 modifier = Modifier
                     .height(29.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (isLogged) p.good.copy(alpha = 0.14f) else p.tonal1)
+                    .background(pillBg)
                     .border(
                         width = 0.75.dp,
-                        color = if (isLogged) p.good.copy(alpha = 0.35f) else p.hairline,
+                        color = pillBorder,
                         shape = RoundedCornerShape(50)
                     )
                     .clickable(onClick = onQuickAdd)

@@ -228,8 +228,7 @@ fun ThaliDetailScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(p.acc)
                             .clickable {
-                                vm.navigateBack()
-                                vm.setSearchExpanded(true)
+                                vm.selectTab(NivaTab.EXPLORE)
                             }
                             .padding(horizontal = 22.dp),
                         contentAlignment = Alignment.Center
@@ -1982,81 +1981,6 @@ private val VITAMIN_SUBCOMPONENTS = setOf(
     "tocpha", "tocphb", "tocphg", "tocphd",
     "toctra", "toctrb", "toctrg", "toctrd"
 )
-
-/** Sleek, self-explanatory "Hide zero values" toggle pill with animated tick checkbox. */
-@Composable
-fun HideZeroTogglePill(
-    hideZeros: Boolean,
-    onToggle: () -> Unit
-) {
-    val p = LocalNivaPalette.current
-    val bgColor by animateColorAsState(
-        targetValue = if (hideZeros) p.acc.copy(alpha = 0.14f) else p.tonal1,
-        animationSpec = tween(180),
-        label = "hzBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (hideZeros) p.acc.copy(alpha = 0.45f) else p.hairline,
-        animationSpec = tween(180),
-        label = "hzBorder"
-    )
-    val boxColor by animateColorAsState(
-        targetValue = if (hideZeros) p.acc else Color.Transparent,
-        animationSpec = tween(180),
-        label = "hzBox"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (hideZeros) p.ink else p.inkSub,
-        animationSpec = tween(180),
-        label = "hzText"
-    )
-
-    Row(
-        modifier = Modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(bgColor)
-            .border(0.75.dp, borderColor, RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(16.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(boxColor)
-                .border(
-                    width = if (hideZeros) 0.dp else 1.25.dp,
-                    color = if (hideZeros) Color.Transparent else p.inkDim.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(5.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = hideZeros,
-                enter = fadeIn(tween(150)),
-                exit = fadeOut(tween(120))
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = p.accInk,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
-        }
-        Text(
-            text = "Hide zero values",
-            fontFamily = NivaFonts.Manrope,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.5.sp,
-            color = textColor,
-            maxLines = 1
-        )
-    }
-}
 
 /** Compact fixed-width spring-sliding 2-segment toggle (Active | All) — zero width jumping or flashing! */
 @Composable
