@@ -758,7 +758,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (cur.selectedCode.isNotEmpty()) {
             _ui.update { it.copy(selectedCode = "", expandRegional = false) }
-            if (cur.subRoute == SubRoute.NONE && cur.activeTab == NivaTab.EXPLORE && cur.searchQuery.isBlank()) triggerLocalSearch()
             return true
         }
         if (navBackStack.isNotEmpty()) {
@@ -1149,12 +1148,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val existingInThali = cur.thali.firstOrNull { it.code == code && it.meal == targetMeal.id }
             ?: cur.thali.firstOrNull { it.code == code }
         val g = customGrams ?: existingInThali?.grams ?: cur.lastGramsByCode[code] ?: IfctMath.realisticServingGrams(food)
-        val updatedRecent = (listOf(code) + cur.recentFoodCodes.filter { it != code }).take(15)
-        repo.saveRecentFoodCodes(updatedRecent)
         _ui.update {
             it.copy(
                 selectedCode = code,
-                recentFoodCodes = updatedRecent,
                 grams = g,
                 activeMealSlot = targetMeal,
                 searchExpanded = false,
@@ -1336,7 +1332,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             persistedDate = s.selectedDateIso
             persistedList = list
             val nextLastGrams = HashMap(s.lastGramsByCode).apply { put(code, clamped) }
-            recomputeThaliMetrics(s.copy(thali = list, lastGramsByCode = nextLastGrams, snackMessage = msg, snackHasUndo = false))
+            val updatedRecent = (listOf(code) + s.recentFoodCodes.filter { it != code }).take(15)
+            repo.saveRecentFoodCodes(updatedRecent)
+            recomputeThaliMetrics(s.copy(thali = list, lastGramsByCode = nextLastGrams, recentFoodCodes = updatedRecent, snackMessage = msg, snackHasUndo = false))
         }
         val dIso = persistedDate
         val dList = persistedList

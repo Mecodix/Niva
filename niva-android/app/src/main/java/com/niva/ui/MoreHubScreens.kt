@@ -42,6 +42,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -1990,7 +1991,7 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
         itemsIndexed(ranked, key = { _, pair -> "lb_${ui.leaderBasis}_${pair.first.code}" }) { idx, (food, v) ->
             val fmt = IfctMath.formatNutrient(ui.leaderNutrient, v, meta, ui.useKcal)
             val kcal100 = (IfctMath.effectiveEnergyKjPer100(food) / 4.184).roundToInt()
-            val relFrac by animateFloatAsState(
+            val relFracState = animateFloatAsState(
                 targetValue = (v / maxScore).toFloat().coerceIn(0.04f, 1f),
                 animationSpec = tween(220, easing = FastOutSlowInEasing),
                 label = "lbBar_${food.code}"
@@ -2054,8 +2055,12 @@ fun LeaderboardScreen(ui: NivaUiState, vm: NivaViewModel) {
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(relFrac)
+                                .fillMaxWidth()
                                 .height(3.dp)
+                                .graphicsLayer {
+                                    scaleX = relFracState.value
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                }
                                 .clip(RoundedCornerShape(50))
                                 .background(if (idx < 3) p.acc else p.acc.copy(alpha = 0.42f))
                         )

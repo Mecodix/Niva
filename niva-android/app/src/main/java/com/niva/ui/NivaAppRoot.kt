@@ -246,20 +246,16 @@ fun NivaAppRoot(
                     if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
                     val isOverlayOpen = ui.subRoute != SubRoute.NONE || activeDetailCode.isNotEmpty()
 
-                    // Deferred State<Float> reads — read ONLY inside graphicsLayer (draw phase -> zero recompositions!)
-                    val bgScaleState = animateFloatAsState(
-                        targetValue = if (isOverlayOpen) 0.96f else 1f,
-                        animationSpec = tween(240, easing = NivaEasing),
-                        label = "rootParallaxScale"
-                    )
+                    // Calm, low-amplitude GPU parallax (pure translationX + subtle alpha, ZERO scale resampling!)
+                    val parallaxPx = with(LocalDensity.current) { 20.dp.toPx() }
                     val bgAlphaState = animateFloatAsState(
-                        targetValue = if (isOverlayOpen) 0.56f else 1f,
-                        animationSpec = tween(240, easing = NivaEasing),
+                        targetValue = if (isOverlayOpen) 0.86f else 1f,
+                        animationSpec = spring(dampingRatio = 1.0f, stiffness = 440f),
                         label = "rootParallaxAlpha"
                     )
                     val bgShiftXState = animateFloatAsState(
-                        targetValue = if (isOverlayOpen) -36f else 0f,
-                        animationSpec = tween(240, easing = NivaEasing),
+                        targetValue = if (isOverlayOpen) -parallaxPx else 0f,
+                        animationSpec = spring(dampingRatio = 1.0f, stiffness = 440f),
                         label = "rootParallaxShift"
                     )
                     // LAYER 0: Root Tabs with Scoped Per-Tab Headers (zero clutter!)
@@ -267,9 +263,6 @@ fun NivaAppRoot(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val s = bgScaleState.value
-                                scaleX = s
-                                scaleY = s
                                 alpha = bgAlphaState.value
                                 translationX = bgShiftXState.value
                             }
@@ -284,29 +277,27 @@ fun NivaAppRoot(
                             NivaTab.EXPLORE -> 1
                             NivaTab.MORE -> 2
                         }
-                        val slidePx = with(LocalDensity.current) { 44.dp.toPx() }
-                        val tabAlphaSpec = if (isOverlayOpen) snap<Float>() else tween<Float>(220, easing = NivaEasing)
-                        val tabSpringSpec = if (isOverlayOpen) snap<Float>() else tween<Float>(240, easing = NivaEasing)
+                        // Whisper-subtle 12dp tab cross-glide (no scaling blur, critically-damped spring)
+                        val slidePx = with(LocalDensity.current) { 12.dp.toPx() }
+                        val tabAlphaSpec = if (isOverlayOpen) snap<Float>() else tween<Float>(170, easing = FastOutSlowInEasing)
+                        val tabGlideSpec = if (isOverlayOpen) snap<Float>() else spring<Float>(dampingRatio = 1.0f, stiffness = 520f)
 
                         val logAlphaState = animateFloatAsState(if (logActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaLog")
-                        val logScaleState = animateFloatAsState(if (logActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleLog")
-                        val logTxState = animateFloatAsState(if (logActive) 0f else -slidePx * 0.75f, tabSpringSpec, label = "tabTxLog")
+                        val logTxState = animateFloatAsState(if (logActive) 0f else -slidePx, tabGlideSpec, label = "tabTxLog")
 
                         val expAlphaState = animateFloatAsState(if (exploreActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaExp")
-                        val expScaleState = animateFloatAsState(if (exploreActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleExp")
                         val expTxState = animateFloatAsState(
                             when {
                                 exploreActive -> 0f
                                 activeTabIdx < 1 -> slidePx
-                                else -> -slidePx * 0.75f
+                                else -> -slidePx
                             },
-                            tabSpringSpec,
+                            tabGlideSpec,
                             label = "tabTxExp"
                         )
 
                         val moreAlphaState = animateFloatAsState(if (moreActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaMore")
-                        val moreScaleState = animateFloatAsState(if (moreActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleMore")
-                        val moreTxState = animateFloatAsState(if (moreActive) 0f else slidePx, tabSpringSpec, label = "tabTxMore")
+                        val moreTxState = animateFloatAsState(if (moreActive) 0f else slidePx, tabGlideSpec, label = "tabTxMore")
 
                         val showLog by remember(logActive) { derivedStateOf { logActive || logAlphaState.value > 0.01f } }
                         val showExplore by remember(exploreActive) { derivedStateOf { exploreActive || expAlphaState.value > 0.01f } }
@@ -321,9 +312,6 @@ fun NivaAppRoot(
                                         .zIndex(if (logActive) 2f else 0f)
                                         .graphicsLayer {
                                             alpha = logAlphaState.value
-                                            val s = logScaleState.value
-                                            scaleX = s
-                                            scaleY = s
                                             translationX = logTxState.value
                                         }
                                         .background(p.bg)
@@ -347,9 +335,6 @@ fun NivaAppRoot(
                                         .zIndex(if (exploreActive) 2f else 0f)
                                         .graphicsLayer {
                                             alpha = expAlphaState.value
-                                            val s = expScaleState.value
-                                            scaleX = s
-                                            scaleY = s
                                             translationX = expTxState.value
                                         }
                                         .background(p.bg)
@@ -378,9 +363,6 @@ fun NivaAppRoot(
                                         .zIndex(if (moreActive) 2f else 0f)
                                         .graphicsLayer {
                                             alpha = moreAlphaState.value
-                                            val s = moreScaleState.value
-                                            scaleX = s
-                                            scaleY = s
                                             translationX = moreTxState.value
                                         }
                                         .background(p.bg)
@@ -429,11 +411,11 @@ fun NivaAppRoot(
                         }
                     }
 
-                    // LAYER 1A: Full-Screen Food Detail — zIndex(16f) ABOVE SubRoutes (15f) so Top Foods -> Food Detail slides forward & back naturally!
+                    // LAYER 1A: Full-Screen Food Detail — zIndex(16f) ABOVE SubRoutes (15f), critically-damped liquid spring
                     androidx.compose.animation.AnimatedVisibility(
                         visible = activeDetailCode.isNotEmpty(),
-                        enter = slideInHorizontally(tween(260, easing = NivaEasing)) { it },
-                        exit = slideOutHorizontally(tween(230, easing = NivaEasing)) { it },
+                        enter = slideInHorizontally(spring(dampingRatio = 1.0f, stiffness = 420f)) { it },
+                        exit = slideOutHorizontally(spring(dampingRatio = 1.0f, stiffness = 480f)) { it },
                         modifier = Modifier.fillMaxSize().zIndex(16f)
                     ) {
                         Box(
@@ -452,11 +434,11 @@ fun NivaAppRoot(
                         }
                     }
 
-                    // LAYER 1: Full-Screen Sub-Routes — identical 100% opaque slide for full app consistency
+                    // LAYER 1B: Full-Screen Sub-Routes — identical critically-damped liquid spring for app-wide consistency
                     androidx.compose.animation.AnimatedVisibility(
                         visible = ui.subRoute != SubRoute.NONE,
-                        enter = slideInHorizontally(tween(260, easing = NivaEasing)) { it },
-                        exit = slideOutHorizontally(tween(230, easing = NivaEasing)) { it },
+                        enter = slideInHorizontally(spring(dampingRatio = 1.0f, stiffness = 420f)) { it },
+                        exit = slideOutHorizontally(spring(dampingRatio = 1.0f, stiffness = 480f)) { it },
                         modifier = Modifier.fillMaxSize().zIndex(15f)
                     ) {
                         Box(

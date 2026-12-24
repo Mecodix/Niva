@@ -725,7 +725,7 @@ fun ExploreScreen(
             .background(p.bg)
     ) {
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val headerDividerAlpha by animateFloatAsState(
+        val headerDividerAlphaState = animateFloatAsState(
             targetValue = if (isScrolled) 0.85f else 0f,
             animationSpec = tween(180, easing = FastOutSlowInEasing),
             label = "exploreHdrDiv"
@@ -979,7 +979,7 @@ fun ExploreScreen(
                     }
         }
 
-            HorizontalDivider(thickness = 0.6.dp, color = p.sep.copy(alpha = headerDividerAlpha))
+            HorizontalDivider(modifier = Modifier.graphicsLayer { alpha = headerDividerAlphaState.value }, thickness = 0.6.dp, color = p.sep)
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
