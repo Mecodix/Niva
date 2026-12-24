@@ -1047,220 +1047,188 @@ fun ExploreScreen(
                     lineHeight = 32.sp
                 )
 
-                // Quiet, unclipped primary local name + optional expandable "+N more" pill
+                // Calm single-line horizontal scroll for regional names with subtle right-edge fade
                 if (regional.isNotEmpty()) {
-                    val primaryReg = regional.first()
-                    val extraCount = regional.size - 1
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .then(
-                                if (extraCount > 0) Modifier.clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.toggleExpandRegional()
-                                } else Modifier
-                            )
-                            .padding(vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "${primaryReg.language}: ${primaryReg.name}",
-                            fontFamily = NivaFonts.Manrope,
-                            fontSize = 13.sp,
-                            color = p.inkDim,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (extraCount > 0) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            regional.forEachIndexed { idx, reg ->
+                                Text(
+                                    text = if (idx < regional.lastIndex) "${reg.language}: ${reg.name}," else "${reg.language}: ${reg.name}",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 13.sp,
+                                    color = p.inkSub,
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(Modifier.width(20.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                        ) {
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .fillMaxHeight()
+                                    .width(24.dp)
+                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        // Open-Canvas Hero Macros (Niva Bowl Arc only — zero duplicate bar!)
+        item(key = "exp_macros") {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            RollingNumberText(
+                                text = primaryEnergyText,
+                                numericValue = if (ui.useKcal) targetKcal else energyRaw,
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 44.sp,
+                                    lineHeight = 46.sp,
+                                    letterSpacing = (-1.5).sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.ink
+                                )
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .padding(bottom = 6.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(p.tonal1)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.toggleKcal()
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = if (ui.expandRegional) "Hide" else "+$extraCount names",
+                                    text = primaryEnergyUnit,
                                     fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 11.sp,
-                                    color = p.inkDim
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = p.ink.copy(alpha = 0.85f)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapHoriz,
+                                    contentDescription = "Switch kcal / kJ",
+                                    tint = p.inkSub,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
+
                     }
-                    AnimatedVisibility(visible = ui.expandRegional && extraCount > 0) {
-                        Text(
-                            text = regional.drop(1).joinToString(", ") { "${it.language}: ${it.name}" },
-                            fontFamily = NivaFonts.Manrope,
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp,
-                            color = p.inkDim,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
+                    NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
                 }
+
+                Spacer(Modifier.height(14.dp))
+                MacroHairlineStrip(
+                    protG.coerceAtLeast(0.0), pPct,
+                    carbG.coerceAtLeast(0.0), cPct,
+                    fatG.coerceAtLeast(0.0), fPct
+                )
             }
             Spacer(Modifier.height(16.dp))
         }
 
-        // Unified Calm Bento Hero Card: Energy + Macros + Portion Controls grouped in ONE surface
-        item(key = "exp_macros") {
-            val heroShape = RoundedCornerShape(22.dp)
+        // Unified Single-Row Portion Control: Inline Stepper + Quick Presets (full-pill + scroll fade mask!)
+        item(key = "exp_portions") {
             val isTab = IfctMath.isTabletSupplement(food)
             val presetScroll = rememberScrollState()
             val showStartFade by remember { derivedStateOf { presetScroll.canScrollBackward } }
             val showEndFade by remember { derivedStateOf { presetScroll.canScrollForward } }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clip(heroShape)
-                    .background(p.tonal1)
-                    .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, heroShape) else Modifier)
-                    .padding(top = 16.dp, bottom = 14.dp)
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                        .horizontalScroll(presetScroll)
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        RollingNumberText(
-                            text = primaryEnergyText,
-                            numericValue = if (ui.useKcal) targetKcal else energyRaw,
-                            style = TextStyle(
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 40.sp,
-                                lineHeight = 42.sp,
-                                letterSpacing = (-1.4).sp,
-                                fontFeatureSettings = "tnum",
-                                color = p.ink
-                            )
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                    InlineQuantityStepper(
+                        grams = ui.grams,
+                        isTablet = isTab,
+                        onStep = { delta ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val step = if (isTab) (if (delta > 0) 50 else -50) else delta
+                            vm.setGrams((ui.grams + step).coerceAtLeast(if (isTab) 50 else 1))
+                        },
+                        onDirectChange = { vm.setGrams(it) }
+                    )
+                    presets.forEach { preset ->
+                        val isSelected = ui.grams == preset.grams
+                        Box(
                             modifier = Modifier
-                                .padding(bottom = 5.dp)
+                                .height(36.dp)
                                 .clip(RoundedCornerShape(50))
+                                .background(if (isSelected) p.tonal2 else p.tonal1)
+                                .border(
+                                    width = if (isSelected) 1.dp else 0.75.dp,
+                                    color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline,
+                                    shape = RoundedCornerShape(50)
+                                )
                                 .clickable {
+                                    focusManager.clearFocus()
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.toggleKcal()
+                                    vm.setGrams(preset.grams)
                                 }
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = primaryEnergyUnit,
+                                text = preset.label,
                                 fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                color = p.inkSub
-                            )
-                            Spacer(Modifier.width(3.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.SwapHoriz,
-                                contentDescription = "Switch kcal / kJ",
-                                tint = p.inkDim,
-                                modifier = Modifier.size(15.dp)
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.sp,
+                                color = if (isSelected) p.ink else p.inkSub
                             )
                         }
                     }
-                    NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 4.dp))
                 }
-
-                Spacer(Modifier.height(14.dp))
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    MacroHairlineStrip(
-                        protG.coerceAtLeast(0.0), pPct,
-                        carbG.coerceAtLeast(0.0), cPct,
-                        fatG.coerceAtLeast(0.0), fPct
+                if (showStartFade) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(24.dp)
+                            .height(44.dp)
+                            .background(Brush.horizontalGradient(listOf(p.bg, Color.Transparent)))
                     )
                 }
-
-                Spacer(Modifier.height(14.dp))
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    thickness = 0.6.dp,
-                    color = p.sep
-                )
-                Spacer(Modifier.height(12.dp))
-
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Row(
+                if (showEndFade) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(presetScroll)
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        InlineQuantityStepper(
-                            grams = ui.grams,
-                            isTablet = isTab,
-                            onStep = { delta ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val step = if (isTab) (if (delta > 0) 50 else -50) else delta
-                                vm.setGrams((ui.grams + step).coerceAtLeast(if (isTab) 50 else 1))
-                            },
-                            onDirectChange = { vm.setGrams(it) }
-                        )
-                        presets.forEach { preset ->
-                            val isSelected = ui.grams == preset.grams
-                            Box(
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (isSelected) p.tonal2 else p.bg.copy(alpha = 0.55f))
-                                    .border(
-                                        width = if (isSelected) 1.dp else 0.75.dp,
-                                        color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline,
-                                        shape = RoundedCornerShape(50)
-                                    )
-                                    .clickable {
-                                        focusManager.clearFocus()
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.setGrams(preset.grams)
-                                    }
-                                    .padding(horizontal = 11.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = preset.label,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 12.sp,
-                                    color = if (isSelected) p.ink else p.inkSub
-                                )
-                            }
-                        }
-                    }
-                    if (showStartFade) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .width(20.dp)
-                                .height(40.dp)
-                                .background(Brush.horizontalGradient(listOf(p.tonal1, Color.Transparent)))
-                        )
-                    }
-                    if (showEndFade) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .width(28.dp)
-                                .height(40.dp)
-                                .background(Brush.horizontalGradient(listOf(Color.Transparent, p.tonal1)))
-                        )
-                    }
+                            .align(Alignment.CenterEnd)
+                            .width(36.dp)
+                            .height(44.dp)
+                            .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                    )
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
         }
 
         item(key = "exp_tabs") {
