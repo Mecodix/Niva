@@ -489,19 +489,52 @@ object IfctConstants {
 object IfctMath {
     private val SEARCH_STOP_WORDS = setOf("of", "with", "and", "in", "the", "a", "an", "for", "to")
 
+    data class SearchIntent(
+        val coreTokens: List<String>,
+        val wantsRaw: Boolean,
+        val wantsCooked: Boolean
+    )
+
+    private val RAW_INTENT_TOKENS = setOf("raw", "uncooked", "dry", "unboiled")
+    private val COOKED_INTENT_TOKENS = setOf(
+        "cooked", "boiled", "fried", "fry", "curry", "sabzi", "sabji", "paratha", "parantha",
+        "biryani", "pulao", "halwa", "pakora", "samosa", "sandwich", "roll", "soup", "salad",
+        "roasted", "grilled", "baked", "steamed", "tadka", "bhurji", "tikka", "masala",
+        "khichdi", "chutney", "raita", "kheer", "kofta", "korma", "sambar", "rasam", "shake", "smoothie"
+    )
+    private val COOKED_NAME_MARKERS = COOKED_INTENT_TOKENS + setOf(
+        "dosa", "idli", "upma", "ladoo", "barfi", "burfi", "vada", "vadas", "bhalla",
+        "toast", "toasted", "omelette", "omelet", "omlet", "scrambled", "poached",
+        "spread", "meatless", "eggnog"
+    )
+
     private val SEARCH_SYNONYM_GROUPS = listOf(
         setOf("soya", "soy", "soybean", "soyabean"),
         setOf("curd", "dahi", "yogurt", "yoghurt"),
-        setOf("paneer", "cottage"),
+        setOf("paneer", "cottage", "chhena", "chena"),
         setOf("roti", "chapati", "phulka"),
         setOf("dal", "dhal", "daal", "lentil"),
-        setOf("chana", "chickpea", "garbanzo"),
-        setOf("rajma", "kidney"),
-        setOf("moong", "mung"),
+        setOf("urad", "udad", "black gram"),
+        setOf("moong", "mung", "green gram"),
+        setOf("masoor", "masur", "red lentil"),
+        setOf("chana", "channa", "chickpea", "garbanzo", "bengal gram"),
+        setOf("rajma", "rajmah", "kidney"),
+        setOf("lobia", "cowpea"),
         setOf("toor", "tur", "arhar", "pigeon"),
+        setOf("ragi", "finger millet"),
+        setOf("bajra", "pearl millet"),
+        setOf("jowar", "sorghum"),
+        setOf("makhana", "fox nut", "lotus seed"),
         setOf("groundnut", "peanut", "moongfali"),
         setOf("brinjal", "eggplant", "aubergine", "baingan"),
         setOf("bhindi", "okra"),
+        setOf("lauki", "bottle gourd", "ghiya"),
+        setOf("karela", "bitter gourd"),
+        setOf("turai", "ridge gourd"),
+        setOf("matar", "mutter", "pea"),
+        setOf("gajar", "carrot"),
+        setOf("mooli", "radish"),
+        setOf("shakarkandi", "sweet potato"),
         setOf("coriander", "cilantro", "dhania"),
         setOf("capsicum", "bell"),
         setOf("haldi", "turmeric"),
@@ -513,6 +546,7 @@ object IfctMath {
         setOf("pyaz", "onion"),
         setOf("tamatar", "tomato"),
         setOf("chawal", "rice"),
+        setOf("poha", "rice flakes", "flattened rice"),
         setOf("gehu", "atta", "wheat"),
         setOf("besan", "chickpea", "gram"),
         setOf("ghee", "clarified"),
@@ -581,9 +615,19 @@ object IfctMath {
         return if (out.size > 1) out.filterNot { it in SEARCH_STOP_WORDS }.ifEmpty { out } else out
     }
 
+    /** Separates preparation-state modifiers ("raw", "dry", "curry", "boiled") from core food tokens. */
+    fun parseSearchIntent(query: String): SearchIntent {
+        val tokens = parseSearchTokens(query)
+        val wantsRaw = tokens.any { it in RAW_INTENT_TOKENS }
+        val wantsCooked = tokens.any { it in COOKED_INTENT_TOKENS }
+        val nonRaw = tokens.filterNot { it in RAW_INTENT_TOKENS }
+        val core = if (nonRaw.isNotEmpty()) nonRaw else tokens
+        return SearchIntent(coreTokens = core, wantsRaw = wantsRaw, wantsCooked = wantsCooked)
+    }
+
     private fun expandTokenVariants(token: String): List<Pair<String, Boolean>> {
         val stem = stemToken(token)
-        val out = ArrayList<Pair<String, Boolean>>(4)
+        val out = ArrayList<Pair<String, Boolean>>(6)
         out.add(token to true)
         if (stem != token) out.add(stem to true)
         val syns = SEARCH_SYNONYM_MAP[token] ?: SEARCH_SYNONYM_MAP[stem]
@@ -595,10 +639,10 @@ object IfctMath {
         return out
     }
 
-    /** Expands a user search query into per-token FTS4 synonym groups (stems + Indian/USDA aliases). */
+    /** Expands a user search query into per-token FTS4 synonym groups (excluding implicit raw-state modifiers). */
     fun expandQueryTokensForFts(query: String): List<List<String>> {
-        val tokens = parseSearchTokens(query)
-        return tokens.map { t ->
+        val intent = parseSearchIntent(query)
+        return intent.coreTokens.map { t ->
             expandTokenVariants(t)
                 .map { it.first.trim().lowercase(Locale.US) }
                 .filter { it.isNotBlank() }
@@ -617,7 +661,6 @@ object IfctMath {
             while (i < la) {
                 if (a[i] != b[i]) {
                     if (diffs > 0) return false
-                    // Adjacent transposition check (e.g. "proetin" vs "protein")
                     if (i + 1 < la && a[i] == b[i + 1] && a[i + 1] == b[i]) {
                         diffs++
                         i += 2
@@ -645,66 +688,143 @@ object IfctMath {
     }
 
     private fun matchInText(text: String, variants: List<Pair<String, Boolean>>): Int {
-        // Returns 0 = no match, 1 = synonym substring, 2 = synonym word-start, 3 = direct substring, 4 = direct word-start
+        // 0=none, 1=syn-sub, 2=syn-word-start, 3=syn-whole-word, 4=direct-sub, 5=direct-word-start, 6=direct-whole-word
         var best = 0
+        val n = text.length
         for ((v, isDirect) in variants) {
+            val vl = v.length
             var idx = text.indexOf(v)
-            if (idx < 0) continue
-            var isWordStart = false
             while (idx >= 0) {
-                if (idx == 0 || !text[idx - 1].isLetterOrDigit()) {
-                    isWordStart = true
-                    break
+                val ws = idx == 0 || !text[idx - 1].isLetterOrDigit()
+                val endIdx = idx + vl
+                val we = endIdx == n || !text[endIdx].isLetterOrDigit()
+                val score = if (isDirect) {
+                    when {
+                        ws && we -> 6
+                        ws -> 5
+                        else -> 4
+                    }
+                } else {
+                    when {
+                        ws && we -> 3
+                        ws -> 2
+                        else -> 1
+                    }
                 }
+                if (score > best) best = score
+                if (best == 6) return 6
                 idx = text.indexOf(v, idx + 1)
             }
-            val score = when {
-                isDirect && isWordStart -> 4
-                isDirect -> 3
-                isWordStart -> 2
-                else -> 1
-            }
-            if (score > best) best = score
-            if (best == 4) return 4
         }
         return best
     }
 
+    private fun hasWordInSet(textLower: String, markers: Set<String>): Boolean {
+        var start = -1
+        for (i in textLower.indices) {
+            val c = textLower[i]
+            if (c.isLetterOrDigit()) {
+                if (start < 0) start = i
+            } else if (start >= 0) {
+                if (textLower.substring(start, i) in markers) return true
+                start = -1
+            }
+        }
+        return start >= 0 && textLower.substring(start) in markers
+    }
+
+    private fun extractCleanAliases(localNames: String): List<String> {
+        if (localNames.isBlank()) return emptyList()
+        val out = ArrayList<String>(8)
+        for (part in localNames.split(';')) {
+            val trimmed = part.trim()
+            if (trimmed.isEmpty()) continue
+            val dotIdx = trimmed.indexOf('.')
+            val body = if (dotIdx in 1..4) trimmed.substring(dotIdx + 1).trim() else trimmed
+            for (sub in body.split(',')) {
+                val clean = sub.trim().lowercase(Locale.US)
+                if (clean.isNotEmpty()) out.add(clean)
+            }
+        }
+        return out
+    }
+
     /**
-     * Industry-standard multi-stage offline food search:
-     * 1) Punctuation-insensitive tokenization + plural stemming + Indian/USDA synonyms
-     * 2) Field-weighted Best-Match ranking (exact > word-start > order > conciseness)
-     * 3) Automatic 1-edit Damerau-Levenshtein fuzzy fallback when exact results < 5
+     * Unified multi-stage offline food search & ranking engine:
+     * 1) Intent parsing (separating raw/cooked preparation cues from core food tokens)
+     * 2) 6-tier whole-word / headword / regional-alias scoring across Name + Indian localNames
+     * 3) Whole-food vs. cooked-dish alignment (lab-verified IFCT/USDA staples surface cleanly first)
+     * 4) 1-edit Damerau-Levenshtein typo tolerance fallback across Name + localNames
      */
     fun rankFoodsByQuery(foods: Sequence<FoodItem>, query: String, limit: Int = 45): List<FoodItem> {
-        val tokens = parseSearchTokens(query)
+        val intent = parseSearchIntent(query)
+        val tokens = intent.coreTokens
         if (tokens.isEmpty()) return foods.take(limit).toList()
 
         val expanded = tokens.map { expandTokenVariants(it) }
-        val rawQ = query.trim().lowercase(Locale.US)
+        val coreQ = tokens.joinToString(" ")
         val pool = foods.toList()
-        val exactHits = ArrayList<Pair<FoodItem, Int>>(64)
+        val scored = ArrayList<Pair<FoodItem, Int>>(64)
 
         for (food in pool) {
             val nameL = food.name.lowercase(Locale.US)
-            var allInName = true
-            var nameQuality = 0
+            val localL = food.localNames.lowercase(Locale.US)
+            val metaL = "${food.groupName.lowercase(Locale.US)} ${food.code.lowercase(Locale.US)}"
+
+            var tokenScore = 0
+            var allMatched = true
+            var nameHits = 0
+            var localHits = 0
             for (variants in expanded) {
-                val qHit = matchInText(nameL, variants)
-                if (qHit == 0) {
-                    allInName = false
+                val nh = matchInText(nameL, variants)
+                val lh = matchInText(localL, variants)
+                val mh = if (nh == 0 && lh == 0) matchInText(metaL, variants) else 0
+                if (nh == 0 && lh == 0 && mh == 0) {
+                    allMatched = false
                     break
                 }
-                nameQuality += qHit
+                when {
+                    nh >= lh && nh > 0 -> {
+                        tokenScore += 24 + nh * 16
+                        nameHits++
+                    }
+                    lh > 0 -> {
+                        tokenScore += 22 + lh * 15
+                        localHits++
+                    }
+                    else -> {
+                        tokenScore += 10 + mh * 6
+                    }
+                }
+            }
+            if (!allMatched) continue
+
+            var score = tokenScore
+
+            // Exact title or exact Indian regional alias match
+            if (nameL == coreQ) {
+                score += 320
+            } else if (localHits > 0) {
+                val aliases = extractCleanAliases(food.localNames)
+                if (aliases.any { it == coreQ }) {
+                    score += 220
+                } else if (aliases.any { it.startsWith(coreQ) }) {
+                    score += 65
+                }
             }
 
-            if (allInName) {
-                var score = 120 + nameQuality * 22
-                if (nameL == rawQ) score += 350
-                if (expanded[0].any { (v, isDirect) -> isDirect && nameL.startsWith(v) }) score += 90
-                else if (expanded[0].any { (v, _) -> nameL.startsWith(v) }) score += 50
+            // Primary headword bonus ("Rice, raw, milled" / "Egg, poultry, whole, raw" > "Eggnog" / "Ricebean")
+            val firstVariants = expanded[0]
+            when {
+                firstVariants.any { (v, d) -> d && (nameL == v || nameL.startsWith("$v,")) } -> score += 110
+                firstVariants.any { (v, d) -> d && nameL.startsWith("$v ") } -> score += 80
+                firstVariants.any { (v, d) -> d && nameL.startsWith(v) } -> score += 35
+                firstVariants.any { (v, _) -> nameL == v || nameL.startsWith("$v,") } -> score += 70
+                firstVariants.any { (v, _) -> nameL.startsWith(v) } -> score += 40
+            }
 
-                // In-order sequence bonus
+            // In-order multi-token sequence bonus in primary name
+            if (nameHits == expanded.size && expanded.size > 1) {
                 var pos = 0
                 var inOrder = true
                 for (variants in expanded) {
@@ -713,45 +833,59 @@ object IfctMath {
                         val p = nameL.indexOf(v, pos)
                         if (p in 0 until bestPos) bestPos = p
                     }
-                    if (bestPos == Int.MAX_VALUE) { inOrder = false; break }
+                    if (bestPos == Int.MAX_VALUE) {
+                        inOrder = false
+                        break
+                    }
                     pos = bestPos + 1
                 }
                 if (inOrder) score += 35
-                if (food.code.startsWith("USR_") || food.code.startsWith("REC_")) score += 20
-                score -= (nameL.length / 4).coerceAtMost(45)
-                exactHits.add(food to score.coerceAtLeast(10))
-                continue
             }
 
-            // Cross-field fallback: name + regional Hindi/Indian localNames + group + code
-            val combined = "$nameL ${food.localNames.lowercase(Locale.US)} ${food.groupName.lowercase(Locale.US)} ${food.code.lowercase(Locale.US)}"
-            var allCombined = true
-            var combQuality = 0
-            for (variants in expanded) {
-                val qHit = matchInText(combined, variants)
-                if (qHit == 0) {
-                    allCombined = false
-                    break
+            // Source provenance & preparation-state intent alignment
+            val code = food.code
+            val isUserItem = code.startsWith("USR_") || code.startsWith("CUST_") || code.startsWith("REC_")
+            val isIfct = !code.contains('_')
+            val isUsda = code.startsWith("USDA_")
+            val isRecipeCatalog = code.startsWith("INDB_")
+            val isLabWhole = isIfct || isUsda
+            val nameLooksCooked = hasWordInSet(nameL, COOKED_NAME_MARKERS)
+            val isPlainRawWhole = isLabWhole && !nameLooksCooked
+
+            when {
+                intent.wantsRaw -> {
+                    if (isPlainRawWhole) score += 130
+                    else if (isRecipeCatalog || nameLooksCooked) score -= 110
                 }
-                combQuality += qHit
+                intent.wantsCooked -> {
+                    if (isRecipeCatalog || nameLooksCooked) score += 85
+                    else if (isPlainRawWhole) score -= 30
+                }
+                else -> {
+                    if (isPlainRawWhole) score += 75
+                    else if (isRecipeCatalog || nameLooksCooked) score -= 15
+                }
             }
-            if (allCombined) {
-                val score = (45 + combQuality * 10 - (nameL.length / 8).coerceAtMost(20)).coerceAtLeast(5)
-                exactHits.add(food to score)
-            }
+
+            if (isIfct && !intent.wantsCooked) score += 22
+            if (isUserItem) score += 40
+
+            // Gentle conciseness tie-breaker
+            score -= (nameL.length / 6).coerceAtMost(24)
+            scored.add(food to score.coerceAtLeast(10))
         }
 
         // Stage 2: 1-edit Damerau-Levenshtein typo tolerance fallback when exact/synonym hits < 5
-        if (exactHits.size < 5 && tokens.any { it.length >= 4 }) {
-            val seenCodes = exactHits.map { it.first.code }.toHashSet()
+        if (scored.size < 5 && tokens.any { it.length >= 4 }) {
+            val seenCodes = scored.map { it.first.code }.toHashSet()
             for (food in pool) {
                 if (food.code in seenCodes) continue
                 val nameL = food.name.lowercase(Locale.US)
-                val nameWords = parseSearchTokens(nameL)
+                val searchableWords = parseSearchTokens("$nameL ${food.localNames.lowercase(Locale.US)}")
                 var allFuzzy = true
                 for (t in tokens) {
                     val stem = stemToken(t)
-                    val matched = nameWords.any { w ->
+                    val matched = searchableWords.any { w ->
                         w.startsWith(stem) || (t.length >= 4 && isWithinOneEdit(t, w)) || (stem.length >= 4 && isWithinOneEdit(stem, w))
                     }
                     if (!matched) {
@@ -760,18 +894,18 @@ object IfctMath {
                     }
                 }
                 if (allFuzzy) {
-                    val score = (35 - (nameL.length / 8).coerceAtMost(20)).coerceAtLeast(1)
-                    exactHits.add(food to score)
+                    val isIfct = !food.code.contains('_')
+                    val score = (35 + (if (isIfct) 12 else 0) - (nameL.length / 8).coerceAtMost(20)).coerceAtLeast(1)
+                    scored.add(food to score)
                 }
             }
         }
 
-        return exactHits
+        return scored
             .sortedByDescending { it.second }
             .take(limit)
             .map { it.first }
     }
-
     fun commonNutrientName(code: String, fallback: String): String =
         IfctConstants.COMMON_NUTRIENT_NAMES[code]?.first ?: fallback
 

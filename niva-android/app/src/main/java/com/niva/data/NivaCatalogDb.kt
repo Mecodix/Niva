@@ -241,7 +241,7 @@ class NivaCatalogDb(private val context: Context) {
                     SELECT f.code, f.name, f.scientific_name, f.local_names, f.group_name, f.regions, f.tags, f.default_grams, f.values_json, f.errors_json
                     FROM foods f
                     WHERE f.code IN ($subQuery)
-                    ORDER BY CASE f.source WHEN 'ifct' THEN 0 WHEN 'indb' THEN 1 ELSE 2 END, LENGTH(f.name) ASC
+                    ORDER BY CASE f.source WHEN 'ifct' THEN 0 WHEN 'usda' THEN 1 ELSE 2 END, LENGTH(f.name) ASC
                     """.trimIndent()
                 }
                 val args = if (dbSource != null) {
@@ -275,7 +275,7 @@ class NivaCatalogDb(private val context: Context) {
 
             // Typo-tolerance candidate rescue: if exact/synonym FTS returned < 5 hits on a 4+ char token,
             // fetch 2-char prefix candidates so IfctMath's Stage-2 1-edit fuzzy matcher can rescue typos (e.g. "paner", "chiken")
-            val rawTokens = IfctMath.parseSearchTokens(trimmed)
+            val rawTokens = IfctMath.parseSearchIntent(trimmed).coreTokens
             if (results.size < 5 && rawTokens.any { it.length >= 4 }) {
                 val prefixClauses = rawTokens.mapNotNull { t ->
                     val pfx = t.take(if (t.length >= 5) 3 else 2)
@@ -293,7 +293,7 @@ class NivaCatalogDb(private val context: Context) {
                 val likeSql = if (dbSource != null) {
                     "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE source = ? AND (LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\') ORDER BY LENGTH(name) ASC"
                 } else {
-                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\' ORDER BY CASE source WHEN 'ifct' THEN 0 WHEN 'indb' THEN 1 ELSE 2 END, LENGTH(name) ASC"
+                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\' ORDER BY CASE source WHEN 'ifct' THEN 0 WHEN 'usda' THEN 1 ELSE 2 END, LENGTH(name) ASC"
                 }
                 val likeArgs = if (dbSource != null) {
                     arrayOf(dbSource, likeArg, likeArg)
