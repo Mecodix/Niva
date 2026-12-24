@@ -86,6 +86,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -208,10 +209,10 @@ fun NivaAppRoot(
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     var dockScrollVisible by remember { mutableStateOf(true) }
-                    var scrollAccum by remember { mutableStateOf(0f) }
+                    val scrollAccum = remember { floatArrayOf(0f) }
                     LaunchedEffect(ui.activeTab, ui.subRoute, ui.searchExpanded, ui.selectedCode) {
                         dockScrollVisible = true
-                        scrollAccum = 0f
+                        scrollAccum[0] = 0f
                     }
                     val dockNestedScroll = remember {
                         object : NestedScrollConnection {
@@ -222,35 +223,42 @@ fun NivaAppRoot(
                             ): Offset {
                                 val dy = consumed.y
                                 if (dy != 0f) {
-                                    if ((dy < 0f && scrollAccum > 0f) || (dy > 0f && scrollAccum < 0f)) {
-                                        scrollAccum = 0f
+                                    if ((dy < 0f && scrollAccum[0] > 0f) || (dy > 0f && scrollAccum[0] < 0f)) {
+                                        scrollAccum[0] = 0f
                                     }
-                                    scrollAccum += dy
-                                    if (scrollAccum < -28f && dockScrollVisible) {
+                                    scrollAccum[0] += dy
+                                    if (scrollAccum[0] < -28f && dockScrollVisible) {
                                         dockScrollVisible = false
-                                        scrollAccum = 0f
-                                    } else if (scrollAccum > 20f && !dockScrollVisible) {
+                                        scrollAccum[0] = 0f
+                                    } else if (scrollAccum[0] > 20f && !dockScrollVisible) {
                                         dockScrollVisible = true
-                                        scrollAccum = 0f
+                                        scrollAccum[0] = 0f
                                     }
                                 }
                                 return Offset.Zero
                             }
                         }
                     }
-                    val bgScale: Float by animateFloatAsState(
-                        targetValue = if (ui.subRoute != SubRoute.NONE) 0.96f else 1f,
-                        animationSpec = tween(320, easing = NivaEasing),
+
+                    val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
+                    var lastDetailCode by remember { mutableStateOf("") }
+                    if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
+                    val isOverlayOpen = ui.subRoute != SubRoute.NONE || activeDetailCode.isNotEmpty()
+
+                    // Deferred State<Float> reads — read ONLY inside graphicsLayer (draw phase -> zero recompositions!)
+                    val bgScaleState = animateFloatAsState(
+                        targetValue = if (isOverlayOpen) 0.96f else 1f,
+                        animationSpec = tween(240, easing = NivaEasing),
                         label = "rootParallaxScale"
                     )
-                    val bgAlpha: Float by animateFloatAsState(
-                        targetValue = if (ui.subRoute != SubRoute.NONE) 0.52f else 1f,
-                        animationSpec = tween(300, easing = NivaEasing),
+                    val bgAlphaState = animateFloatAsState(
+                        targetValue = if (isOverlayOpen) 0.56f else 1f,
+                        animationSpec = tween(240, easing = NivaEasing),
                         label = "rootParallaxAlpha"
                     )
-                    val bgShiftX: Float by animateFloatAsState(
-                        targetValue = if (ui.subRoute != SubRoute.NONE) -42f else 0f,
-                        animationSpec = tween(320, easing = NivaEasing),
+                    val bgShiftXState = animateFloatAsState(
+                        targetValue = if (isOverlayOpen) -36f else 0f,
+                        animationSpec = tween(240, easing = NivaEasing),
                         label = "rootParallaxShift"
                     )
                     // LAYER 0: Root Tabs with Scoped Per-Tab Headers (zero clutter!)
@@ -258,37 +266,34 @@ fun NivaAppRoot(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = bgScale
-                                scaleY = bgScale
-                                alpha = bgAlpha
-                                translationX = bgShiftX
+                                val s = bgScaleState.value
+                                scaleX = s
+                                scaleY = s
+                                alpha = bgAlphaState.value
+                                translationX = bgShiftXState.value
                             }
                     ) {
-                        // Zero-Flicker GPU-Accelerated Root Tabs:
-                        // All 3 tabs stay composed full-screen (each owns its own header -> ZERO vertical layout jump!)
-                        // Active tab glides in on GPU graphicsLayer (alpha + subtle scale) above the previous tab (ZERO flash!)
                         val bp = PaddingValues(bottom = 0.dp)
                         val logActive = ui.activeTab == NivaTab.THALI
                         val exploreActive = ui.activeTab == NivaTab.EXPLORE
                         val moreActive = ui.activeTab == NivaTab.MORE
 
-                        val isSubOpen = ui.subRoute != SubRoute.NONE || ui.selectedCode.isNotEmpty()
                         val activeTabIdx = when (ui.activeTab) {
                             NivaTab.THALI -> 0
                             NivaTab.EXPLORE -> 1
                             NivaTab.MORE -> 2
                         }
                         val slidePx = with(LocalDensity.current) { 44.dp.toPx() }
-                        val tabAlphaSpec = if (isSubOpen) snap<Float>() else tween<Float>(220, easing = NivaEasing)
-                        val tabSpringSpec = if (isSubOpen) snap<Float>() else tween<Float>(240, easing = NivaEasing)
+                        val tabAlphaSpec = if (isOverlayOpen) snap<Float>() else tween<Float>(220, easing = NivaEasing)
+                        val tabSpringSpec = if (isOverlayOpen) snap<Float>() else tween<Float>(240, easing = NivaEasing)
 
-                        val logAlpha by animateFloatAsState(if (logActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaLog")
-                        val logScale by animateFloatAsState(if (logActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleLog")
-                        val logTx by animateFloatAsState(if (logActive) 0f else -slidePx * 0.75f, tabSpringSpec, label = "tabTxLog")
+                        val logAlphaState = animateFloatAsState(if (logActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaLog")
+                        val logScaleState = animateFloatAsState(if (logActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleLog")
+                        val logTxState = animateFloatAsState(if (logActive) 0f else -slidePx * 0.75f, tabSpringSpec, label = "tabTxLog")
 
-                        val expAlpha by animateFloatAsState(if (exploreActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaExp")
-                        val expScale by animateFloatAsState(if (exploreActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleExp")
-                        val expTx by animateFloatAsState(
+                        val expAlphaState = animateFloatAsState(if (exploreActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaExp")
+                        val expScaleState = animateFloatAsState(if (exploreActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleExp")
+                        val expTxState = animateFloatAsState(
                             when {
                                 exploreActive -> 0f
                                 activeTabIdx < 1 -> slidePx
@@ -298,95 +303,97 @@ fun NivaAppRoot(
                             label = "tabTxExp"
                         )
 
-                        val moreAlpha by animateFloatAsState(if (moreActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaMore")
-                        val moreScale by animateFloatAsState(if (moreActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleMore")
-                        val moreTx by animateFloatAsState(if (moreActive) 0f else slidePx, tabSpringSpec, label = "tabTxMore")
+                        val moreAlphaState = animateFloatAsState(if (moreActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaMore")
+                        val moreScaleState = animateFloatAsState(if (moreActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleMore")
+                        val moreTxState = animateFloatAsState(if (moreActive) 0f else slidePx, tabSpringSpec, label = "tabTxMore")
+
+                        val showLog by remember(logActive) { derivedStateOf { logActive || logAlphaState.value > 0.01f } }
+                        val showExplore by remember(exploreActive) { derivedStateOf { exploreActive || expAlphaState.value > 0.01f } }
+                        val showMore by remember(moreActive) { derivedStateOf { moreActive || moreAlphaState.value > 0.01f } }
 
                         Box(modifier = Modifier.fillMaxSize().nestedScroll(dockNestedScroll)) {
-                            // Tab 0: Log (composed only when active or transitioning -> zero wasted recomposition!)
-                            if (logActive || logAlpha > 0.01f) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .zIndex(if (logActive) 2f else 0f)
-                                    .graphicsLayer {
-                                        alpha = logAlpha
-                                        scaleX = logScale
-                                        scaleY = logScale
-                                        translationX = logTx
+                            // Tab 0: Log (composed only when active or transitioning -> zero per-frame recomposition!)
+                            if (showLog) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (logActive) 2f else 0f)
+                                        .graphicsLayer {
+                                            alpha = logAlphaState.value
+                                            val s = logScaleState.value
+                                            scaleX = s
+                                            scaleY = s
+                                            translationX = logTxState.value
+                                        }
+                                        .background(p.bg)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {}
+                                ) {
+                                    LogDateHeaderBar(ui = ui, vm = vm)
+                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                        ThaliHomeScreen(ui, vm, bp)
                                     }
-                                    .background(p.bg)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {}
-                            ) {
-                                LogDateHeaderBar(ui = ui, vm = vm)
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    ThaliHomeScreen(ui, vm, bp)
                                 }
-                            }
                             }
 
                             // Tab 1: Foods — composed only when active or transitioning
-                            if (exploreActive || expAlpha > 0.01f) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .zIndex(if (exploreActive) 2f else 0f)
-                                    .graphicsLayer {
-                                        alpha = expAlpha
-                                        scaleX = expScale
-                                        scaleY = expScale
-                                        translationX = expTx
+                            if (showExplore) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (exploreActive) 2f else 0f)
+                                        .graphicsLayer {
+                                            alpha = expAlphaState.value
+                                            val s = expScaleState.value
+                                            scaleX = s
+                                            scaleY = s
+                                            translationX = expTxState.value
+                                        }
+                                        .background(p.bg)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {}
+                                ) {
+                                    ActiveSearchOverlayBar(
+                                        ui = ui,
+                                        vm = vm,
+                                        onScanBarcode = launchBarcodeScan,
+                                        autoFocus = false
+                                    )
+                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                        FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
                                     }
-                                    .background(p.bg)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {}
-                            ) {
-                                ActiveSearchOverlayBar(
-                                    ui = ui,
-                                    vm = vm,
-                                    onScanBarcode = launchBarcodeScan,
-                                    autoFocus = false
-                                )
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
                                 }
                             }
 
-                            }
-
                             // Tab 2: More (composed only when active or transitioning)
-                            if (moreActive || moreAlpha > 0.01f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .zIndex(if (moreActive) 2f else 0f)
-                                    .graphicsLayer {
-                                        alpha = moreAlpha
-                                        scaleX = moreScale
-                                        scaleY = moreScale
-                                        translationX = moreTx
-                                    }
-                                    .background(p.bg)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {}
-                            ) {
-                                MoreHubScreen(ui, vm, bp)
-                            }
+                            if (showMore) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (moreActive) 2f else 0f)
+                                        .graphicsLayer {
+                                            alpha = moreAlphaState.value
+                                            val s = moreScaleState.value
+                                            scaleX = s
+                                            scaleY = s
+                                            translationX = moreTxState.value
+                                        }
+                                        .background(p.bg)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {}
+                                ) {
+                                    MoreHubScreen(ui, vm, bp)
+                                }
                             }
                         }
 
                     }
-
-                    val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
-                    var lastDetailCode by remember { mutableStateOf("") }
-                    if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
 
                     // Bottom soft gradient fade + Sleek Micro-Animated Floating Dock
                     androidx.compose.animation.AnimatedVisibility(
@@ -520,69 +527,12 @@ fun NivaAppRoot(
                         }
                     }
 
-                    val snackBottomPad by animateDpAsState(
-                        targetValue = if (ui.subRoute == SubRoute.NONE && !ui.searchExpanded && dockScrollVisible) 80.dp else 16.dp,
-                        animationSpec = spring(dampingRatio = 0.90f, stiffness = 420f),
-                        label = "snackBottomPad"
-                    )
-                    SnackbarHost(
-                        hostState = snackState,
+                    NivaSnackbarOverlay(
+                        snackState = snackState,
+                        dockVisible = !isOverlayOpen && !ui.searchExpanded && dockScrollVisible,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = snackBottomPad, start = 16.dp, end = 16.dp)
-                            .zIndex(25f),
-                        snackbar = { data ->
-                            val capsuleShape = RoundedCornerShape(22.dp)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .shadow(
-                                        elevation = if (p.isDark) 6.dp else 8.dp,
-                                        shape = capsuleShape,
-                                        ambientColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f),
-                                        spotColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f)
-                                    )
-                                    .clip(capsuleShape)
-                                    .background(if (p.isDark) p.tonal2 else p.tonal1)
-                                    .border(0.75.dp, p.hairline, capsuleShape)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = p.acc,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = data.visuals.message,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 14.sp,
-                                    color = p.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                data.visuals.actionLabel?.let { label ->
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        text = label,
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = p.acc,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { data.performAction() }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
+                            .zIndex(25f)
                     )
                 }
 
@@ -613,6 +563,77 @@ fun NivaAppRoot(
             }
         }
     }
+}
+
+@Composable
+private fun NivaSnackbarOverlay(
+    snackState: SnackbarHostState,
+    dockVisible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalNivaPalette.current
+    val snackBottomPad by animateDpAsState(
+        targetValue = if (dockVisible) 80.dp else 16.dp,
+        animationSpec = spring(dampingRatio = 0.90f, stiffness = 420f),
+        label = "snackBottomPad"
+    )
+    SnackbarHost(
+        hostState = snackState,
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = snackBottomPad, start = 16.dp, end = 16.dp),
+        snackbar = { data ->
+            val capsuleShape = RoundedCornerShape(22.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .shadow(
+                        elevation = if (p.isDark) 6.dp else 8.dp,
+                        shape = capsuleShape,
+                        ambientColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f),
+                        spotColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f)
+                    )
+                    .clip(capsuleShape)
+                    .background(if (p.isDark) p.tonal2 else p.tonal1)
+                    .border(0.75.dp, p.hairline, capsuleShape)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = p.acc,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = data.visuals.message,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = p.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                data.visuals.actionLabel?.let { label ->
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = label,
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = p.acc,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { data.performAction() }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    )
 }
 
 /** Log Tab Header: Clean, minimal right-aligned < Today > date switcher (no search bar clutter). */
