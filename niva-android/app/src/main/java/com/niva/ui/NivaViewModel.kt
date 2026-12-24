@@ -496,12 +496,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openSubRoute(route: SubRoute) {
         val cur = _ui.value
-        if (cur.subRoute != route) pushNavSnapshot(cur)
+        if (cur.subRoute != route || cur.selectedCode.isNotEmpty()) pushNavSnapshot(cur)
         if (route == SubRoute.TRENDS) {
             val summary = buildTrendsSummary(cur, cur.trendsWindowDays)
-            _ui.update { it.copy(subRoute = route, searchExpanded = false, trendsSummary = summary) }
+            _ui.update { it.copy(subRoute = route, selectedCode = "", searchExpanded = false, trendsSummary = summary) }
         } else {
-            _ui.update { it.copy(subRoute = route, searchExpanded = false) }
+            _ui.update { it.copy(subRoute = route, selectedCode = "", searchExpanded = false) }
             if (route == SubRoute.LEADERBOARD) refreshUsdaLeaderFallbackIfNeeded()
         }
     }
@@ -756,6 +756,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(showAppearanceSheet = false) }
             return true
         }
+        if (cur.selectedCode.isNotEmpty()) {
+            _ui.update { it.copy(selectedCode = "", expandRegional = false) }
+            if (cur.subRoute == SubRoute.NONE && cur.activeTab == NivaTab.EXPLORE && cur.searchQuery.isBlank()) triggerLocalSearch()
+            return true
+        }
         if (navBackStack.isNotEmpty()) {
             val prev = navBackStack.removeLast()
             if (prev.subRoute != SubRoute.NONE) {
@@ -808,7 +813,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val inFullScreenSearch = s.activeTab == NivaTab.EXPLORE && s.selectedCode.isEmpty() && s.subRoute == SubRoute.NONE && !s.recipePickerMode
             s.copy(searchQuery = q, searchExpanded = if (inFullScreenSearch) false else true)
         }
-        triggerLocalSearch(debounceMs = if (q.isNotBlank()) 70L else 0L)
+        triggerLocalSearch(debounceMs = if (q.isNotBlank()) 130L else 0L)
         triggerOnlineSearchIfNeeded()
     }
 
@@ -1133,9 +1138,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     fun openFoodInExplore(code: String, customGrams: Int? = null, mealSlot: MealSlot? = null) {
         val cur = _ui.value
         val food = cur.foodsByCode[code] ?: return
-        if (cur.subRoute != SubRoute.NONE) {
-            pushNavSnapshot(cur)
-        } else {
+        if (cur.subRoute == SubRoute.NONE) {
             navBackStack.clear()
         }
         val targetMeal = mealSlot ?: cur.activeMealSlot
@@ -1150,7 +1153,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 recentFoodCodes = updatedRecent,
                 grams = g,
                 activeMealSlot = targetMeal,
-                subRoute = SubRoute.NONE,
                 searchExpanded = false,
                 recipePickerMode = false,
                 expandRegional = false
@@ -1538,7 +1540,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     // --- Leaderboard ---
     fun openLeaderboardForNutrient(code: String, diet: String? = null) {
         val cur = _ui.value
-        if (cur.subRoute != SubRoute.LEADERBOARD) {
+        if (cur.subRoute != SubRoute.LEADERBOARD || cur.selectedCode.isNotEmpty()) {
             pushNavSnapshot(cur)
         }
         _ui.update {
@@ -1546,6 +1548,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 leaderNutrient = code,
                 leaderDiet = diet ?: it.leaderDiet,
                 subRoute = SubRoute.LEADERBOARD,
+                selectedCode = "",
                 searchExpanded = false,
                 recipePickerMode = false
             )
@@ -1570,12 +1573,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openCustomEditorWithCopy(food: FoodItem) {
         val cur = _ui.value
-        if (cur.subRoute != SubRoute.CUSTOM) pushNavSnapshot(cur)
+        if (cur.subRoute != SubRoute.CUSTOM || cur.selectedCode.isNotEmpty()) pushNavSnapshot(cur)
         _ui.update {
             it.copy(
                 customEditSeed = food,
                 customEditingCode = null,
                 subRoute = SubRoute.CUSTOM,
+                selectedCode = "",
                 searchExpanded = false
             )
         }
@@ -1583,12 +1587,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openCustomEditorForEdit(food: FoodItem) {
         val cur = _ui.value
-        if (cur.subRoute != SubRoute.CUSTOM) pushNavSnapshot(cur)
+        if (cur.subRoute != SubRoute.CUSTOM || cur.selectedCode.isNotEmpty()) pushNavSnapshot(cur)
         _ui.update {
             it.copy(
                 customEditSeed = food,
                 customEditingCode = food.code,
                 subRoute = SubRoute.CUSTOM,
+                selectedCode = "",
                 searchExpanded = false
             )
         }

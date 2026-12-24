@@ -429,12 +429,12 @@ fun NivaAppRoot(
                         }
                     }
 
-                    // LAYER 1A: Full-Screen Food Detail — 100% opaque slide (zero bleed-through flicker!)
+                    // LAYER 1A: Full-Screen Food Detail — zIndex(16f) ABOVE SubRoutes (15f) so Top Foods -> Food Detail slides forward & back naturally!
                     androidx.compose.animation.AnimatedVisibility(
                         visible = activeDetailCode.isNotEmpty(),
                         enter = slideInHorizontally(tween(260, easing = NivaEasing)) { it },
                         exit = slideOutHorizontally(tween(230, easing = NivaEasing)) { it },
-                        modifier = Modifier.fillMaxSize().zIndex(14f)
+                        modifier = Modifier.fillMaxSize().zIndex(16f)
                     ) {
                         Box(
                             modifier = Modifier
@@ -1089,6 +1089,15 @@ private fun FloatingSearchDropdown(
             }
         }
 
+        AnimatedContent(
+            targetState = ui.searchSource,
+            transitionSpec = {
+                fadeIn(tween(150, easing = NivaEasing)) togetherWith fadeOut(tween(90, easing = FastOutSlowInEasing))
+            },
+            modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
+            label = "searchSourceSwap"
+        ) { _ ->
+        Column(modifier = Modifier.fillMaxSize()) {
         when {
             isLiveSource && ui.searchQuery.trim().length < 2 -> {
                 Text(
@@ -1290,7 +1299,11 @@ private fun FloatingSearchDropdown(
                                 )
                             }
                         }
-                        itemsIndexed(activeList, key = { _, f -> "srch_${ui.searchSource}_${f.code}" }) { idx, food ->
+                        itemsIndexed(
+                            items = activeList,
+                            key = { _, f -> "srch_${f.code}" },
+                            contentType = { _, _ -> "food_row" }
+                        ) { idx, food ->
                             val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
                             val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
                             val kcalPer100 = IfctMath.effectiveEnergyKjPer100(food) / 4.184
@@ -1299,7 +1312,15 @@ private fun FloatingSearchDropdown(
                             val servProt = String.format(Locale.US, "%.1f", protPer100 * servG / 100.0)
                             val srcLabel = IfctMath.databaseBadgeLabel(food)
 
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = tween(150, easing = FastOutSlowInEasing),
+                                        fadeOutSpec = tween(90, easing = FastOutSlowInEasing),
+                                        placementSpec = null
+                                    )
+                            ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1576,6 +1597,8 @@ private fun FloatingSearchDropdown(
                     }
                 }
             }
+        }
+        }
         }
     }
 }
