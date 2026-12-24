@@ -116,6 +116,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.DropdownMenu
@@ -355,29 +356,29 @@ fun MoreHubScreen(
                                 }
                             }
 
-                            // Honest 7-Day Mini Sparkline (real bars when logged, flat stubs for empty days)
+                            // Track-backed 7-Day Mini Bars (subtle capsule tracks for all 7 days, vivid fill for logged days)
                             val pts = ui.trendsSummary.points.takeLast(7)
                             val anyLogged = ui.trendsSummary.daysLogged > 0
                             val maxK = maxOf(targets.kcalTarget, pts.maxOfOrNull { it.kcal } ?: targets.kcalTarget).coerceAtLeast(500)
                             val ghost = listOf(0.28f, 0.52f, 0.40f, 0.72f, 0.58f, 0.36f, 0.78f)
-                            Canvas(modifier = Modifier.width(104.dp).height(46.dp)) {
+                            Canvas(modifier = Modifier.width(108.dp).height(48.dp)) {
                                 val count = 7
                                 val slot = size.width / count
-                                val bw = 7.dp.toPx()
-                                val rad = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
-                                val stubH = 4.dp.toPx()
-                                val emptyCol = p.track
+                                val bw = 6.5.dp.toPx()
+                                val rad = CornerRadius(3.25.dp.toPx(), 3.25.dp.toPx())
+                                val trackCol = p.tonal2
                                 for (i in 0 until count) {
                                     val pt = pts.getOrNull(i)
                                     val left = i * slot + (slot - bw) / 2f
-                                    if (pt == null || !pt.hasData) {
-                                        val h = if (anyLogged) stubH else size.height * ghost[i]
-                                        val col = if (anyLogged) emptyCol else emptyCol.copy(alpha = 0.55f)
+                                    // Full-height subtle vertical track capsule
+                                    drawRoundRect(trackCol, Offset(left, 0f), Size(bw, size.height), rad)
+                                    if (pt != null && pt.hasData) {
+                                        val h = size.height * (pt.kcal.toFloat() / maxK.toFloat()).coerceIn(0.24f, 1f)
+                                        val col = if (i == count - 1) p.acc else p.good.copy(alpha = 0.85f)
                                         drawRoundRect(col, Offset(left, size.height - h), Size(bw, h), rad)
-                                    } else {
-                                        val h = size.height * (pt.kcal.toFloat() / maxK.toFloat()).coerceIn(0.18f, 1f)
-                                        val col = if (i == count - 1) p.acc else p.good.copy(alpha = 0.78f)
-                                        drawRoundRect(col, Offset(left, size.height - h), Size(bw, h), rad)
+                                    } else if (!anyLogged) {
+                                        val h = size.height * ghost[i]
+                                        drawRoundRect(p.track.copy(alpha = 0.45f), Offset(left, size.height - h), Size(bw, h), rad)
                                     }
                                 }
                             }
@@ -405,15 +406,17 @@ fun MoreHubScreen(
                                     Icon(Icons.Rounded.MenuBook, null, tint = p.acc, modifier = Modifier.size(18.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
+                                            .size(28.dp)
+                                            .clip(CircleShape)
                                             .background(p.tonal2)
+                                            .border(0.75.dp, p.hairline, CircleShape)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 vm.openNewRecipeDirectly()
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            },
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text("+ New", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.ink)
+                                        Icon(Icons.Rounded.Add, contentDescription = "New recipe", tint = p.ink, modifier = Modifier.size(15.dp))
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -446,15 +449,17 @@ fun MoreHubScreen(
                                     Icon(Icons.Rounded.AddCircleOutline, null, tint = p.acc, modifier = Modifier.size(18.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
+                                            .size(28.dp)
+                                            .clip(CircleShape)
                                             .background(p.tonal2)
+                                            .border(0.75.dp, p.hairline, CircleShape)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 vm.openNewCustomFoodDirectly()
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            },
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text("+ New", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.ink)
+                                        Icon(Icons.Rounded.Add, contentDescription = "New custom food", tint = p.ink, modifier = Modifier.size(15.dp))
                                     }
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -563,6 +568,7 @@ fun MoreHubScreen(
                         SlimUtilityRow(
                             title = "Daily Targets",
                             value = "${String.format(Locale.US, "%,d", targets.kcalTarget)} kcal, ${targets.proteinG.roundToInt()}g P",
+                            icon = Icons.Rounded.Tune,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.openSubRoute(SubRoute.PROFILE)
@@ -572,6 +578,7 @@ fun MoreHubScreen(
                         SlimUtilityRow(
                             title = "Appearance",
                             value = "$modeName, $accentName",
+                            icon = Icons.Rounded.Palette,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.toggleAppearanceSheet(true)
@@ -590,20 +597,27 @@ fun MoreHubScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = "Hide Zero Nutrients",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = p.ink
-                                )
-                                Text(
-                                    text = "Only show present nutrients in breakdown",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontSize = 12.sp,
-                                    color = p.inkDim
-                                )
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.VisibilityOff, null, tint = p.inkDim, modifier = Modifier.size(17.dp))
+                                Column {
+                                    Text(
+                                        text = "Hide Zero Nutrients",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        color = p.ink
+                                    )
+                                    Text(
+                                        text = "Only show present nutrients",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontSize = 12.sp,
+                                        color = p.inkDim
+                                    )
+                                }
                             }
                             NivaToggle(
                                 checked = ui.hideZeros,
@@ -624,6 +638,7 @@ fun MoreHubScreen(
                                 ui.driveAutoBackupEnabled -> "Drive Auto"
                                 else -> "Set up"
                             },
+                            icon = Icons.Rounded.Sync,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showBackupModal = true
@@ -633,6 +648,7 @@ fun MoreHubScreen(
                         SlimUtilityRow(
                             title = "Databases",
                             value = "${String.format(Locale.US, "%,d", offlineTotal)} foods, v${ui.rulesVersion}",
+                            icon = Icons.Rounded.MenuBook,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showDbModal = true
@@ -651,6 +667,7 @@ fun MoreHubScreen(
                                 ui.appUpdateInfo != null -> "v${ui.appUpdateInfo.latestVersion} available"
                                 else -> "v$installedVersion"
                             },
+                            icon = Icons.Rounded.CheckCircleOutline,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.openAppUpdateDialog()
@@ -1319,27 +1336,36 @@ private fun BentoTile(
 private fun SlimUtilityRow(
     title: String,
     value: String,
+    icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
     val p = LocalNivaPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(52.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title,
-            fontFamily = NivaFonts.Manrope,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            color = p.ink,
-            maxLines = 1,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(end = 12.dp)
-        )
+        ) {
+            if (icon != null) {
+                Icon(icon, null, tint = p.inkDim, modifier = Modifier.size(17.dp))
+            }
+            Text(
+                text = title,
+                fontFamily = NivaFonts.Manrope,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = p.ink,
+                maxLines = 1
+            )
+        }
         Row(
             modifier = Modifier.weight(1f, fill = false),
             verticalAlignment = Alignment.CenterVertically,
@@ -4082,18 +4108,18 @@ private fun NivaToggle(
     )
     Box(
         modifier = modifier
-            .width(44.dp)
-            .height(26.dp)
+            .width(40.dp)
+            .height(22.dp)
             .clip(RoundedCornerShape(50))
             .background(trackColor)
-            .then(if (!checked) Modifier.border(1.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
+            .then(if (!checked) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
             .clickable { onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(20.dp)
+                .size(18.dp)
                 .clip(CircleShape)
                 .background(thumbColor)
         )
