@@ -495,14 +495,14 @@ object IfctMath {
         val wantsCooked: Boolean
     )
 
-    private val RAW_INTENT_TOKENS = setOf("raw", "uncooked", "dry", "unboiled")
+    private val RAW_INTENT_TOKENS = setOf("raw", "uncooked", "unboiled")
     private val COOKED_INTENT_TOKENS = setOf(
         "cooked", "boiled", "fried", "fry", "curry", "sabzi", "sabji", "paratha", "parantha",
         "biryani", "pulao", "halwa", "pakora", "samosa", "sandwich", "roll", "soup", "salad",
         "roasted", "grilled", "baked", "steamed", "tadka", "bhurji", "tikka", "masala",
         "khichdi", "chutney", "raita", "kheer", "kofta", "korma", "sambar", "rasam", "shake", "smoothie"
     )
-    private val COOKED_NAME_MARKERS = COOKED_INTENT_TOKENS + setOf(
+    private val COOKED_NAME_MARKERS = (COOKED_INTENT_TOKENS - setOf("roll", "roasted", "boiled")) + setOf(
         "dosa", "idli", "upma", "ladoo", "barfi", "burfi", "vada", "vadas", "bhalla",
         "toast", "toasted", "omelette", "omelet", "omlet", "scrambled", "poached",
         "spread", "meatless", "eggnog"
@@ -548,7 +548,7 @@ object IfctMath {
         setOf("chawal", "rice"),
         setOf("poha", "rice flakes", "flattened rice"),
         setOf("gehu", "atta", "wheat"),
-        setOf("besan", "chickpea", "gram"),
+        setOf("besan", "gram flour", "chickpea flour"),
         setOf("ghee", "clarified"),
         setOf("makhan", "butter"),
         setOf("doodh", "milk"),
@@ -616,13 +616,32 @@ object IfctMath {
     }
 
     /** Separates preparation-state modifiers ("raw", "dry", "curry", "boiled") from core food tokens. */
+    private val MULTI_WORD_SYNONYM_KEYS: Set<String> by lazy {
+        SEARCH_SYNONYM_MAP.keys.filter { ' ' in it }.toSet()
+    }
+
     fun parseSearchIntent(query: String): SearchIntent {
-        val tokens = parseSearchTokens(query)
-        val wantsRaw = tokens.any { it in RAW_INTENT_TOKENS }
-        val wantsCooked = tokens.any { it in COOKED_INTENT_TOKENS }
-        val nonRaw = tokens.filterNot { it in RAW_INTENT_TOKENS }
-        val core = if (nonRaw.isNotEmpty()) nonRaw else tokens
-        return SearchIntent(coreTokens = core, wantsRaw = wantsRaw, wantsCooked = wantsCooked)
+        val rawTokens = parseSearchTokens(query)
+        val wantsRaw = rawTokens.any { it in RAW_INTENT_TOKENS }
+        val wantsCooked = rawTokens.any { it in COOKED_INTENT_TOKENS }
+        val nonRaw = rawTokens.filterNot { it in RAW_INTENT_TOKENS }
+        val base = if (nonRaw.isNotEmpty()) nonRaw else rawTokens
+        // Merge adjacent 2-word synonym phrases (e.g. 'black gram', 'sweet potato', 'flattened rice')
+        val merged = ArrayList<String>(base.size)
+        var i = 0
+        while (i < base.size) {
+            if (i + 1 < base.size) {
+                val bigram = "${base[i]} ${base[i + 1]}"
+                if (bigram in MULTI_WORD_SYNONYM_KEYS) {
+                    merged.add(bigram)
+                    i += 2
+                    continue
+                }
+            }
+            merged.add(base[i])
+            i++
+        }
+        return SearchIntent(coreTokens = merged, wantsRaw = wantsRaw, wantsCooked = wantsCooked)
     }
 
     private fun expandTokenVariants(token: String): List<Pair<String, Boolean>> {
@@ -733,16 +752,17 @@ object IfctMath {
         return start >= 0 && textLower.substring(start) in markers
     }
 
+    private val ALIAS_LANG_PREFIX_RE = Regex("^(?:[a-z]{1,5}\\.\\s*,?\\s*)+")
+
     private fun extractCleanAliases(localNames: String): List<String> {
         if (localNames.isBlank()) return emptyList()
         val out = ArrayList<String>(8)
         for (part in localNames.split(';')) {
-            val trimmed = part.trim()
+            val trimmed = part.trim().lowercase(Locale.US)
             if (trimmed.isEmpty()) continue
-            val dotIdx = trimmed.indexOf('.')
-            val body = if (dotIdx in 1..4) trimmed.substring(dotIdx + 1).trim() else trimmed
+            val body = ALIAS_LANG_PREFIX_RE.replaceFirst(trimmed, "").trim()
             for (sub in body.split(',')) {
-                val clean = sub.trim().lowercase(Locale.US)
+                val clean = ALIAS_LANG_PREFIX_RE.replaceFirst(sub.trim(), "").trim().trimEnd('.', ',', ';')
                 if (clean.isNotEmpty()) out.add(clean)
             }
         }
@@ -1932,7 +1952,7 @@ object IfctMath {
         val pool = ArrayList<EligibleFood>()
         for (f in allFoods) {
             if (f.code.startsWith("G") || f.code.startsWith("T") || f.code == "X003") continue
-            if (f.code.startsWith("DSLD_") || isTabletSupplement(f)) continue
+            if (f.code.startsWith("DSLD_") || f.code.startsWith("OFF_") || isTabletSupplement(f)) continue
             if (f.code in thaliCodes || f.code in skippedCodes) continue
             if (!matchesDietFilter(f.tags, dietFilter)) continue
 

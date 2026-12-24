@@ -153,17 +153,9 @@ fun ThaliHomeScreen(
 
     val totalKj = ui.thaliTotals["enerc"] ?: 0.0
     val rawKcal = (totalKj / 4.184).roundToInt()
-    val totalKcal: Int by animateIntAsState(
-        targetValue = rawKcal,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
-        label = "homeKcalAnim"
-    )
     val protG = ui.thaliTotals["protcnt"] ?: 0.0
     val carbG = ui.thaliTotals["choavldf"] ?: 0.0
     val fatG = ui.thaliTotals["fatce"] ?: 0.0
-    val animProt: Float by animateFloatAsState(protG.toFloat(), spring(dampingRatio = 1f, stiffness = 420f), label = "animP")
-    val animCarb: Float by animateFloatAsState(carbG.toFloat(), spring(dampingRatio = 1f, stiffness = 420f), label = "animC")
-    val animFat: Float by animateFloatAsState(fatG.toFloat(), spring(dampingRatio = 1f, stiffness = 420f), label = "animF")
 
     val macroCal = protG * 4.0 + carbG * 4.0 + fatG * 9.0
     val pPct = if (macroCal > 0) ((protG * 4.0 / macroCal) * 100.0).roundToInt() else 0

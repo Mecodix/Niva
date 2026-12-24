@@ -3,9 +3,16 @@ package com.niva.data
 import android.util.LruCache
 import com.niva.model.FoodItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import org.json.JSONObject
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.ConnectionPool
+import okhttp3.Response
+import java.io.IOException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -79,13 +86,16 @@ object OnlineFoodSearchService {
         val brand = root.optString("brandName", hit.brand).trim()
         val formDesc = root.optJSONObject("physicalState")?.optString("langualCodeDescription", hit.form) ?: hit.form
 
-        // Determine serving divisor so 1 internal serving (100 units) = 1 tablet/capsule when serving size is e.g. 2 tablets
+        // Only divide by serving count for discrete pill/capsule/gummy units (never scoops, grams, or liquids)
         var servDivisor = 1.0
         val servArr = root.optJSONArray("servingSizes")
         if (servArr != null && servArr.length() > 0) {
             val s0 = servArr.optJSONObject(0)
             val minQ = s0?.optDouble("minQuantity", 1.0) ?: 1.0
-            if (minQ > 0.0 && minQ <= 10.0) servDivisor = minQ
+            val servUnit = (s0?.optString("unit", "") ?: "").trim().lowercase(Locale.US)
+            val isDiscreteUnit = listOf("tablet", "capsule", "caplet", "softgel", "gummy", "gummies", "lozenge", "chew", "pill", "wafer")
+                .any { servUnit.contains(it) }
+            if (isDiscreteUnit && minQ > 0.0 && minQ <= 10.0) servDivisor = minQ
         }
 
         val values = HashMap<String, Double>()
@@ -99,13 +109,15 @@ object OnlineFoodSearchService {
                 if (qtyArr.length() == 0) continue
                 val qObj = qtyArr.optJSONObject(0) ?: continue
                 val amt = qObj.optDouble("quantity", 0.0)
-                if (amt <= 0.0) continue
+                if (amt <= 0.0 || !amt.isFinite()) continue
                 val unit = qObj.optString("unit", "").trim().lowercase(Locale.US)
                 val perOne = amt / servDivisor
 
                 val converted = convertDsldAmount(ifctCode, perOne, unit) ?: continue
-                if (converted > 0.0) {
-                    values[ifctCode] = (values[ifctCode] ?: 0.0) + converted
+                if (converted > 0.0 && converted.isFinite()) {
+                    // Use maxOf so nested DSLD parent+child rows (e.g. Vitamin D + Vitamin D3) never double-count
+                    val prev = values[ifctCode] ?: 0.0
+                    if (converted > prev) values[ifctCode] = converted
                 }
             }
         }
@@ -131,6 +143,7 @@ object OnlineFoodSearchService {
         val hasEpa = n.contains("eicosapentaenoic") || EPA_WORD_RE.containsMatchIn(n)
         val hasDha = n.contains("docosahexaenoic") || DHA_WORD_RE.containsMatchIn(n)
         return when {
+            n.contains("calories from fat") -> null
             n.contains("calories") || n == "energy" -> "enerc"
             n == "protein" -> "protcnt"
             n.contains("total carbohydrate") || n == "carbohydrate" -> "choavldf"
@@ -220,16 +233,28 @@ object OnlineFoodSearchService {
             "https://world.openfoodfacts.org/api/v2/product/$clean.json?fields=code,product_name,brands,nutriments,serving_quantity",
             "https://in.openfoodfacts.org/api/v2/product/$clean.json?fields=code,product_name,brands,nutriments,serving_quantity"
         )
+        var anyReachable = false
+        var lastError: Exception? = null
         for (url in urls) {
-            val res = runCatching {
+            try {
                 val (status, body) = httpGet(url)
-                if (status !in 200..299) return@runCatching null
-                val root = JSONObject(body)
-                if (root.optInt("status", 0) != 1) return@runCatching null
-                val prod = root.optJSONObject("product") ?: return@runCatching null
-                parseOffProduct(prod, fallbackBarcode = clean)
-            }.getOrNull()
-            if (res != null) return@withContext res
+                if (status in 200..299 || status == 404) {
+                    anyReachable = true
+                    if (status == 404) continue
+                    val root = JSONObject(body)
+                    if (root.optInt("status", 0) != 1) continue
+                    val prod = root.optJSONObject("product") ?: continue
+                    val parsed = parseOffProduct(prod, fallbackBarcode = clean)
+                    if (parsed != null) return@withContext parsed
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        if (!anyReachable && lastError != null) {
+            throw RuntimeException("No internet connection for barcode lookup.")
         }
         null
     }
@@ -294,7 +319,7 @@ object OnlineFoodSearchService {
         )
     }
 
-    private fun fetchOffList(url: String, arrayKey: String = "products"): List<FoodItem> {
+    private suspend fun fetchOffList(url: String, arrayKey: String = "products"): List<FoodItem> {
         val (status, body) = httpGet(url)
         if (status !in 200..299) {
             throw RuntimeException("Packaged database busy (HTTP $status). Tap Retry.")
@@ -309,12 +334,16 @@ object OnlineFoodSearchService {
         return out
     }
 
+    private val NONVEG_WORD_RE = Regex("\\b(?:chicken|mutton|beef|pork|meat|lamb|turkey|bacon|ham)\\b")
+    private val FISH_WORD_RE = Regex("\\b(?:fish|salmon|tuna|shrimp|prawn|sardine|mackerel)\\b")
+    private val EGG_WORD_RE = Regex("\\b(?:egg|eggs|omelet|omelette)\\b")
+
     private fun inferDietTags(name: String, cat: String): String {
         val s = "$name $cat".lowercase(Locale.US)
         return when {
-            listOf("chicken", "mutton", "beef", "pork", "meat", "lamb", "turkey", "bacon", "ham").any { s.contains(it) } -> "nonveg"
-            listOf("fish", "salmon", "tuna", "shrimp", "prawn", "sardine", "mackerel").any { s.contains(it) } -> "fishetarian"
-            listOf("egg", "omelet").any { s.contains(it) } -> "eggetarian"
+            NONVEG_WORD_RE.containsMatchIn(s) -> "nonveg"
+            FISH_WORD_RE.containsMatchIn(s) -> "fishetarian"
+            EGG_WORD_RE.containsMatchIn(s) -> "eggetarian"
             else -> "vegetarian veg"
         }
     }
@@ -329,16 +358,29 @@ object OnlineFoodSearchService {
             .build()
     }
 
-    private fun httpGet(urlStr: String): Pair<Int, String> {
+    private suspend fun httpGet(urlStr: String): Pair<Int, String> = suspendCancellableCoroutine { cont ->
         val req = Request.Builder()
             .url(urlStr)
             .header("User-Agent", UA)
             .header("Accept", "application/json")
             .get()
             .build()
-        httpClient.newCall(req).execute().use { resp ->
-            val body = resp.body?.string() ?: ""
-            return resp.code to body
-        }
+        val call = httpClient.newCall(req)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+            override fun onResponse(call: Call, response: Response) {
+                response.use { resp ->
+                    try {
+                        val body = resp.body?.string() ?: ""
+                        if (cont.isActive) cont.resume(resp.code to body)
+                    } catch (e: Exception) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+                }
+            }
+        })
     }
 }

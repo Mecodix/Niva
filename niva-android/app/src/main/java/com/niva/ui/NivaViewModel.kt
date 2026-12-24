@@ -234,8 +234,28 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var onlineSearchJob: Job? = null
     private var localSearchJob: Job? = null
-    private var cachedHistory14Date: LocalDate? = null
-    private var cachedHistory14: List<Pair<LocalDate, List<ThaliEntry>>>? = null
+    @Volatile private var cachedHistory14Date: LocalDate? = null
+    @Volatile private var cachedHistory14: List<Pair<LocalDate, List<ThaliEntry>>>? = null
+
+    private fun invalidateHistoryCache() {
+        cachedHistory14Date = null
+        cachedHistory14 = null
+    }
+
+    private fun collectRecipeIngredientCodes(customFoods: List<FoodItem>): Set<String> {
+        val out = HashSet<String>()
+        for (f in customFoods) {
+            val raw = f.recipeMeta ?: continue
+            runCatching {
+                val arr = org.json.JSONObject(raw).optJSONArray("ing") ?: return@runCatching
+                for (i in 0 until arr.length()) {
+                    val code = arr.optJSONObject(i)?.optString("c", "")?.trim().orEmpty()
+                    if (code.isNotEmpty()) out.add(code)
+                }
+            }
+        }
+        return out
+    }
     private var autoDriveSyncJob: Job? = null
     private var apkDownloadJob: Job? = null
     private var stepDateJob: Job? = null
@@ -283,8 +303,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val fullLookup = HashMap<String, FoodItem>(mergedFoods.size + 64)
             mergedFoods.forEach { fullLookup[it.code] = it }
 
-            // Hydrate only INDB/USDA foods actually referenced in today's log, last 35 days, or recent searches
-            val neededCodes = (historyCodes + recentCodes).filter { it !in fullLookup }
+            // Hydrate INDB/USDA foods referenced in logs, recent searches, AND saved recipe ingredients
+            val recipeIngCodes = collectRecipeIngredientCodes(custom)
+            val neededCodes = (historyCodes + recentCodes + recipeIngCodes).filter { it !in fullLookup }
             if (neededCodes.isNotEmpty()) {
                 fullLookup.putAll(repo.getCatalogFoodsByCodes(neededCodes))
             }
@@ -547,6 +568,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 if ((rda?.pct ?: 0.0).roundToInt() >= 100) met++
                 sumNutrients[c] = (sumNutrients[c] ?: 0.0) + (dayTotals[c] ?: 0.0)
             }
+            sumNutrients["trp"] = (sumNutrients["trp"] ?: 0.0) + (dayTotals["trp"] ?: 0.0)
             sumKcal += kcal
             sumProt += prot
             sumCarb += carb
@@ -563,7 +585,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         for (c in IfctConstants.CORE_MICROS) {
             if (c == "na") continue
             val avgVal = (sumNutrients[c] ?: 0.0) / loggedDays.toDouble()
-            val rda = IfctMath.getRdaInfo(c, avgVal, db.nutrientsByCode[c], s.profileKey, true)
+            val avgTrp = (sumNutrients["trp"] ?: 0.0) / loggedDays.toDouble()
+            val rda = IfctMath.getRdaInfo(c, avgVal, db.nutrientsByCode[c], s.profileKey, true, trpVal = avgTrp)
             val pct = (rda?.pct ?: 0.0).roundToInt()
             val name = IfctMath.commonNutrientName(c, db.nutrientsByCode[c]?.name ?: c).substringBefore(" (")
             if (pct < 85) {
@@ -850,11 +873,31 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSearchSource(source: String) {
+        val qLen = _ui.value.searchQuery.trim().length
         if (source == "packaged" || source == "supplements") {
-            _ui.update { it.copy(searchSource = source, onlineError = null, onlineResults = emptyList(), dsldResults = emptyList(), localSearchResults = emptyList()) }
+            _ui.update {
+                it.copy(
+                    searchSource = source,
+                    onlineError = null,
+                    onlineResults = emptyList(),
+                    dsldResults = emptyList(),
+                    localSearchResults = emptyList(),
+                    isSearchingOnline = qLen >= 2
+                )
+            }
             triggerOnlineSearchIfNeeded(immediate = true)
         } else {
-            triggerLocalSearch(debounceMs = 0L, overrideSource = source)
+            val clearOnline = source != "all"
+            _ui.update {
+                it.copy(
+                    searchSource = source,
+                    onlineError = null,
+                    onlineResults = if (clearOnline) emptyList() else it.onlineResults,
+                    dsldResults = if (clearOnline) emptyList() else it.dsldResults,
+                    isSearchingOnline = if (clearOnline) false else (source == "all" && qLen >= 3)
+                )
+            }
+            triggerLocalSearch(debounceMs = 0L)
             triggerOnlineSearchIfNeeded(immediate = true)
         }
     }
@@ -1000,7 +1043,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (_ui.value.isLookingUpBarcode) return
         val pickForRecipe = _ui.value.recipePickerMode
-        _ui.update { it.copy(isLookingUpBarcode = true, recipePickerMode = false) }
+        _ui.update { it.copy(isLookingUpBarcode = true) }
         viewModelScope.launch {
             try {
                 val found = OnlineFoodSearchService.lookupBarcode(clean)
@@ -1010,6 +1053,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         _ui.update {
                             it.copy(
                                 isLookingUpBarcode = false,
+                                recipePickerMode = false,
                                 pendingRecipeIngredient = found,
                                 snackMessage = "Added ${found.name}",
                                 snackHasUndo = false
@@ -1069,11 +1113,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSearchDietFilter(diet: String) {
+        _ui.update { it.copy(searchDietFilter = diet) }
         val src = _ui.value.searchSource
-        if (src == "packaged" || src == "supplements") {
-            _ui.update { it.copy(searchDietFilter = diet) }
-        } else {
-            triggerLocalSearch(debounceMs = 0L, overrideDiet = diet)
+        if (src != "packaged" && src != "supplements") {
+            triggerLocalSearch(debounceMs = 0L)
         }
     }
 
@@ -1231,11 +1274,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Thali CRUD + Meal Slots + Reorder + Swipe Undo ---
     fun setActiveMealSlot(slot: MealSlot) {
-        val cur = _ui.value
-        if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isEmpty() && cur.searchQuery.isBlank() && cur.searchSource != "packaged" && cur.searchSource != "supplements") {
-            triggerLocalSearch(debounceMs = 0L, overrideMealSlot = slot)
-            return
-        }
         _ui.update { s ->
             val existingInSlot = s.thali.firstOrNull { it.code == s.selectedCode && it.meal == slot.id }
             if (existingInSlot != null && s.activeTab == NivaTab.EXPLORE) {
@@ -1243,6 +1281,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 s.copy(activeMealSlot = slot)
             }
+        }
+        val cur = _ui.value
+        if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isEmpty() && cur.searchQuery.isBlank() && cur.searchSource != "packaged" && cur.searchSource != "supplements") {
+            triggerLocalSearch(debounceMs = 0L)
         }
     }
 
@@ -1290,6 +1332,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val dIso = persistedDate
         val dList = persistedList
         if (dIso != null && dList != null) {
+            invalidateHistoryCache()
             repo.saveThaliForDate(dIso, dList)
             scheduleAutoDriveSync()
         }
@@ -1315,6 +1358,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val dIso = persistedDate
         val dList = persistedList
         if (dIso != null && dList != null) {
+            invalidateHistoryCache()
             repo.saveThaliForDate(dIso, dList)
             scheduleAutoDriveSync()
         }
@@ -1374,6 +1418,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val dList = persistedList
         if (dIso != null && dList != null) {
             repo.saveThaliForDate(dIso, dList)
+            invalidateHistoryCache()
             scheduleAutoDriveSync()
         }
     }
@@ -1391,6 +1436,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     val next = existing.toMutableList().apply { removeAt(idx) }
                     lastRemoved = Triple(idx, removed, dateIso)
                     repo.saveThaliForDate(dateIso, next)
+                    invalidateHistoryCache()
                     scheduleAutoDriveSync()
                     val foodName = _ui.value.foodsByCode[code]?.name ?: "Food"
                     _ui.update { it.copy(snackMessage = "Removed $foodName", snackHasUndo = true) }
@@ -1420,6 +1466,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val dList = persistedList
         if (dIso != null && dList != null) {
             repo.saveThaliForDate(dIso, dList)
+            invalidateHistoryCache()
             scheduleAutoDriveSync()
         }
     }
@@ -1491,7 +1538,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             groupName = if (isTablet) "Supplements" else "My Custom Foods",
             regions = 0,
             tags = dietTags,
-            values = valuesPer100.filterValues { it > 0.0 },
+            values = valuesPer100.filterValues { it.isFinite() && it > 0.0 },
             errors = emptyMap(),
             defaultGrams = serv
         )
@@ -1722,21 +1769,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Local Folder Auto-Backup (SAF, Zero-OAuth) ---
     private var pendingExistingBackupJson: String? = null
+    private var pendingLocalBackupUri: String? = null
+    private var pendingLocalBackupName: String? = null
 
     fun onLocalBackupFolderPicked(treeUri: Uri) {
         val uriStr = treeUri.toString()
         val folderName = LocalFolderBackupService.extractFolderDisplayName(treeUri)
-        repo.saveLocalBackupFolderUri(uriStr)
-        repo.saveLocalBackupFolderName(folderName)
-        _ui.update {
-            it.copy(
-                localBackupFolderUri = uriStr,
-                localBackupFolderName = folderName,
-                isSavingLocalBackup = true,
-                loggedDaysCount = repo.countLoggedDays()
-            )
-        }
-        // Safety check: NEVER blindly overwrite an existing niva_backup.json in the chosen folder!
+        // Do NOT persist folder URI until we confirm whether an existing backup should be kept or overwritten
+        _ui.update { it.copy(isSavingLocalBackup = true) }
         viewModelScope.launch {
             val existingRaw = try {
                 LocalFolderBackupService.readBackup(getApplication<Application>(), treeUri)
@@ -1749,6 +1789,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 val summary = summarizeBackupJson(existingRaw)
                 if (summary != null) {
                     pendingExistingBackupJson = existingRaw
+                    pendingLocalBackupUri = uriStr
+                    pendingLocalBackupName = folderName
                     _ui.update {
                         it.copy(
                             isSavingLocalBackup = false,
@@ -1759,7 +1801,15 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
             }
-            _ui.update { it.copy(isSavingLocalBackup = false) }
+            repo.saveLocalBackupFolderUri(uriStr)
+            repo.saveLocalBackupFolderName(folderName)
+            _ui.update {
+                it.copy(
+                    localBackupFolderUri = uriStr,
+                    localBackupFolderName = folderName,
+                    isSavingLocalBackup = false
+                )
+            }
             syncLocalFolderBackup(silent = false)
         }
     }
@@ -1767,9 +1817,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmRestoreExistingFolderBackup() {
         val driveRaw = pendingDriveBackupJson
         val folderRaw = pendingExistingBackupJson
+        val pendUri = pendingLocalBackupUri
+        val pendName = pendingLocalBackupName
         pendingDriveBackupJson = null
         pendingDriveToken = null
         pendingExistingBackupJson = null
+        pendingLocalBackupUri = null
+        pendingLocalBackupName = null
         _ui.update { it.copy(pendingExistingBackupSummary = null, pendingExistingBackupSource = null) }
         if (!driveRaw.isNullOrBlank()) {
             val ok = importFullBackupJson(driveRaw)
@@ -1790,14 +1844,20 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!folderRaw.isNullOrBlank()) {
+            if (!pendUri.isNullOrBlank()) {
+                repo.saveLocalBackupFolderUri(pendUri)
+                repo.saveLocalBackupFolderName(pendName)
+            }
             val ok = importFullBackupJson(folderRaw)
             val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
             if (ok) repo.saveLocalBackupLastSaved(stamp)
             _ui.update {
                 it.copy(
+                    localBackupFolderUri = pendUri ?: it.localBackupFolderUri,
+                    localBackupFolderName = pendName ?: it.localBackupFolderName,
                     localBackupLastSaved = if (ok) stamp else it.localBackupLastSaved,
                     loggedDaysCount = repo.countLoggedDays(),
-                    snackMessage = if (ok) "Restored backup from ${it.localBackupFolderName ?: "folder"}" else "Existing backup was invalid",
+                    snackMessage = if (ok) "Restored backup from ${pendName ?: it.localBackupFolderName ?: "folder"}" else "Existing backup was invalid",
                     snackHasUndo = false
                 )
             }
@@ -1806,19 +1866,67 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun confirmOverwriteExistingFolderBackup() {
         val tok = pendingDriveToken
+        val pendUri = pendingLocalBackupUri
+        val pendName = pendingLocalBackupName
         pendingDriveBackupJson = null
         pendingDriveToken = null
         pendingExistingBackupJson = null
+        pendingLocalBackupUri = null
+        pendingLocalBackupName = null
         _ui.update { it.copy(pendingExistingBackupSummary = null, pendingExistingBackupSource = null) }
-        if (!tok.isNullOrBlank()) syncBackupToDrive(tok, silent = false)
-        else syncLocalFolderBackup(silent = false)
+        if (!tok.isNullOrBlank()) {
+            syncBackupToDrive(tok, silent = false)
+        } else {
+            if (!pendUri.isNullOrBlank()) {
+                repo.saveLocalBackupFolderUri(pendUri)
+                repo.saveLocalBackupFolderName(pendName)
+                _ui.update { it.copy(localBackupFolderUri = pendUri, localBackupFolderName = pendName) }
+            }
+            syncLocalFolderBackup(silent = false)
+        }
     }
 
     fun dismissExistingFolderBackupPrompt() {
         pendingDriveBackupJson = null
         pendingDriveToken = null
         pendingExistingBackupJson = null
+        pendingLocalBackupUri = null
+        pendingLocalBackupName = null
         _ui.update { it.copy(pendingExistingBackupSummary = null, pendingExistingBackupSource = null) }
+    }
+
+    fun restoreLocalFolderBackup() {
+        val uriStr = _ui.value.localBackupFolderUri ?: return
+        if (_ui.value.isSavingLocalBackup) return
+        _ui.update { it.copy(isSavingLocalBackup = true) }
+        viewModelScope.launch {
+            val raw = try {
+                LocalFolderBackupService.readBackup(getApplication<Application>(), Uri.parse(uriStr))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (raw.isNullOrBlank()) {
+                _ui.update {
+                    it.copy(
+                        isSavingLocalBackup = false,
+                        snackMessage = "No backup file found in that folder",
+                        snackHasUndo = false
+                    )
+                }
+            } else {
+                val ok = importFullBackupJson(raw)
+                _ui.update {
+                    it.copy(
+                        isSavingLocalBackup = false,
+                        loggedDaysCount = repo.countLoggedDays(),
+                        snackMessage = if (ok) "Restored backup from ${it.localBackupFolderName ?: "folder"}" else "Backup file was invalid",
+                        snackHasUndo = false
+                    )
+                }
+            }
+        }
     }
 
     private fun summarizeBackupJson(raw: String): String? = runCatching {
@@ -2232,13 +2340,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     fun exportFullBackupJson(): String = repo.exportFullBackupJson()
 
     fun importFullBackupJson(raw: String): Boolean {
+        val cur = _ui.value
+        val db = cur.db ?: return false
         val (days, customCnt, ok) = repo.importFullBackupJson(raw)
         if (!ok) {
             _ui.update { it.copy(snackMessage = "Couldn't restore: invalid backup file", snackHasUndo = false) }
             return false
         }
-        val cur = _ui.value
-        val db = cur.db ?: return false
+        invalidateHistoryCache()
         val custom = repo.loadCustomFoods()
         val cachedOnline = repo.loadCachedOnlineFoods()
         val bodyProfile = repo.loadBodyProfile()
@@ -2257,11 +2366,17 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         fullLookup.putAll(cur.foodsByCode)
         merged.forEach { fullLookup[it.code] = it }
         val restoreThaliRaw = repo.loadThaliForDate(cur.selectedDateIso)
-        val restoreMissing = collectHistoryCodes(35, restoreThaliRaw).filter { it !in fullLookup }
+        val recipeIngCodes = collectRecipeIngredientCodes(custom)
+        val restoreMissing = (collectHistoryCodes(35, restoreThaliRaw) + recipeIngCodes).filter { it !in fullLookup }
         if (restoreMissing.isNotEmpty()) {
             fullLookup.putAll(repo.getCatalogFoodsByCodesSync(restoreMissing))
         }
         val restoredThali = restoreThaliRaw.filter { fullLookup.containsKey(it.code) }
+        val restoredLastGrams = HashMap<String, Int>()
+        repo.loadHistoryRange(LocalDate.now(), 14).forEach { (_, entries) ->
+            entries.forEach { e -> restoredLastGrams[e.code] = e.grams }
+        }
+        restoredThali.forEach { e -> restoredLastGrams[e.code] = e.grams }
         _ui.update { s ->
             val updated = recomputeThaliMetrics(
                 s.copy(
@@ -2269,6 +2384,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     cachedOnlineFoods = cachedOnline,
                     allFoods = merged,
                     foodsByCode = fullLookup,
+                    lastGramsByCode = restoredLastGrams,
                     thali = restoredThali,
                     bodyProfile = bodyProfile,
                     profileKey = profileKey,
@@ -2282,6 +2398,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             )
             updated.copy(trendsSummary = buildTrendsSummary(updated, updated.trendsWindowDays))
         }
+        triggerLocalSearch()
         return true
     }
 
@@ -2319,17 +2436,15 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun triggerLocalSearch(
         debounceMs: Long = 0L,
-        overrideSource: String? = null,
-        overrideMealSlot: MealSlot? = null,
-        overrideDiet: String? = null
+        overrideMealSlot: MealSlot? = null
     ) {
         localSearchJob?.cancel()
         val cur = _ui.value
-        val src = overrideSource ?: cur.searchSource
+        val src = cur.searchSource
         val mealSlot = overrideMealSlot ?: cur.activeMealSlot
-        val diet = overrideDiet ?: cur.searchDietFilter
+        val diet = cur.searchDietFilter
         if (src == "packaged" || src == "supplements") {
-            _ui.update { it.copy(searchSource = src, activeMealSlot = mealSlot, searchDietFilter = diet, localSearchResults = emptyList()) }
+            _ui.update { it.copy(localSearchResults = emptyList()) }
             return
         }
         val query = cur.searchQuery
@@ -2346,22 +2461,15 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         limit = 45
                     )
                 }
-                _ui.update {
-                    it.copy(
-                        searchSource = src,
-                        activeMealSlot = mealSlot,
-                        searchDietFilter = diet,
-                        onlineError = if (overrideSource != null) null else it.onlineError,
-                        localSearchResults = ranked
-                    )
-                }
+                _ui.update { it.copy(localSearchResults = ranked) }
             }
             return
         }
         localSearchJob = viewModelScope.launch {
             if (debounceMs > 0L) delay(debounceMs)
             val resultTriple = withContext(Dispatchers.IO) {
-                val dbHits = repo.searchCatalog(query, src, diet, limit = 350)
+                // Fast metadata-only candidate scan (0 JSON parses) with generous cap across all sources
+                val dbHits = repo.searchCatalog(query, src, diet, limit = 1200)
                 val combined = if (src == "all") {
                     sequence {
                         yieldAll(custom)
@@ -2376,7 +2484,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     dbHits.asSequence()
                 }
-                val ranked = IfctMath.rankFoodsByQuery(combined, query, limit = 45)
+                val rankedMeta = IfctMath.rankFoodsByQuery(combined, query, limit = 45)
+                val lookup = _ui.value.foodsByCode
                 if (query.isBlank()) {
                     val scores = LinkedHashMap<String, Double>()
                     cur.recentFoodCodes.forEachIndexed { idx, code ->
@@ -2395,19 +2504,20 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                             cachedHistory14 = it
                         }
                     }
-                    val refreshedLastGrams = HashMap(cur.lastGramsByCode)
+                    val historyGrams = HashMap<String, Int>()
                     recentHistory.forEach { (_, dayEntries) ->
                         dayEntries.forEach { entry ->
                             val mealBoost = if (entry.meal == activeMealId) 28.0 else 0.0
                             scores[entry.code] = (scores[entry.code] ?: 0.0) + 18.0 + mealBoost
-                            refreshedLastGrams[entry.code] = entry.grams
+                            historyGrams[entry.code] = entry.grams
                         }
                     }
-                    cur.thali.forEach { entry -> refreshedLastGrams[entry.code] = entry.grams }
-                    val lookup = _ui.value.foodsByCode
-                    val missingPriority = scores.keys.filter { it !in lookup }
-                    val hydrated = if (missingPriority.isNotEmpty()) {
-                        repo.getCatalogFoodsByCodes(missingPriority)
+                    val missingCodes = (scores.keys + rankedMeta.map { it.code }).filter { c ->
+                        val existing = lookup[c]
+                        existing == null || existing.values.isEmpty()
+                    }.distinct()
+                    val hydrated = if (missingCodes.isNotEmpty()) {
+                        repo.getCatalogFoodsByCodes(missingCodes)
                     } else emptyMap()
                     fun matchesSource(f: FoodItem): Boolean = when (src) {
                         "all" -> true
@@ -2420,21 +2530,27 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         .sortedByDescending { it.value }
                         .mapNotNull { (code, _) -> lookup[code] ?: hydrated[code] }
                         .filter { matchesSource(it) && IfctMath.matchesDietFilter(it.tags, diet) }
-                    Triple((topPersonal + ranked).distinctBy { it.code }.take(45), hydrated, refreshedLastGrams)
+                    val hydratedRanked = rankedMeta.map { f -> if (f.values.isNotEmpty()) f else (lookup[f.code] ?: hydrated[f.code] ?: f) }
+                    Triple((topPersonal + hydratedRanked).distinctBy { it.code }.take(45), hydrated, historyGrams)
                 } else {
-                    Triple(ranked, emptyMap<String, FoodItem>(), null)
+                    val missingCodes = rankedMeta.filter { it.values.isEmpty() }.map { it.code }.filter { it !in lookup }
+                    val hydrated = if (missingCodes.isNotEmpty()) repo.getCatalogFoodsByCodes(missingCodes) else emptyMap()
+                    val hydratedRanked = rankedMeta.map { f -> if (f.values.isNotEmpty()) f else (lookup[f.code] ?: hydrated[f.code] ?: f) }
+                    Triple(hydratedRanked, hydrated, null)
                 }
             }
-            val (finalResults, hydrated, refreshedLastGrams) = resultTriple
+            val (finalResults, hydrated, historyGrams) = resultTriple
             _ui.update { s ->
                 val mergedFoods = if (hydrated.isNotEmpty()) HashMap(s.foodsByCode).apply { putAll(hydrated) } else s.foodsByCode
+                // Never overwrite live/today lastGramsByCode with older history; only backfill missing keys
+                val mergedGrams = if (historyGrams != null && historyGrams.isNotEmpty()) {
+                    HashMap(s.lastGramsByCode).apply {
+                        historyGrams.forEach { (k, v) -> putIfAbsent(k, v) }
+                    }
+                } else s.lastGramsByCode
                 s.copy(
-                    searchSource = src,
-                    activeMealSlot = mealSlot,
-                    searchDietFilter = diet,
-                    onlineError = if (overrideSource != null) null else s.onlineError,
                     foodsByCode = mergedFoods,
-                    lastGramsByCode = refreshedLastGrams ?: s.lastGramsByCode,
+                    lastGramsByCode = mergedGrams,
                     localSearchResults = finalResults
                 )
             }

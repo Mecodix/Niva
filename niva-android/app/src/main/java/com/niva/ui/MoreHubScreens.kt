@@ -29,6 +29,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Brush
@@ -206,21 +207,8 @@ fun MoreHubScreen(
 
     var showDbModal by remember { mutableStateOf(false) }
     var showBackupModal by remember { mutableStateOf(false) }
-    var showPasteBackupDialog by remember { mutableStateOf(false) }
     var showRepoDialog by remember { mutableStateOf(false) }
     val hubContext = LocalContext.current
-
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                hubContext.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(vm.exportFullBackupJson().toByteArray(Charsets.UTF_8))
-                }
-            }
-        }
-    }
     val pickBackupFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
@@ -791,8 +779,7 @@ fun MoreHubScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 16.dp)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(p.tonal1)
                     .border(1.dp, p.hairline, RoundedCornerShape(28.dp))
@@ -958,6 +945,21 @@ fun MoreHubScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(p.tonal1)
+                                    .clickable(enabled = !ui.isSavingLocalBackup) { vm.restoreLocalFolderBackup() }
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "Restore",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = p.acc
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal1)
                                     .clickable { pickBackupFolderLauncher.launch(null) }
                                     .padding(horizontal = 11.dp, vertical = 5.dp)
                             ) {
@@ -1023,6 +1025,7 @@ fun MoreHubScreen(
                     if (ui.driveAutoBackupEnabled) {
                         Row(
                             modifier = Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -1038,6 +1041,21 @@ fun MoreHubScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.sp,
                                     color = p.ink
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal1)
+                                    .clickable(enabled = !ui.isSyncingDrive) { triggerDriveAction("restore") }
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "Restore",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = p.acc
                                 )
                             }
                         }
@@ -1066,44 +1084,6 @@ fun MoreHubScreen(
                 }
             }
         }
-    }
-
-    if (showPasteBackupDialog) {
-        var jsonInput by remember { mutableStateOf("") }
-        var errorMsg by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { showPasteBackupDialog = false },
-            containerColor = p.tonal1,
-            titleContentColor = p.ink,
-            title = { Text("Paste Backup JSON", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = jsonInput,
-                        onValueChange = { jsonInput = it; errorMsg = null },
-                        label = { Text("Paste Niva JSON", fontFamily = NivaFonts.Manrope) },
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    errorMsg?.let { msg ->
-                        Text(msg, fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.danger)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (vm.importFullBackupJson(jsonInput)) showPasteBackupDialog = false
-                    else errorMsg = "Invalid Niva Backup JSON."
-                }) {
-                    Text("Restore", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.acc)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPasteBackupDialog = false }) {
-                    Text("Cancel", fontFamily = NivaFonts.Manrope, color = p.inkSub)
-                }
-            }
-        )
     }
 
     // Clean Databases & Guidelines Modal (triggered from slim utility row)
@@ -1408,12 +1388,14 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
     var name by remember { mutableStateOf("") }
     var isTablet by remember { mutableStateOf(false) }
     var serving by remember { mutableStateOf("100") }
+    var lastGramsServing by remember { mutableStateOf("100") }
     var dietTag by remember { mutableStateOf("vegetarian veg") }
     var prot by remember { mutableStateOf("") }
     var carb by remember { mutableStateOf("") }
     var fat by remember { mutableStateOf("") }
     var fib by remember { mutableStateOf("") }
     var kcal by remember { mutableStateOf("") }
+    var kcalManuallyEdited by remember { mutableStateOf(false) }
     val nutInputs = remember { mutableStateMapOf<String, String>() }
     var openGroup by remember { mutableStateOf<String?>(null) }
 
@@ -1436,9 +1418,11 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
         name = if (asEdit || src.code.isEmpty()) src.name else "${src.name} (Custom)"
         isTablet = tab
         serving = servG.toString()
+        lastGramsServing = if (tab) "100" else servG.toString()
         dietTag = src.tags.ifBlank { "vegetarian veg" }
         val eKj = IfctMath.effectiveEnergyKjPer100(src) * mult
         kcal = if (eKj > 0) (eKj / 4.184).roundToInt().toString() else ""
+        kcalManuallyEdited = false
         prot = formatNumClean((src.values["protcnt"] ?: 0.0) * mult)
         carb = formatNumClean((src.values["choavldf"] ?: 0.0) * mult)
         fat = formatNumClean((src.values["fatce"] ?: 0.0) * mult)
@@ -1456,8 +1440,8 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
     }
 
     fun resetForm() {
-        editingCode = null; seedBaseValues = emptyMap(); name = ""; isTablet = false; serving = "100"; dietTag = "vegetarian veg"
-        prot = ""; carb = ""; fat = ""; fib = ""; kcal = ""; nutInputs.clear(); openGroup = null
+        editingCode = null; seedBaseValues = emptyMap(); name = ""; isTablet = false; serving = "100"; lastGramsServing = "100"; dietTag = "vegetarian veg"
+        prot = ""; carb = ""; fat = ""; fib = ""; kcal = ""; kcalManuallyEdited = false; nutInputs.clear(); openGroup = null
     }
 
     LaunchedEffect(ui.customEditSeed, ui.customEditingCode) {
@@ -1753,8 +1737,13 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     options = listOf("Grams (g)" to null, "Tablet / Capsule" to null),
                                     selectedIndex = if (isTablet) 1 else 0,
                                     onSelect = { idx ->
-                                        isTablet = idx == 1
-                                        if (isTablet) serving = "100"
+                                        val nextTab = idx == 1
+                                        if (nextTab && !isTablet) {
+                                            lastGramsServing = serving.ifBlank { "100" }
+                                        } else if (!nextTab && isTablet) {
+                                            serving = lastGramsServing.ifBlank { "100" }
+                                        }
+                                        isTablet = nextTab
                                     }
                                 )
                             }
@@ -1776,7 +1765,10 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     value = kcal,
                                     placeholder = if (autoKcal > 0) autoKcal.toString() else "0",
                                     unit = "kcal",
-                                    onChange = { kcal = it },
+                                    onChange = {
+                                        kcal = it
+                                        kcalManuallyEdited = it.isNotBlank()
+                                    },
                                     modifier = Modifier.weight(1.2f)
                                 )
                             }
@@ -1882,11 +1874,11 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     color = p.inkDim
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    CompactNumPill("Protein", prot, "0", "g", { prot = it }, Modifier.weight(1f))
-                                    CompactNumPill("Carbs", carb, "0", "g", { carb = it }, Modifier.weight(1f))
+                                    CompactNumPill("Protein", prot, "0", "g", { prot = it; if (!kcalManuallyEdited) kcal = "" }, Modifier.weight(1f))
+                                    CompactNumPill("Carbs", carb, "0", "g", { carb = it; if (!kcalManuallyEdited) kcal = "" }, Modifier.weight(1f))
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    CompactNumPill("Fat", fat, "0", "g", { fat = it }, Modifier.weight(1f))
+                                    CompactNumPill("Fat", fat, "0", "g", { fat = it; if (!kcalManuallyEdited) kcal = "" }, Modifier.weight(1f))
                                     CompactNumPill("Fiber", fib, "0", "g", { fib = it }, Modifier.weight(1f))
                                 }
                             }
@@ -1985,6 +1977,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             )
                         )
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp)
                 ) {
                     val canSave = name.isNotBlank()
@@ -2178,7 +2171,7 @@ fun CompactNumPill(
                 }
                 BasicTextField(
                     value = value,
-                    onValueChange = { s -> onChange(s.filter { it.isDigit() || it == '.' }) },
+                    onValueChange = { s -> onChange(sanitizeDecimalInput(s)) },
                     singleLine = true,
                     cursorBrush = SolidColor(p.acc),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -2202,6 +2195,19 @@ fun CompactNumPill(
             )
         }
     }
+}
+
+private fun sanitizeDecimalInput(raw: String): String {
+    val sb = StringBuilder(raw.length)
+    var seenDot = false
+    for (ch in raw) {
+        if (ch.isDigit()) sb.append(ch)
+        else if (ch == '.' && !seenDot) {
+            seenDot = true
+            sb.append(ch)
+        }
+    }
+    return sb.toString()
 }
 
 /** Compact vertical-stack numeric pill for balanced 3-column Body Metrics (Age | Height | Weight). */
@@ -2316,8 +2322,12 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
         if (bp.weightKg != weightText.toDoubleOrNull()) {
             weightText = if (bp.weightKg % 1.0 == 0.0) bp.weightKg.toInt().toString() else String.format(Locale.US, "%.1f", bp.weightKg)
         }
-        if (bp.customKcal != customKcalText.toIntOrNull()) customKcalText = bp.customKcal?.toString() ?: ""
-        if (bp.customProteinG != customProtText.toIntOrNull()) customProtText = bp.customProteinG?.toString() ?: ""
+        if (bp.customKcal != null && bp.customKcal != customKcalText.toIntOrNull()) {
+            customKcalText = bp.customKcal.toString()
+        }
+        if (bp.customProteinG != null && bp.customProteinG != customProtText.toIntOrNull()) {
+            customProtText = bp.customProteinG.toString()
+        }
         if (bp.customKcal != null || bp.customProteinG != null) showOverride = true
     }
 
@@ -2578,7 +2588,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     placeholder = "68",
                                     unit = "kg",
                                     onChange = { raw ->
-                                        val f = raw.filter { it.isDigit() || it == '.' }.take(5)
+                                        val f = sanitizeDecimalInput(raw).take(5)
                                         weightText = f
                                         f.toDoubleOrNull()?.takeIf { it in 30.0..220.0 }?.let { v ->
                                             vm.updateBodyProfile { it.copy(weightKg = v) }

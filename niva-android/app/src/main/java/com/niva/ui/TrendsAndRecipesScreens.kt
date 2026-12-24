@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1052,12 +1053,15 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
             // BORDERLESS MULTI-INGREDIENT RECIPE EDITOR (FAO/INFOODS Mixed Method + USDA Release 6 %TR)
             val servings = (servingsText.toIntOrNull() ?: 1).coerceIn(1, 20)
             val measuredCooked = cookedWeightText.toIntOrNull()?.takeIf { it > 0 }
-            val mixed = RecipeRetentionEngine.computeMixedMethodRecipe(
-                ingredients = ingredients.toList(),
-                servings = servings,
-                method = cookingMethod,
-                measuredCookedGrams = measuredCooked
-            )
+            val ingredientSnapshot = ingredients.toList()
+            val mixed = remember(ingredientSnapshot, servings, cookingMethod, measuredCooked) {
+                RecipeRetentionEngine.computeMixedMethodRecipe(
+                    ingredients = ingredientSnapshot,
+                    servings = servings,
+                    method = cookingMethod,
+                    measuredCookedGrams = measuredCooked
+                )
+            }
             val rawTotalGrams = ingredients.sumOf { it.second }
             val totalGrams = if (ingredients.isEmpty()) 0 else mixed.cookedWeightGrams
             val perServKcal = if (ingredients.isEmpty()) 0 else mixed.perServingKcal
@@ -1079,7 +1083,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
             val animCarb by animateFloatAsState(perServCarb.toFloat(), spring(dampingRatio = 0.92f, stiffness = 700f), label = "recCarbAnim")
             val animFat by animateFloatAsState(perServFat.toFloat(), spring(dampingRatio = 0.92f, stiffness = 700f), label = "recFatAnim")
 
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().imePadding()) {
                 LazyColumn(
                     state = editorListState,
                     modifier = Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focusManager.clearFocus() },

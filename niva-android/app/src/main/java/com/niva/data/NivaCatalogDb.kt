@@ -142,18 +142,6 @@ class NivaCatalogDb(private val context: Context) {
         }
     }
 
-    fun getFoodByCode(code: String): FoodItem? {
-        synchronized(lock) {
-            val db = ensureOpen()
-            db.rawQuery(
-                "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE code = ? LIMIT 1",
-                arrayOf(code)
-            ).use { c ->
-                return if (c.moveToFirst()) cursorToFood(c) else null
-            }
-        }
-    }
-
     fun getFoodsByCodes(codes: Collection<String>): Map<String, FoodItem> {
         if (codes.isEmpty()) return emptyMap()
         val unique = codes.distinct()
@@ -180,11 +168,32 @@ class NivaCatalogDb(private val context: Context) {
      * Searches on-disk SQLite foods via FTS4 prefix match (with LIKE fallback for tiny/punctuation tokens).
      * sourceFilter: "all", "offline" (ifct), "recipes" (indb), or "usda".
      */
+    private fun cursorToFoodMeta(c: android.database.Cursor): FoodItem {
+        val defG = if (c.isNull(7)) null else c.getInt(7)
+        return FoodItem(
+            code = c.getString(0),
+            name = c.getString(1),
+            scientificName = c.getString(2),
+            localNames = c.getString(3),
+            groupName = c.getString(4),
+            regions = c.getInt(5),
+            tags = c.getString(6),
+            values = emptyMap(),
+            errors = emptyMap(),
+            defaultGrams = defG
+        )
+    }
+
+    /**
+     * Fast metadata-only search (0 JSON parses during candidate scan). Returns lightweight FoodItems
+     * with empty values/errors so IfctMath can rank all candidates across IFCT + INDB + USDA without
+     * dropping matches, then callers hydrate only the final top-N codes via getFoodsByCodes().
+     */
     fun searchFoods(
         query: String,
         sourceFilter: String,
         dietFilter: String,
-        limit: Int = 350
+        limit: Int = 1200
     ): List<FoodItem> {
         val dbSource = when (sourceFilter) {
             "offline" -> "ifct"
@@ -197,17 +206,18 @@ class NivaCatalogDb(private val context: Context) {
         synchronized(lock) {
             val db = ensureOpen()
             if (trimmed.isEmpty()) {
+                val browseCap = limit.coerceAtMost(120)
                 val sql = if (dbSource != null) {
-                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE source = ? ORDER BY LENGTH(name) ASC"
+                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams FROM foods WHERE source = ? ORDER BY LENGTH(name) ASC"
                 } else {
-                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE source IN ('ifct','indb') ORDER BY CASE source WHEN 'ifct' THEN 0 ELSE 1 END, LENGTH(name) ASC"
+                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams FROM foods ORDER BY CASE source WHEN 'ifct' THEN 0 WHEN 'indb' THEN 1 ELSE 2 END, LENGTH(name) ASC"
                 }
                 val args = if (dbSource != null) arrayOf(dbSource) else null
-                val out = ArrayList<FoodItem>(limit.coerceAtMost(80))
+                val out = ArrayList<FoodItem>(browseCap)
                 db.rawQuery(sql, args).use { c ->
-                    while (c.moveToNext() && out.size < limit) {
+                    while (c.moveToNext() && out.size < browseCap) {
                         if (IfctMath.matchesDietFilter(c.getString(6), dietFilter)) {
-                            out.add(cursorToFood(c))
+                            out.add(cursorToFoodMeta(c))
                         }
                     }
                 }
@@ -215,8 +225,8 @@ class NivaCatalogDb(private val context: Context) {
             }
 
             val tokenGroups = IfctMath.expandQueryTokensForFts(trimmed)
-            val results = ArrayList<FoodItem>(limit.coerceAtMost(200))
-            val seenCodes = HashSet<String>(limit.coerceAtMost(200))
+            val results = ArrayList<FoodItem>(256)
+            val seenCodes = HashSet<String>(512)
 
             fun formatFtsTerm(term: String): String? {
                 val clean = term.replace(Regex("[^a-z0-9 ]+"), " ").trim().replace(Regex("\\s+"), " ")
@@ -231,17 +241,17 @@ class NivaCatalogDb(private val context: Context) {
                 }
                 val sql = if (dbSource != null) {
                     """
-                    SELECT f.code, f.name, f.scientific_name, f.local_names, f.group_name, f.regions, f.tags, f.default_grams, f.values_json, f.errors_json
+                    SELECT f.code, f.name, f.scientific_name, f.local_names, f.group_name, f.regions, f.tags, f.default_grams, f.source
                     FROM foods f
                     WHERE f.source = ? AND f.code IN ($subQuery)
                     ORDER BY LENGTH(f.name) ASC
                     """.trimIndent()
                 } else {
                     """
-                    SELECT f.code, f.name, f.scientific_name, f.local_names, f.group_name, f.regions, f.tags, f.default_grams, f.values_json, f.errors_json
+                    SELECT f.code, f.name, f.scientific_name, f.local_names, f.group_name, f.regions, f.tags, f.default_grams, f.source
                     FROM foods f
                     WHERE f.code IN ($subQuery)
-                    ORDER BY CASE f.source WHEN 'ifct' THEN 0 WHEN 'usda' THEN 1 ELSE 2 END, LENGTH(f.name) ASC
+                    ORDER BY CASE f.source WHEN 'ifct' THEN 0 WHEN 'indb' THEN 1 ELSE 2 END, LENGTH(f.name) ASC
                     """.trimIndent()
                 }
                 val args = if (dbSource != null) {
@@ -250,13 +260,19 @@ class NivaCatalogDb(private val context: Context) {
                     matchClauses.toTypedArray()
                 }
                 try {
+                    val perSourceCap = if (dbSource == null) (targetCap / 2).coerceAtLeast(500) else targetCap
+                    val sourceCounts = HashMap<String, Int>(4)
                     db.rawQuery(sql, args).use { c ->
                         while (c.moveToNext() && results.size < targetCap) {
                             val code = c.getString(0)
                             if (code in seenCodes) continue
+                            val src = c.getString(8)
+                            val curCnt = sourceCounts[src] ?: 0
+                            if (curCnt >= perSourceCap) continue
                             if (IfctMath.matchesDietFilter(c.getString(6), dietFilter)) {
                                 seenCodes.add(code)
-                                results.add(cursorToFood(c))
+                                sourceCounts[src] = curCnt + 1
+                                results.add(cursorToFoodMeta(c))
                             }
                         }
                     }
@@ -273,15 +289,14 @@ class NivaCatalogDb(private val context: Context) {
                 runFtsIntersect(clauses, limit)
             }
 
-            // Typo-tolerance candidate rescue: if exact/synonym FTS returned < 5 hits on a 4+ char token,
-            // fetch 2-char prefix candidates so IfctMath's Stage-2 1-edit fuzzy matcher can rescue typos (e.g. "paner", "chiken")
+            // Typo-tolerance candidate rescue with generous cap so 1-edit fuzzy matcher isn't truncated
             val rawTokens = IfctMath.parseSearchIntent(trimmed).coreTokens
             if (results.size < 5 && rawTokens.any { it.length >= 4 }) {
                 val prefixClauses = rawTokens.mapNotNull { t ->
                     val pfx = t.take(if (t.length >= 5) 3 else 2)
                     formatFtsTerm(pfx)
                 }
-                runFtsIntersect(prefixClauses, limit)
+                runFtsIntersect(prefixClauses, limit.coerceAtLeast(1500))
             }
 
             if (results.isEmpty()) {
@@ -291,9 +306,9 @@ class NivaCatalogDb(private val context: Context) {
                     .replace("_", "\\_")
                 val likeArg = "%$escapedLike%"
                 val likeSql = if (dbSource != null) {
-                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE source = ? AND (LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\') ORDER BY LENGTH(name) ASC"
+                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams FROM foods WHERE source = ? AND (LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\') ORDER BY LENGTH(name) ASC"
                 } else {
-                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\' ORDER BY CASE source WHEN 'ifct' THEN 0 WHEN 'usda' THEN 1 ELSE 2 END, LENGTH(name) ASC"
+                    "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams FROM foods WHERE LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(local_names) LIKE ? ESCAPE '\\' ORDER BY CASE source WHEN 'ifct' THEN 0 WHEN 'indb' THEN 1 ELSE 2 END, LENGTH(name) ASC"
                 }
                 val likeArgs = if (dbSource != null) {
                     arrayOf(dbSource, likeArg, likeArg)
@@ -306,7 +321,7 @@ class NivaCatalogDb(private val context: Context) {
                         if (code in seenCodes) continue
                         if (IfctMath.matchesDietFilter(c.getString(6), dietFilter)) {
                             seenCodes.add(code)
-                            results.add(cursorToFood(c))
+                            results.add(cursorToFoodMeta(c))
                         }
                     }
                 }

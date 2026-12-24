@@ -71,7 +71,7 @@ class IfctRepository(private val context: Context) {
         }
 
         val gzBytes = httpGetBytes("$base/usda_foods.json") ?: return@withContext null
-        if (gzBytes.size < 50_000) return@withContext null
+        if (gzBytes.size < 50_000 || gzBytes.size > 25_000_000) return@withContext null
 
         val out = try {
             val rawJson = if (gzBytes.size >= 2 && gzBytes[0] == 0x1f.toByte() && gzBytes[1] == 0x8b.toByte()) {
@@ -85,7 +85,8 @@ class IfctRepository(private val context: Context) {
                 val o = arr.optJSONObject(i) ?: continue
                 val code = o.optString("c", "").trim()
                 val name = o.optString("n", "").trim()
-                if (code.isEmpty() || name.isEmpty()) continue
+                if (!code.startsWith("USDA_") || name.isEmpty()) continue
+                val cleanVals = jsonObjectToDoubleMap(o.optJSONObject("v")).filterValues { it.isFinite() && it >= 0.0 }
                 list.add(
                     FoodItem(
                         code = code,
@@ -95,7 +96,7 @@ class IfctRepository(private val context: Context) {
                         groupName = o.optString("g", "USDA"),
                         regions = 0,
                         tags = o.optString("t", "vegetarian veg"),
-                        values = jsonObjectToDoubleMap(o.optJSONObject("v")),
+                        values = cleanVals,
                         errors = emptyMap(),
                         defaultGrams = o.optInt("dg", 100)
                     )

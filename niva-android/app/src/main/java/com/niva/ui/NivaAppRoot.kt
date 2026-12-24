@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Eco
@@ -702,12 +704,32 @@ private fun SearchInputBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 0.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(start = if (ui.recipePickerMode) 12.dp else 20.dp, end = 20.dp, top = 6.dp, bottom = 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        if (ui.recipePickerMode) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        focusManager.clearFocus()
+                        vm.navigateBack()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Cancel ingredient picker",
+                    tint = p.ink,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .height(44.dp)
                 .clip(RoundedCornerShape(50))
                 .background(p.tonal1)
@@ -863,7 +885,8 @@ private fun SearchFoodList(
 
     val localResults: List<FoodItem> = if (isLiveSource) emptyList() else ui.localSearchResults
 
-    val listBottomPad = if (ui.recipePickerMode) 28.dp else 116.dp
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listBottomPad = if (ui.recipePickerMode) navBottom + 28.dp else navBottom + 116.dp
     val rowPadH = 20.dp
     val mainListState = rememberLazyListState()
     val dsldListState = rememberLazyListState()
@@ -883,24 +906,26 @@ private fun SearchFoodList(
             }
     }
 
-    // Frame-0 keyed GPU entrance glide on database / meal / diet change (0 one-frame flash, 0 extra LazyColumns!)
-    val sourceGlidePx = with(LocalDensity.current) { 10.dp.toPx() }
-    val listTransitionKey = "${ui.searchSource}|${ui.activeMealSlot.id}|${ui.searchDietFilter}"
+    // Subtle non-blanking GPU glide on database / diet / meal-context switch (starts at 0.72f so list never flashes blank)
+    val sourceGlidePx = with(LocalDensity.current) { 6.dp.toPx() }
+    val isSearchVisible = ui.activeTab == NivaTab.EXPLORE || ui.recipePickerMode
+    val mealKeyPart = if (ui.searchQuery.isBlank()) ui.activeMealSlot.id else "_"
+    val listTransitionKey = "${ui.searchSource}|$mealKeyPart|${ui.searchDietFilter}"
     var hasMountedOnce by remember { mutableStateOf(false) }
-    val listAlpha = remember(listTransitionKey) { Animatable(if (hasMountedOnce) 0f else 1f) }
-    val listOffsetY = remember(listTransitionKey) { Animatable(if (hasMountedOnce) sourceGlidePx else 0f) }
+    val listAlpha = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) 0.72f else 1f) }
+    val listOffsetY = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) sourceGlidePx else 0f) }
     LaunchedEffect(listTransitionKey) {
         if (!hasMountedOnce) {
             hasMountedOnce = true
-        } else {
+        } else if (isSearchVisible) {
             if (mainListState.firstVisibleItemIndex != 0 || mainListState.firstVisibleItemScrollOffset != 0) {
                 mainListState.scrollToItem(0)
             }
             if (dsldListState.firstVisibleItemIndex != 0 || dsldListState.firstVisibleItemScrollOffset != 0) {
                 dsldListState.scrollToItem(0)
             }
-            launch { listAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
-            launch { listOffsetY.animateTo(0f, spring(dampingRatio = 1.0f, stiffness = 460f)) }
+            launch { listAlpha.animateTo(1f, tween(170, easing = FastOutSlowInEasing)) }
+            launch { listOffsetY.animateTo(0f, spring(dampingRatio = 1.0f, stiffness = 500f)) }
         }
     }
 
@@ -908,6 +933,7 @@ private fun SearchFoodList(
         modifier = Modifier
             .fillMaxSize()
             .background(p.bg)
+            .imePadding()
     ) {
         // Unified Single-Row Filter Strip: compact Meal pill (left) + scrollable Source pills (right)
         var showMealMenu by remember { mutableStateOf(false) }
@@ -1243,11 +1269,14 @@ private fun SearchFoodList(
                         if (ui.recipePickerMode) emptyMap()
                         else ui.thali.filter { it.meal == ui.activeMealSlot.id }.associateBy { it.code }
                     }
+                    val mainScrolled by remember(mainListState) {
+                        derivedStateOf { mainListState.firstVisibleItemIndex > 0 || mainListState.firstVisibleItemScrollOffset > 2 }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = mainListState,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .graphicsLayer {
                                 alpha = listAlpha.value
                                 translationY = listOffsetY.value
@@ -1273,7 +1302,8 @@ private fun SearchFoodList(
                             contentType = { _, _ -> "food_row" }
                         ) { idx, food ->
                             val loggedEntry = loggedByCode[food.code]
-                            val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: remember(food.code) { IfctMath.realisticServingGrams(food) }
+                            val defaultServG = remember(food.code) { IfctMath.realisticServingGrams(food) }
+                            val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: defaultServG
                             val rowMeta = remember(food.code, servG) {
                                 val kcalPer100 = IfctMath.effectiveEnergyKjPer100(food) / 4.184
                                 val protPer100 = food.values["protcnt"] ?: 0.0
@@ -1469,6 +1499,8 @@ private fun SearchFoodList(
                                 }
                             }
                         }
+                    }
+                    TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = mainScrolled)
                     }
                 }
             }

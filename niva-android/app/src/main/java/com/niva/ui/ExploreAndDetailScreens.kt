@@ -463,7 +463,7 @@ fun ThaliDetailScreen(
         )
             }
             }
-            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), height = statusTop + 28.dp, visible = isScrolled)
+            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), height = 28.dp, visible = isScrolled)
         }
     }
 }
