@@ -863,6 +863,18 @@ private fun FloatingSearchDropdown(
     val rowPadH = if (fullScreen) 20.dp else 14.dp
     val mainListState = rememberLazyListState()
     val dsldListState = rememberLazyListState()
+    val topMainCode = if (ui.searchSource == "packaged") ui.onlineResults.firstOrNull()?.code else localResults.firstOrNull()?.code
+    val topDsldId = ui.dsldResults.firstOrNull()?.id
+    LaunchedEffect(ui.searchQuery, ui.searchSource, ui.searchDietFilter, topMainCode) {
+        if (mainListState.firstVisibleItemIndex != 0 || mainListState.firstVisibleItemScrollOffset != 0) {
+            mainListState.scrollToItem(0)
+        }
+    }
+    LaunchedEffect(ui.searchQuery, ui.searchSource, topDsldId) {
+        if (dsldListState.firstVisibleItemIndex != 0 || dsldListState.firstVisibleItemScrollOffset != 0) {
+            dsldListState.scrollToItem(0)
+        }
+    }
     LaunchedEffect(mainListState.isScrollInProgress, dsldListState.isScrollInProgress) {
         if (mainListState.isScrollInProgress || dsldListState.isScrollInProgress) {
             focusManager.clearFocus()
@@ -1048,7 +1060,11 @@ private fun FloatingSearchDropdown(
                     ) {
                         itemsIndexed(ui.dsldResults, key = { _, hit -> "dsld_${hit.id}" }) { idx, hit ->
                             val isBusy = ui.loadingDsldId == hit.id
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth().animateItem(
+                                    fadeInSpec = tween(durationMillis = 190, easing = NivaEasing),
+                                    fadeOutSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+                                    placementSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                                )) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1190,7 +1206,11 @@ private fun FloatingSearchDropdown(
                             val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
                             val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
 
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth().animateItem(
+                                    fadeInSpec = tween(durationMillis = 190, easing = NivaEasing),
+                                    fadeOutSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+                                    placementSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                                )) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1294,7 +1314,11 @@ private fun FloatingSearchDropdown(
                                 val prot = String.format(Locale.US, "%.1f", food.values["protcnt"] ?: 0.0)
                                 val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
                                 val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
-                                Column(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.fillMaxWidth().animateItem(
+                                    fadeInSpec = tween(durationMillis = 190, easing = NivaEasing),
+                                    fadeOutSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+                                    placementSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                                )) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()

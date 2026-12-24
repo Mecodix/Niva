@@ -2,6 +2,9 @@ package com.niva.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -696,9 +699,13 @@ fun ExploreScreen(
         }
     }
 
+    val scope = rememberCoroutineScope()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val isScrolled by remember(listState) {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
+    }
+    val showStickyTop by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 190 }
     }
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
@@ -1238,7 +1245,116 @@ fun ExploreScreen(
             }
         }
     }
-    TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
+    TopScrollFade(
+        modifier = Modifier.align(Alignment.TopCenter),
+        height = statusTop + 28.dp,
+        visible = isScrolled && !showStickyTop
+    )
+    AnimatedVisibility(
+        visible = showStickyTop,
+        enter = fadeIn(tween(180)) + slideInVertically(tween(200, easing = NivaEasing)) { -it / 3 },
+        exit = fadeOut(tween(140)) + slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -it / 3 },
+        modifier = Modifier.align(Alignment.TopCenter)
+    ) {
+        val stickyLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
+        val stickyPillBg by animateColorAsState(
+            targetValue = if (stickyLoggedUnchanged) p.good.copy(alpha = 0.14f) else p.tonal2,
+            animationSpec = tween(180, easing = FastOutSlowInEasing),
+            label = "stickyLogBg"
+        )
+        val stickyPillInk by animateColorAsState(
+            targetValue = if (stickyLoggedUnchanged) p.good else p.ink,
+            animationSpec = tween(180, easing = FastOutSlowInEasing),
+            label = "stickyLogInk"
+        )
+        val stickyActionLabel = when {
+            existingEntry == null -> "+ Log"
+            stickyLoggedUnchanged -> "Logged"
+            else -> "Update"
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(p.bg.copy(alpha = 0.96f))
+                .statusBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { scope.launch { listState.animateScrollToItem(0) } }
+                ) {
+                    Text(
+                        text = food.name,
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = IfctMath.formatQuantity(food, ui.grams),
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.5.sp,
+                            color = p.inkDim
+                        )
+                        Text(
+                            text = "$primaryEnergyText $primaryEnergyUnit",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.5.sp,
+                            color = p.inkSub
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(stickyPillBg)
+                        .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
+                        .clickable {
+                            focusManager.clearFocus()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            vm.addToThali(food.code, ui.grams)
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (stickyLoggedUnchanged) {
+                            Icon(Icons.Rounded.Check, null, tint = stickyPillInk, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = stickyActionLabel,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            color = stickyPillInk
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+        }
+    }
     }
 }
 
