@@ -455,7 +455,6 @@ fun NivaAppRoot(
                             ) { activeRoute ->
                                 when (activeRoute) {
                                     SubRoute.THALI_DETAIL -> ThaliDetailScreen(ui, vm)
-                                    SubRoute.LEADERBOARD -> LeaderboardScreen(ui, vm)
                                     SubRoute.CUSTOM -> CustomFoodsScreen(ui, vm)
                                     SubRoute.PROFILE -> ProfileAndDataScreen(ui, vm)
                                     SubRoute.TRENDS -> TrendsScreen(ui, vm)

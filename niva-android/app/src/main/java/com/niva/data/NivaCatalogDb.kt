@@ -23,7 +23,7 @@ data class CatalogStats(
 /**
  * High-performance offline SQLite + FTS4 catalog engine for Niva.
  * Stores IFCT 2017 (542 foods), Anuvaad INDB (1,014 recipes), and USDA (8,217 whole foods)
- * on disk so cold start only loads IFCT + logged items into RAM while Search & Top Foods
+ * on disk so cold start only loads IFCT + logged items into RAM while Search
  * query INDB/USDA directly via indexed FTS4 / SQLite in milliseconds.
  */
 class NivaCatalogDb(private val context: Context) {
@@ -313,47 +313,6 @@ class NivaCatalogDb(private val context: Context) {
             }
             return results
         }
-    }
-
-    /**
-     * Computes Top N USDA whole foods for a nutrient (used when IFCT 2017 has 0 entries, e.g. Vit B12 / Choline).
-     */
-    fun topUsdaFoodsForNutrient(
-        nutrientCode: String,
-        basis: String,
-        dietFilter: String,
-        limit: Int = 50
-    ): List<Pair<FoodItem, Double>> {
-        val needle = "\"$nutrientCode\":"
-        val scored = ArrayList<Pair<FoodItem, Double>>(256)
-        synchronized(lock) {
-            val db = ensureOpen()
-            db.rawQuery(
-                "SELECT code, name, scientific_name, local_names, group_name, regions, tags, default_grams, values_json, errors_json FROM foods WHERE source = 'usda' AND values_json LIKE ?",
-                arrayOf("%$needle%")
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val grp = c.getString(4)
-                    if (isNonWholeUsdaGroup(grp)) continue
-                    val tags = c.getString(6)
-                    if (!IfctMath.matchesDietFilter(tags, dietFilter)) continue
-                    val f = cursorToFood(c)
-                    val raw = if (nutrientCode == "enerc") {
-                        IfctMath.effectiveEnergyKjPer100(f)
-                    } else {
-                        f.values[nutrientCode] ?: 0.0
-                    }
-                    if (raw <= 0.0) continue
-                    val scoreVal = if (basis == "100kcal") {
-                        val kcal = IfctMath.effectiveEnergyKjPer100(f) / 4.184
-                        if (kcal < 5.0) continue
-                        raw * (100.0 / kcal)
-                    } else raw
-                    scored.add(f to scoreVal)
-                }
-            }
-        }
-        return scored.sortedByDescending { it.second }.take(limit)
     }
 
     /**

@@ -458,8 +458,7 @@ fun ThaliDetailScreen(
                     meta = meta,
                     ui = ui,
                     indentDepth = depth,
-                    onInspectFood = { food, grams -> vm.openFoodInExplore(food.code, grams) },
-                    onOpenLeaderboard = { vm.openLeaderboardForNutrient(meta.code) }
+                    onInspectFood = { food, grams -> vm.openFoodInExplore(food.code, grams) }
                 )
             }
         )
@@ -475,8 +474,7 @@ private fun InlineNutrientContributors(
     meta: NutrientMeta,
     ui: NivaUiState,
     indentDepth: Int = 0,
-    onInspectFood: (FoodItem, Int) -> Unit,
-    onOpenLeaderboard: () -> Unit
+    onInspectFood: (FoodItem, Int) -> Unit
 ) {
     val p = LocalNivaPalette.current
     val totalVal = ui.thaliTotals[meta.code] ?: 0.0
@@ -503,31 +501,14 @@ private fun InlineNutrientContributors(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "SOURCES IN YOUR DAY",
-                fontFamily = NivaFonts.Manrope,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 11.5.sp,
-                letterSpacing = 0.8.sp,
-                color = p.inkDim
-            )
-            Text(
-                text = "Top Foods →",
-                fontFamily = NivaFonts.Manrope,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.5.sp,
-                color = p.acc,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onOpenLeaderboard)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
+        Text(
+            text = "SOURCES IN YOUR DAY",
+            fontFamily = NivaFonts.Manrope,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 11.5.sp,
+            letterSpacing = 0.8.sp,
+            color = p.inkDim
+        )
 
         if (contributors.isEmpty()) {
             Text(
@@ -1290,7 +1271,6 @@ fun ExploreScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { vm.openLeaderboardForNutrient(meta.code) }
                                         .padding(horizontal = 20.dp, vertical = 12.dp)
                                 ) {
                                     NutrientMetricRow(
@@ -1317,7 +1297,7 @@ fun ExploreScreen(
                         profileKey = ui.profileKey,
                         useKcal = ui.useKcal,
                         onToggleChapter = { vm.toggleChapter(it, isDetail = false) },
-                        onTapNutrient = { vm.openLeaderboardForNutrient(it) }
+                        onTapNutrient = null
                     )
                 }
             }
@@ -1547,7 +1527,7 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
     profileKey: String,
     useKcal: Boolean,
     onToggleChapter: (String) -> Unit,
-    onTapNutrient: (String) -> Unit
+    onTapNutrient: ((String) -> Unit)? = null
 ) {
     val p = LocalNivaPalette.current
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1620,7 +1600,7 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onTapNutrient(meta.code) }
+                                .then(if (onTapNutrient != null) Modifier.clickable { onTapNutrient(meta.code) } else Modifier)
                                 .padding(horizontal = 20.dp, vertical = 14.dp)
                         ) {
                             val isPartialVitA = meta.code in setOf("retol", "cartbeq", "cartb", "carta", "crypxb") &&

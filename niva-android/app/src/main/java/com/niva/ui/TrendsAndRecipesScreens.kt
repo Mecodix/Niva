@@ -121,7 +121,7 @@ import kotlin.math.roundToInt
  * - Unified #0F0F0E editorial canvas with 7D | 30D sliding toggle
  * - Multi-day average calories, proportional macro bar, and 4-column macro averages
  * - Interactive Compose Canvas Daily Calorie Bar Chart with dashed target reference line
- * - Chronic Micronutrient Shortfalls (< 85% avg) tapping directly into Top Foods Leaderboard
+ * - Chronic Micronutrient Shortfalls (< 85% avg)
  */
 private data class MacroAvgCol(val valText: String, val targetText: String, val name: String, val dot: Color?)
 
@@ -599,10 +599,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
                                                     .background(p.good.copy(alpha = 0.14f))
-                                                    .clickable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        vm.openLeaderboardForNutrient(code)
-                                                    }
                                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -642,12 +638,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 letterSpacing = 0.9.sp,
                                 color = p.inkDim
                             )
-                            Text(
-                                text = "Tap for top foods",
-                                fontFamily = NivaFonts.Manrope,
-                                fontSize = 12.sp,
-                                color = p.inkDim
-                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         if (summary.chronicShortfalls.isEmpty()) {
@@ -668,10 +658,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.openLeaderboardForNutrient(code)
-                                }
                                 .padding(vertical = 12.dp)
                         ) {
                             Row(
@@ -680,13 +666,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = "$avgPct% avg",
-                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.acc else p.inkSub)
-                                    )
-                                    Icon(Icons.Rounded.ChevronRight, null, tint = p.inkDim, modifier = Modifier.size(16.dp))
-                                }
+                                Text(
+                                    text = "$avgPct% avg",
+                                    style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.acc else p.inkSub)
+                                )
                             }
                             Spacer(Modifier.height(7.dp))
                             Box(modifier = Modifier.fillMaxWidth().height(3.5.dp).clip(RoundedCornerShape(50)).background(p.track)) {

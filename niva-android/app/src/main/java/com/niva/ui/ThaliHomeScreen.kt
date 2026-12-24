@@ -429,11 +429,6 @@ fun ThaliHomeScreen(
                                 ui = ui,
                                 onDietChange = { vm.setGapDiet(it) },
                                 onBudgetChange = { vm.setGapCalBudget(it) },
-                                onTapDeficit = { nutCode ->
-                                    focusManager.clearFocus()
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.openLeaderboardForNutrient(nutCode, ui.gapDiet)
-                                },
                                 onInspectFood = { sug ->
                                     focusManager.clearFocus()
                                     vm.openFoodInExplore(sug.food.code, sug.servingGrams)
@@ -1320,7 +1315,6 @@ private fun CloseYourGapsInlineContent(
     ui: NivaUiState,
     onDietChange: (String) -> Unit,
     onBudgetChange: (Int) -> Unit,
-    onTapDeficit: (String) -> Unit,
     onInspectFood: (GapSuggestion) -> Unit,
     onSkipFood: (GapSuggestion) -> Unit
 ) {
@@ -1361,7 +1355,7 @@ private fun CloseYourGapsInlineContent(
             }
         }
 
-        // Borderless inline deficit strip (reads as quiet info, tappable to browse Top Foods)
+        // Borderless inline deficit strip (reads as quiet info)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -1370,8 +1364,6 @@ private fun CloseYourGapsInlineContent(
                 val shortName = IfctMath.compactGapNutrientName(code, db?.nutrientsByCode?.get(code)?.name ?: code)
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onTapDeficit(code) }
                         .padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically

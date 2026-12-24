@@ -56,15 +56,6 @@ class IfctRepository(private val context: Context) {
         catalogDb.searchFoods(query, sourceFilter, dietFilter, limit)
     }
 
-    suspend fun topUsdaFoodsForNutrient(
-        nutrientCode: String,
-        basis: String,
-        dietFilter: String,
-        limit: Int = 50
-    ): List<Pair<FoodItem, Double>> = withContext(Dispatchers.IO) {
-        catalogDb.topUsdaFoodsForNutrient(nutrientCode, basis, dietFilter, limit)
-    }
-
     private val validRepoSlugRegex = Regex("""^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$""")
 
     /** Checks GitHub raw assets for a newer USDA release and updates SQLite catalog atomically if newer. */

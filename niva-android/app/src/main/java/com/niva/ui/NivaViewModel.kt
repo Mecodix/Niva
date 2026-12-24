@@ -58,7 +58,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
 enum class NivaTab { THALI, EXPLORE, MORE }
-enum class SubRoute { NONE, THALI_DETAIL, LEADERBOARD, CUSTOM, PROFILE, TRENDS, RECIPES }
+enum class SubRoute { NONE, THALI_DETAIL, CUSTOM, PROFILE, TRENDS, RECIPES }
 enum class ExploreSubTab { OVERVIEW, ALL_NUTRIENTS }
 
 @Immutable
@@ -103,8 +103,6 @@ data class NivaUiState(
     val indbCount: Int = 1014,
     val usdaCount: Int = 8217,
     val localSearchResults: List<FoodItem> = emptyList(),
-    val usdaLeaderFallback: List<Pair<FoodItem, Double>> = emptyList(),
-    val isLoadingUsdaLeaders: Boolean = false,
     val usdaVersion: String = "2026-10-29",
     val rulesVersion: String = "2025.1",
     val isSyncingRules: Boolean = false,
@@ -193,11 +191,6 @@ data class NivaUiState(
     val bioNudges: List<BioNudge> = emptyList(),
     val prevDayPreview: String? = null,
 
-    // Leaderboard
-    val leaderNutrient: String = "protcnt",
-    val leaderBasis: String = "100g",
-    val leaderDiet: String = "all",
-
     // Multi-Day Nutrition Trends
     val trendsWindowDays: Int = 7,
     val trendsSummary: TrendsSummary = TrendsSummary(),
@@ -225,9 +218,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val subRoute: SubRoute,
         val selectedCode: String,
         val grams: Int,
-        val exploreSubTab: ExploreSubTab,
-        val leaderNutrient: String,
-        val leaderDiet: String
+        val exploreSubTab: ExploreSubTab
     )
     private val navBackStack = ArrayDeque<NavSnapshot>()
 
@@ -238,9 +229,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 subRoute = s.subRoute,
                 selectedCode = s.selectedCode,
                 grams = s.grams,
-                exploreSubTab = s.exploreSubTab,
-                leaderNutrient = s.leaderNutrient,
-                leaderDiet = s.leaderDiet
+                exploreSubTab = s.exploreSubTab
             )
         )
         while (navBackStack.size > 24) navBackStack.removeFirst()
@@ -249,7 +238,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     private var localSearchJob: Job? = null
     private var cachedHistory14Date: LocalDate? = null
     private var cachedHistory14: List<Pair<LocalDate, List<ThaliEntry>>>? = null
-    private var leaderFallbackJob: Job? = null
     private var autoDriveSyncJob: Job? = null
     private var apkDownloadJob: Job? = null
     private var stepDateJob: Job? = null
@@ -504,7 +492,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(subRoute = route, selectedCode = "", searchExpanded = false, trendsSummary = summary) }
         } else {
             _ui.update { it.copy(subRoute = route, selectedCode = "", searchExpanded = false) }
-            if (route == SubRoute.LEADERBOARD) refreshUsdaLeaderFallbackIfNeeded()
         }
     }
 
@@ -765,7 +752,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (navBackStack.isNotEmpty()) {
             val prev = navBackStack.removeLast()
             if (prev.subRoute != SubRoute.NONE) {
-                // Returning to a Layer 1 sub-route (e.g. Top Foods, Full Day Nutrition, Trends):
+                // Returning to a Layer 1 sub-route (e.g. Full Day Nutrition, Trends):
                 // clear any Food Detail opened on top and restore sub-route cleanly.
                 _ui.update {
                     it.copy(
@@ -777,8 +764,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             } else {
-                // Returning to Layer 0 (Log, Foods, More): restore exact Layer 0 + Layer 1A state
-                // without mutating leaderNutrient/leaderDiet while Top Foods slides out.
+                // Returning to Layer 0 (Log, Foods, More): restore exact Layer 0 + Layer 1A state.
                 _ui.update {
                     it.copy(
                         activeTab = prev.activeTab,
@@ -828,7 +814,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         triggerLocalSearch()
-        refreshUsdaLeaderFallbackIfNeeded()
     }
 
     fun setGithubRepo(repoSlug: String) {
@@ -1540,38 +1525,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveBodyProfile(next); scheduleAutoDriveSync()
         IfctConstants.activeBodyProfile = next
         _ui.update { s -> recomputeThaliMetrics(s.copy(bodyProfile = next)) }
-    }
-
-    // --- Leaderboard ---
-    fun openLeaderboardForNutrient(code: String, diet: String? = null) {
-        val cur = _ui.value
-        if (cur.subRoute != SubRoute.LEADERBOARD || cur.selectedCode.isNotEmpty()) {
-            pushNavSnapshot(cur)
-        }
-        _ui.update {
-            it.copy(
-                leaderNutrient = code,
-                leaderDiet = diet ?: it.leaderDiet,
-                subRoute = SubRoute.LEADERBOARD,
-                selectedCode = "",
-                searchExpanded = false,
-                recipePickerMode = false
-            )
-        }
-        refreshUsdaLeaderFallbackIfNeeded()
-    }
-
-    fun setLeaderNutrient(code: String) {
-        _ui.update { it.copy(leaderNutrient = code) }
-        refreshUsdaLeaderFallbackIfNeeded()
-    }
-    fun setLeaderBasis(basis: String) {
-        _ui.update { it.copy(leaderBasis = basis) }
-        refreshUsdaLeaderFallbackIfNeeded()
-    }
-    fun setLeaderDiet(diet: String) {
-        _ui.update { it.copy(leaderDiet = diet) }
-        refreshUsdaLeaderFallbackIfNeeded()
     }
 
     // --- Custom Foods ---
@@ -2696,29 +2649,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     localSearchResults = finalResults
                 )
             }
-        }
-    }
-
-    private fun refreshUsdaLeaderFallbackIfNeeded() {
-        leaderFallbackJob?.cancel()
-        val cur = _ui.value
-        val nut = cur.leaderNutrient
-        val basis = cur.leaderBasis
-        val diet = cur.leaderDiet
-        val hasIfct = cur.allFoods.any { f ->
-            f.code != "X003" && !IfctMath.isTabletSupplement(f) &&
-                (if (nut == "enerc") IfctMath.effectiveEnergyKjPer100(f) else (f.values[nut] ?: 0.0)) > 0.0
-        }
-        if (hasIfct) {
-            if (cur.usdaLeaderFallback.isNotEmpty() || cur.isLoadingUsdaLeaders) {
-                _ui.update { it.copy(usdaLeaderFallback = emptyList(), isLoadingUsdaLeaders = false) }
-            }
-            return
-        }
-        _ui.update { it.copy(isLoadingUsdaLeaders = true) }
-        leaderFallbackJob = viewModelScope.launch {
-            val top = repo.topUsdaFoodsForNutrient(nut, basis, diet, limit = 50)
-            _ui.update { it.copy(usdaLeaderFallback = top, isLoadingUsdaLeaders = false) }
         }
     }
 }
