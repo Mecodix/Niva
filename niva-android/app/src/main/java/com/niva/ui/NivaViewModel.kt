@@ -790,6 +790,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isNotEmpty()) {
             _ui.update { it.copy(selectedCode = "", expandRegional = false) }
+            triggerLocalSearch()
             return true
         }
         if (cur.activeTab != NivaTab.THALI) {

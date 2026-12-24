@@ -343,11 +343,11 @@ fun NivaAppRoot(
                                         indication = null
                                     ) {}
                             ) {
-                                val showingDetail = ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)
+                                val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
                                 AnimatedContent(
-                                    targetState = showingDetail,
+                                    targetState = activeDetailCode,
                                     transitionSpec = {
-                                        if (targetState) {
+                                        if (targetState.isNotEmpty()) {
                                             (slideInHorizontally(spring(dampingRatio = 0.90f, stiffness = 420f)) { it / 5 } + fadeIn(tween(210, easing = NivaEasing))) togetherWith
                                                 (slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -it / 8 } + fadeOut(tween(150, easing = FastOutSlowInEasing)))
                                         } else {
@@ -357,9 +357,9 @@ fun NivaAppRoot(
                                     },
                                     label = "foods_search_detail_transition",
                                     modifier = Modifier.fillMaxSize()
-                                ) { isDetail ->
-                                    if (isDetail) {
-                                        ExploreScreen(ui, vm, bp)
+                                ) { targetCode ->
+                                    if (targetCode.isNotEmpty()) {
+                                        ExploreScreen(ui, vm, bp, forcedFoodCode = targetCode)
                                     } else {
                                         Column(modifier = Modifier.fillMaxSize()) {
                                             ActiveSearchOverlayBar(
