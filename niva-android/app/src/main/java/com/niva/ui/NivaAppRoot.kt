@@ -1089,15 +1089,6 @@ private fun FloatingSearchDropdown(
             }
         }
 
-        AnimatedContent(
-            targetState = ui.searchSource,
-            transitionSpec = {
-                fadeIn(tween(150, easing = NivaEasing)) togetherWith fadeOut(tween(90, easing = FastOutSlowInEasing))
-            },
-            modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
-            label = "searchSourceSwap"
-        ) { _ ->
-        Column(modifier = Modifier.fillMaxSize()) {
         when {
             isLiveSource && ui.searchQuery.trim().length < 2 -> {
                 Text(
@@ -1312,141 +1303,44 @@ private fun FloatingSearchDropdown(
                             val servProt = String.format(Locale.US, "%.1f", protPer100 * servG / 100.0)
                             val srcLabel = IfctMath.databaseBadgeLabel(food)
 
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = tween(150, easing = FastOutSlowInEasing),
-                                        fadeOutSpec = tween(90, easing = FastOutSlowInEasing),
-                                        placementSpec = null
-                                    )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            focusManager.clearFocus()
-                                            if (ui.recipePickerMode) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                vm.pickRecipeIngredient(food)
-                                            } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
-                                                vm.openOnlineFoodInExplore(food)
-                                            } else {
-                                                vm.cacheCatalogFood(food)
-                                                vm.openFoodInExplore(food.code)
-                                            }
-                                        }
-                                        .padding(horizontal = rowPadH, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                        Text(
-                                            text = food.name,
-                                            fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 14.5.sp,
-                                            lineHeight = 19.sp,
-                                            color = p.ink,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(Modifier.height(3.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "$servKcal kcal",
-                                                style = TextStyle(
-                                                    fontFamily = NivaFonts.Manrope,
-                                                    fontWeight = FontWeight.Medium,
-                                                    fontSize = 12.5.sp,
-                                                    fontFeatureSettings = "tnum",
-                                                    color = p.inkSub
-                                                ),
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = "${servProt}g P",
-                                                style = TextStyle(
-                                                    fontFamily = NivaFonts.Manrope,
-                                                    fontWeight = FontWeight.Medium,
-                                                    fontSize = 12.5.sp,
-                                                    fontFeatureSettings = "tnum",
-                                                    color = p.inkDim
-                                                ),
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = srcLabel,
-                                                fontFamily = NivaFonts.Manrope,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 11.sp,
-                                                letterSpacing = 0.4.sp,
-                                                color = p.inkDim.copy(alpha = 0.65f),
-                                                maxLines = 1
-                                            )
-                                        }
+                            SearchFoodRow(
+                                name = food.name,
+                                servKcal = servKcal,
+                                servProt = servProt,
+                                srcLabel = srcLabel,
+                                qtyLabel = IfctMath.formatQuantity(food, servG),
+                                isLogged = loggedEntry != null,
+                                showDivider = idx < activeList.lastIndex,
+                                rowPadH = rowPadH,
+                                onRowClick = {
+                                    focusManager.clearFocus()
+                                    if (ui.recipePickerMode) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.pickRecipeIngredient(food)
+                                    } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
+                                        vm.openOnlineFoodInExplore(food)
+                                    } else {
+                                        vm.cacheCatalogFood(food)
+                                        vm.openFoodInExplore(food.code)
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .height(29.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(if (loggedEntry != null) p.good.copy(alpha = 0.14f) else p.tonal1)
-                                            .border(
-                                                width = 0.75.dp,
-                                                color = if (loggedEntry != null) p.good.copy(alpha = 0.35f) else p.hairline,
-                                                shape = RoundedCornerShape(50)
-                                            )
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                if (ui.recipePickerMode) {
-                                                    focusManager.clearFocus()
-                                                    vm.pickRecipeIngredient(food)
-                                                } else if (loggedEntry != null) {
-                                                    focusManager.clearFocus()
-                                                    vm.cacheCatalogFood(food)
-                                                    vm.openFoodInExplore(food.code, customGrams = loggedEntry.grams, mealSlot = ui.activeMealSlot)
-                                                } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
-                                                    vm.addOnlineFoodToThali(food, servG)
-                                                } else {
-                                                    vm.cacheCatalogFood(food)
-                                                    vm.addToThali(food.code, servG)
-                                                }
-                                            }
-                                            .padding(horizontal = 10.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = if (loggedEntry != null) Icons.Rounded.Check else Icons.Rounded.Add,
-                                                contentDescription = null,
-                                                tint = if (loggedEntry != null) p.good else p.inkSub,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(
-                                                text = IfctMath.formatQuantity(food, servG),
-                                                style = TextStyle(
-                                                    fontFamily = NivaFonts.Manrope,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 12.sp,
-                                                    fontFeatureSettings = "tnum",
-                                                    color = if (loggedEntry != null) p.good else p.ink
-                                                )
-                                            )
-                                        }
+                                },
+                                onQuickAdd = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (ui.recipePickerMode) {
+                                        focusManager.clearFocus()
+                                        vm.pickRecipeIngredient(food)
+                                    } else if (loggedEntry != null) {
+                                        focusManager.clearFocus()
+                                        vm.cacheCatalogFood(food)
+                                        vm.openFoodInExplore(food.code, customGrams = loggedEntry.grams, mealSlot = ui.activeMealSlot)
+                                    } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
+                                        vm.addOnlineFoodToThali(food, servG)
+                                    } else {
+                                        vm.cacheCatalogFood(food)
+                                        vm.addToThali(food.code, servG)
                                     }
                                 }
-                                if (idx < activeList.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = rowPadH),
-                                        thickness = 0.6.dp,
-                                        color = p.sep
-                                    )
-                                }
-                            }
+                            )
                         }
                         if (livePackagedInAll.isNotEmpty()) {
                             item(key = "all_live_off_hdr") {
@@ -1598,7 +1492,122 @@ private fun FloatingSearchDropdown(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchFoodRow(
+    name: String,
+    servKcal: Int,
+    servProt: String,
+    srcLabel: String,
+    qtyLabel: String,
+    isLogged: Boolean,
+    showDivider: Boolean,
+    rowPadH: Dp,
+    onRowClick: () -> Unit,
+    onQuickAdd: () -> Unit
+) {
+    val p = LocalNivaPalette.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onRowClick)
+                .padding(horizontal = rowPadH, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = name,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.5.sp,
+                    lineHeight = 19.sp,
+                    color = p.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "$servKcal kcal",
+                        style = TextStyle(
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.5.sp,
+                            fontFeatureSettings = "tnum",
+                            color = p.inkSub
+                        ),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${servProt}g P",
+                        style = TextStyle(
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.5.sp,
+                            fontFeatureSettings = "tnum",
+                            color = p.inkDim
+                        ),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = srcLabel,
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.4.sp,
+                        color = p.inkDim.copy(alpha = 0.65f),
+                        maxLines = 1
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .height(29.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (isLogged) p.good.copy(alpha = 0.14f) else p.tonal1)
+                    .border(
+                        width = 0.75.dp,
+                        color = if (isLogged) p.good.copy(alpha = 0.35f) else p.hairline,
+                        shape = RoundedCornerShape(50)
+                    )
+                    .clickable(onClick = onQuickAdd)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (isLogged) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = if (isLogged) p.good else p.inkSub,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = qtyLabel,
+                        style = TextStyle(
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum",
+                            color = if (isLogged) p.good else p.ink
+                        )
+                    )
+                }
+            }
         }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = rowPadH),
+                thickness = 0.6.dp,
+                color = p.sep
+            )
         }
     }
 }

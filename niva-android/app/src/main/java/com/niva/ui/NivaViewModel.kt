@@ -873,9 +873,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSearchSource(source: String) {
-        _ui.update { it.copy(searchSource = source, onlineError = null, onlineResults = emptyList(), dsldResults = emptyList()) }
-        triggerLocalSearch()
-        triggerOnlineSearchIfNeeded(immediate = true)
+        if (source == "packaged" || source == "supplements") {
+            _ui.update { it.copy(searchSource = source, onlineError = null, onlineResults = emptyList(), dsldResults = emptyList(), localSearchResults = emptyList()) }
+            triggerOnlineSearchIfNeeded(immediate = true)
+        } else {
+            triggerLocalSearch(debounceMs = 0L, overrideSource = source)
+            triggerOnlineSearchIfNeeded(immediate = true)
+        }
     }
 
     fun retryOnlineSearch() {
@@ -2580,10 +2584,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { s -> s.copy(foodsByCode = s.foodsByCode + (food.code to food)) }
     }
 
-    private fun triggerLocalSearch(debounceMs: Long = 0L) {
+    private fun triggerLocalSearch(debounceMs: Long = 0L, overrideSource: String? = null) {
         localSearchJob?.cancel()
         val cur = _ui.value
-        val src = cur.searchSource
+        val src = overrideSource ?: cur.searchSource
         if (src == "packaged" || src == "supplements") {
             _ui.update { it.copy(localSearchResults = emptyList()) }
             return
@@ -2603,7 +2607,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         limit = 45
                     )
                 }
-                _ui.update { it.copy(localSearchResults = ranked) }
+                _ui.update {
+                    it.copy(
+                        searchSource = src,
+                        onlineError = if (overrideSource != null) null else it.onlineError,
+                        localSearchResults = ranked
+                    )
+                }
             }
             return
         }
@@ -2671,6 +2681,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { s ->
                 val mergedFoods = if (hydrated.isNotEmpty()) HashMap(s.foodsByCode).apply { putAll(hydrated) } else s.foodsByCode
                 s.copy(
+                    searchSource = src,
+                    onlineError = if (overrideSource != null) null else s.onlineError,
                     foodsByCode = mergedFoods,
                     lastGramsByCode = refreshedLastGrams ?: s.lastGramsByCode,
                     localSearchResults = finalResults
