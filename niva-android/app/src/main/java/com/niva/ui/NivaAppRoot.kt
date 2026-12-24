@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -91,6 +92,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,6 +149,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun NivaAppRoot(
@@ -897,9 +900,26 @@ private fun FloatingSearchDropdown(
             dsldListState.scrollToItem(0)
         }
     }
-    LaunchedEffect(mainListState.isScrollInProgress, dsldListState.isScrollInProgress) {
-        if (mainListState.isScrollInProgress || dsldListState.isScrollInProgress) {
-            focusManager.clearFocus()
+    LaunchedEffect(mainListState, dsldListState) {
+        snapshotFlow { mainListState.isScrollInProgress || dsldListState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling ->
+                if (scrolling) focusManager.clearFocus()
+            }
+    }
+
+    // Single-list GPU entrance glide when switching databases (0 extra LazyColumns, 0 recompositions!)
+    val listAlpha = remember { Animatable(1f) }
+    val listOffsetY = remember { Animatable(0f) }
+    val sourceGlidePx = with(LocalDensity.current) { 10.dp.toPx() }
+    var lastAnimatedSource by remember { mutableStateOf(ui.searchSource) }
+    LaunchedEffect(ui.searchSource) {
+        if (ui.searchSource != lastAnimatedSource) {
+            lastAnimatedSource = ui.searchSource
+            listAlpha.snapTo(0.32f)
+            listOffsetY.snapTo(sourceGlidePx)
+            launch { listAlpha.animateTo(1f, tween(190, easing = FastOutSlowInEasing)) }
+            launch { listOffsetY.animateTo(0f, spring(dampingRatio = 1.0f, stiffness = 460f)) }
         }
     }
 
@@ -1122,7 +1142,11 @@ private fun FloatingSearchDropdown(
                 } else {
                     LazyColumn(
                         state = dsldListState,
-                        modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
+                        modifier = (if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth())
+                            .graphicsLayer {
+                                alpha = listAlpha.value
+                                translationY = listOffsetY.value
+                            },
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
                         itemsIndexed(ui.dsldResults, key = { _, hit -> "dsld_${hit.id}" }) { idx, hit ->
@@ -1245,13 +1269,21 @@ private fun FloatingSearchDropdown(
                         }
                     }
                 } else {
+                    val loggedByCode = remember(ui.thali, ui.activeMealSlot, ui.recipePickerMode) {
+                        if (ui.recipePickerMode) emptyMap()
+                        else ui.thali.filter { it.meal == ui.activeMealSlot.id }.associateBy { it.code }
+                    }
                     LazyColumn(
                         state = mainListState,
-                        modifier = if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
+                        modifier = (if (fullScreen) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth())
+                            .graphicsLayer {
+                                alpha = listAlpha.value
+                                translationY = listOffsetY.value
+                            },
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
                         if (fullScreen && ui.searchQuery.isBlank() && ui.searchSource != "packaged" && ui.searchSource != "supplements") {
-                            item(key = "srch_recent_hdr") {
+                            item(key = "srch_recent_hdr", contentType = "section_hdr") {
                                 Text(
                                     text = "RECENT & FREQUENT",
                                     fontFamily = NivaFonts.Manrope,
@@ -1268,20 +1300,24 @@ private fun FloatingSearchDropdown(
                             key = { _, f -> "srch_${f.code}" },
                             contentType = { _, _ -> "food_row" }
                         ) { idx, food ->
-                            val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
-                            val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
-                            val kcalPer100 = IfctMath.effectiveEnergyKjPer100(food) / 4.184
-                            val protPer100 = food.values["protcnt"] ?: 0.0
-                            val servKcal = (kcalPer100 * servG / 100.0).roundToInt()
-                            val servProt = String.format(Locale.US, "%.1f", protPer100 * servG / 100.0)
-                            val srcLabel = IfctMath.databaseBadgeLabel(food)
+                            val loggedEntry = loggedByCode[food.code]
+                            val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: remember(food.code) { IfctMath.realisticServingGrams(food) }
+                            val rowMeta = remember(food.code, servG) {
+                                val kcalPer100 = IfctMath.effectiveEnergyKjPer100(food) / 4.184
+                                val protPer100 = food.values["protcnt"] ?: 0.0
+                                val sKcal = (kcalPer100 * servG / 100.0).roundToInt()
+                                val sProt = String.format(Locale.US, "%.1f", protPer100 * servG / 100.0)
+                                val srcL = IfctMath.databaseBadgeLabel(food)
+                                val qtyL = IfctMath.formatQuantity(food, servG)
+                                arrayOf(sKcal.toString(), sProt, srcL, qtyL)
+                            }
 
                             SearchFoodRow(
                                 name = food.name,
-                                servKcal = servKcal,
-                                servProt = servProt,
-                                srcLabel = srcLabel,
-                                qtyLabel = IfctMath.formatQuantity(food, servG),
+                                servKcal = rowMeta[0].toInt(),
+                                servProt = rowMeta[1],
+                                srcLabel = rowMeta[2],
+                                qtyLabel = rowMeta[3],
                                 isLogged = loggedEntry != null,
                                 showDivider = idx < activeList.lastIndex,
                                 rowPadH = rowPadH,

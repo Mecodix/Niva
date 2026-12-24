@@ -247,6 +247,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var onlineSearchJob: Job? = null
     private var localSearchJob: Job? = null
+    private var cachedHistory14Date: LocalDate? = null
+    private var cachedHistory14: List<Pair<LocalDate, List<ThaliEntry>>>? = null
     private var leaderFallbackJob: Job? = null
     private var autoDriveSyncJob: Job? = null
     private var apkDownloadJob: Job? = null
@@ -1269,6 +1271,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val dIso = persistedDate
         val dList = persistedList
         if (dIso != null && dList != null) {
+            cachedHistory14 = null
             repo.saveThaliForDate(dIso, dList)
             scheduleAutoDriveSync()
         }
@@ -2617,7 +2620,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         localSearchJob = viewModelScope.launch {
             if (debounceMs > 0L) delay(debounceMs)
-            val resultTriple = withContext(Dispatchers.Default) {
+            val resultTriple = withContext(Dispatchers.IO) {
                 val dbHits = repo.searchCatalog(query, src, diet, limit = 350)
                 val combined = if (src == "all") {
                     sequence {
@@ -2644,7 +2647,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         scores[entry.code] = (scores[entry.code] ?: 0.0) + 40.0 + mealBoost
                     }
                     val endDate = LocalDate.now()
-                    val recentHistory = repo.loadHistoryRange(endDate, 14)
+                    val recentHistory = if (cachedHistory14Date == endDate && cachedHistory14 != null) {
+                        cachedHistory14!!
+                    } else {
+                        repo.loadHistoryRange(endDate, 14).also {
+                            cachedHistory14Date = endDate
+                            cachedHistory14 = it
+                        }
+                    }
                     val refreshedLastGrams = HashMap(cur.lastGramsByCode)
                     recentHistory.forEach { (_, dayEntries) ->
                         dayEntries.forEach { entry ->
