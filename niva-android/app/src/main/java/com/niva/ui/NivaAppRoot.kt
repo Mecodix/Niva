@@ -185,7 +185,7 @@ fun NivaAppRoot(
         }
     }
 
-    val canNavigateBack = showBarcodeScanner || ui.searchExpanded || ui.showAppearanceSheet || ui.subRoute != SubRoute.NONE || ui.activeTab != NivaTab.THALI
+    val canNavigateBack = showBarcodeScanner || ui.searchExpanded || ui.showAppearanceSheet || ui.subRoute != SubRoute.NONE || ui.selectedCode.isNotEmpty() || ui.activeTab != NivaTab.THALI
     BackHandler(enabled = canNavigateBack) {
         focusManager.clearFocus()
         if (showBarcodeScanner) {
@@ -346,51 +346,14 @@ fun NivaAppRoot(
                                         indication = null
                                     ) {}
                             ) {
-                                val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
-                                val detailOpen = activeDetailCode.isNotEmpty()
-                                var lastDetailCode by remember { mutableStateOf("") }
-                                if (detailOpen) lastDetailCode = activeDetailCode
-
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    // Stationary always-mounted Full-Screen Search (zero GPU redraws when Detail opens/closes)
-                                    Column(modifier = Modifier.fillMaxSize()) {
-                                        ActiveSearchOverlayBar(
-                                            ui = ui,
-                                            vm = vm,
-                                            onScanBarcode = launchBarcodeScan,
-                                            autoFocus = false
-                                        )
-                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                            FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
-                                        }
-                                    }
-
-                                    // Crisp, lightweight Material 3 Shared-Axis X glide (10% offset + fade, zero bounce, 120fps)
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = detailOpen,
-                                        enter = fadeIn(tween(170, easing = FastOutSlowInEasing)) + slideInHorizontally(
-                                            animationSpec = tween(210, easing = NivaEasing)
-                                        ) { it / 10 },
-                                        exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) + slideOutHorizontally(
-                                            animationSpec = tween(180, easing = FastOutSlowInEasing)
-                                        ) { it / 10 },
-                                        modifier = Modifier.fillMaxSize().zIndex(4f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(p.bg)
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) {}
-                                        ) {
-                                            val codeToRender = activeDetailCode.ifEmpty { lastDetailCode }
-                                            if (codeToRender.isNotEmpty()) {
-                                                ExploreScreen(ui, vm, bp, forcedFoodCode = codeToRender)
-                                            }
-                                        }
-                                    }
+                                ActiveSearchOverlayBar(
+                                    ui = ui,
+                                    vm = vm,
+                                    onScanBarcode = launchBarcodeScan,
+                                    autoFocus = false
+                                )
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    FloatingSearchDropdown(ui = ui, vm = vm, fullScreen = true)
                                 }
                             }
 
@@ -451,6 +414,33 @@ fun NivaAppRoot(
                                     vm.selectTab(tab)
                                 }
                             )
+                        }
+                    }
+
+                    // LAYER 1A: Full-Screen Food Detail — exact same slide-over animation as all Layer 1 screens
+                    val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
+                    var lastDetailCode by remember { mutableStateOf("") }
+                    if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = activeDetailCode.isNotEmpty(),
+                        enter = slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 360f)) { it } + fadeIn(tween(200, easing = NivaEasing)),
+                        exit = slideOutHorizontally(tween(250, easing = NivaEasing)) { it } + fadeOut(tween(180, easing = NivaEasing)),
+                        modifier = Modifier.fillMaxSize().zIndex(14f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(p.bg)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {}
+                        ) {
+                            val codeToRender = activeDetailCode.ifEmpty { lastDetailCode }
+                            if (codeToRender.isNotEmpty()) {
+                                ExploreScreen(ui, vm, bp, forcedFoodCode = codeToRender)
+                            }
                         }
                     }
 

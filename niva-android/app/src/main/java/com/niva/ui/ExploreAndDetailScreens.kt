@@ -724,13 +724,23 @@ fun ExploreScreen(
             .fillMaxSize()
             .background(p.bg)
     ) {
-        // Slim Editorial Sticky Top Bar — matches LogDateHeaderBar & ThaliDetailScreen (no box, no divider)
-        Row(
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val headerDividerAlpha by animateFloatAsState(
+            targetValue = if (isScrolled) 0.85f else 0f,
+            animationSpec = tween(180, easing = FastOutSlowInEasing),
+            label = "exploreHdrDiv"
+        )
+        // Clean, spacious Sticky Top Bar (zero cramped status-bar collision, crisp hairline only on scroll)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(p.bg)
                 .statusBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp),
+        ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -741,22 +751,50 @@ fun ExploreScreen(
                         fadeOut(tween(130, easing = FastOutSlowInEasing))
                 },
                 label = "explore_header_title_swap",
-                modifier = Modifier.weight(1f).padding(end = 10.dp)
+                modifier = Modifier.weight(1f).padding(end = 12.dp)
             ) { showingTitle ->
                 if (showingTitle) {
-                    Text(
-                        text = food.name,
-                        fontFamily = NivaFonts.Signature,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
-                        color = p.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
                         modifier = Modifier.clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { scope.launch { listState.animateScrollToItem(0) } }
-                    )
+                    ) {
+                        Text(
+                            text = food.name,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.5.sp,
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = IfctMath.formatQuantity(food, ui.grams),
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkDim
+                                )
+                            )
+                            Text(
+                                text = "$primaryEnergyText $primaryEnergyUnit",
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkSub
+                                )
+                            )
+                        }
+                    }
                 } else {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -766,8 +804,8 @@ fun ExploreScreen(
                             text = cleanEyebrow,
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            letterSpacing = 1.2.sp,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 1.8.sp,
                             color = p.inkDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -777,8 +815,8 @@ fun ExploreScreen(
                             text = IfctMath.getDietLabel(food.tags).uppercase(Locale.US),
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            letterSpacing = 1.0.sp,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 1.4.sp,
                             color = p.inkDim.copy(alpha = 0.7f),
                             maxLines = 1
                         )
@@ -941,6 +979,9 @@ fun ExploreScreen(
                     }
         }
 
+            HorizontalDivider(thickness = 0.6.dp, color = p.sep.copy(alpha = headerDividerAlpha))
+        }
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
     LazyColumn(
         state = listState,
@@ -951,8 +992,8 @@ fun ExploreScreen(
                 indication = null
             ) { focusManager.clearFocus() },
         contentPadding = PaddingValues(
-            top = 6.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 108.dp
+            top = 8.dp,
+            bottom = navBottom + 40.dp
         )
     ) {
         item(key = "exp_header") {
@@ -1282,7 +1323,6 @@ fun ExploreScreen(
             }
         }
     }
-    TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
         }
     }
 }

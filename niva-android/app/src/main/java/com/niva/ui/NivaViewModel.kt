@@ -788,9 +788,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(subRoute = SubRoute.NONE) }
             return true
         }
-        if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isNotEmpty()) {
+        if (cur.selectedCode.isNotEmpty()) {
             _ui.update { it.copy(selectedCode = "", expandRegional = false) }
-            if (cur.searchQuery.isBlank()) triggerLocalSearch()
+            if (cur.activeTab == NivaTab.EXPLORE && cur.searchQuery.isBlank()) triggerLocalSearch()
             return true
         }
         if (cur.activeTab != NivaTab.THALI) {
@@ -1131,7 +1131,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     fun openFoodInExplore(code: String, customGrams: Int? = null, mealSlot: MealSlot? = null) {
         val cur = _ui.value
         val food = cur.foodsByCode[code] ?: return
-        if (cur.subRoute != SubRoute.NONE || cur.activeTab != NivaTab.EXPLORE) {
+        if (cur.subRoute != SubRoute.NONE) {
             pushNavSnapshot(cur)
         } else {
             navBackStack.clear()
@@ -1148,7 +1148,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 recentFoodCodes = updatedRecent,
                 grams = g,
                 activeMealSlot = targetMeal,
-                activeTab = NivaTab.EXPLORE,
                 subRoute = SubRoute.NONE,
                 searchExpanded = false,
                 recipePickerMode = false,
