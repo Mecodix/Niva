@@ -1253,8 +1253,8 @@ fun ExploreScreen(
                 transitionSpec = {
                     val toAll = targetState != ExploreSubTab.OVERVIEW
                     val dir = if (toAll) 1 else -1
-                    (slideInHorizontally(spring(dampingRatio = 0.92f, stiffness = 460f)) { dir * (it / 8) } + fadeIn(tween(180, easing = NivaEasing))) togetherWith
-                        (slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { -dir * (it / 10) } + fadeOut(tween(110, easing = FastOutSlowInEasing)))
+                    (slideInHorizontally(tween(220, easing = NivaEasing)) { dir * (it / 8) } + fadeIn(tween(170, easing = NivaEasing))) togetherWith
+                        (slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { -dir * (it / 10) } + fadeOut(tween(130, easing = FastOutSlowInEasing)))
                 },
                 label = "expSubTabBody"
             ) { subTab ->

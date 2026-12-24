@@ -2507,11 +2507,11 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
             targetState = showEditor,
             transitionSpec = {
                 if (targetState) {
-                    (slideInHorizontally(tween(300, easing = NivaEasing)) { it / 3 } + fadeIn(tween(220, easing = NivaEasing))) togetherWith
-                        (slideOutHorizontally(tween(240, easing = NivaEasing)) { -it / 5 } + fadeOut(tween(180)))
+                    (slideInHorizontally(tween(240, easing = NivaEasing)) { it / 4 } + fadeIn(tween(180, easing = NivaEasing))) togetherWith
+                        (slideOutHorizontally(tween(200, easing = NivaEasing)) { -it / 6 } + fadeOut(tween(140, easing = FastOutSlowInEasing)))
                 } else {
-                    (slideInHorizontally(tween(280, easing = NivaEasing)) { -it / 5 } + fadeIn(tween(220, easing = NivaEasing))) togetherWith
-                        (slideOutHorizontally(tween(260, easing = NivaEasing)) { it / 3 } + fadeOut(tween(180)))
+                    (slideInHorizontally(tween(240, easing = NivaEasing)) { -it / 6 } + fadeIn(tween(180, easing = NivaEasing))) togetherWith
+                        (slideOutHorizontally(tween(200, easing = NivaEasing)) { it / 4 } + fadeOut(tween(140, easing = FastOutSlowInEasing)))
                 }
             },
             modifier = Modifier.weight(1f).fillMaxWidth(),

@@ -272,15 +272,15 @@ fun NivaAppRoot(
                         val exploreActive = ui.activeTab == NivaTab.EXPLORE
                         val moreActive = ui.activeTab == NivaTab.MORE
 
-                        val isSubOpen = ui.subRoute != SubRoute.NONE
+                        val isSubOpen = ui.subRoute != SubRoute.NONE || ui.selectedCode.isNotEmpty()
                         val activeTabIdx = when (ui.activeTab) {
                             NivaTab.THALI -> 0
                             NivaTab.EXPLORE -> 1
                             NivaTab.MORE -> 2
                         }
                         val slidePx = with(LocalDensity.current) { 44.dp.toPx() }
-                        val tabAlphaSpec = if (isSubOpen) snap<Float>() else tween<Float>(240, easing = NivaEasing)
-                        val tabSpringSpec = if (isSubOpen) snap<Float>() else spring<Float>(dampingRatio = 0.94f, stiffness = 420f)
+                        val tabAlphaSpec = if (isSubOpen) snap<Float>() else tween<Float>(220, easing = NivaEasing)
+                        val tabSpringSpec = if (isSubOpen) snap<Float>() else tween<Float>(240, easing = NivaEasing)
 
                         val logAlpha by animateFloatAsState(if (logActive) 1f else 0f, tabAlphaSpec, label = "tabAlphaLog")
                         val logScale by animateFloatAsState(if (logActive) 1f else 0.972f, tabSpringSpec, label = "tabScaleLog")
@@ -384,11 +384,15 @@ fun NivaAppRoot(
 
                     }
 
+                    val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
+                    var lastDetailCode by remember { mutableStateOf("") }
+                    if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
+
                     // Bottom soft gradient fade + Sleek Micro-Animated Floating Dock
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = ui.subRoute == SubRoute.NONE && !ui.searchExpanded && dockScrollVisible,
-                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + slideInVertically(spring(dampingRatio = 0.88f, stiffness = 420f)) { it / 2 },
-                        exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 },
+                        visible = ui.subRoute == SubRoute.NONE && activeDetailCode.isEmpty() && !ui.searchExpanded && dockScrollVisible,
+                        enter = fadeIn(tween(200, easing = NivaEasing)) + slideInVertically(tween(220, easing = NivaEasing)) { it / 2 },
+                        exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 },
                         modifier = Modifier.align(Alignment.BottomCenter).zIndex(5f)
                     ) {
                         Box(
@@ -417,15 +421,11 @@ fun NivaAppRoot(
                         }
                     }
 
-                    // LAYER 1A: Full-Screen Food Detail — exact same slide-over animation as all Layer 1 screens
-                    val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
-                    var lastDetailCode by remember { mutableStateOf("") }
-                    if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
-
+                    // LAYER 1A: Full-Screen Food Detail — 100% opaque slide (zero bleed-through flicker!)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = activeDetailCode.isNotEmpty(),
-                        enter = slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 360f)) { it } + fadeIn(tween(200, easing = NivaEasing)),
-                        exit = slideOutHorizontally(tween(250, easing = NivaEasing)) { it } + fadeOut(tween(180, easing = NivaEasing)),
+                        enter = slideInHorizontally(tween(260, easing = NivaEasing)) { it },
+                        exit = slideOutHorizontally(tween(230, easing = NivaEasing)) { it },
                         modifier = Modifier.fillMaxSize().zIndex(14f)
                     ) {
                         Box(
@@ -444,11 +444,11 @@ fun NivaAppRoot(
                         }
                     }
 
-                    // LAYER 1: Full-Screen Sub-Routes sliding smoothly in & back over Layer 0 (consumes all touches!)
+                    // LAYER 1: Full-Screen Sub-Routes — identical 100% opaque slide for full app consistency
                     androidx.compose.animation.AnimatedVisibility(
                         visible = ui.subRoute != SubRoute.NONE,
-                        enter = slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 360f)) { it } + fadeIn(tween(200, easing = NivaEasing)),
-                        exit = slideOutHorizontally(tween(250, easing = NivaEasing)) { it } + fadeOut(tween(180, easing = NivaEasing)),
+                        enter = slideInHorizontally(tween(260, easing = NivaEasing)) { it },
+                        exit = slideOutHorizontally(tween(230, easing = NivaEasing)) { it },
                         modifier = Modifier.fillMaxSize().zIndex(15f)
                     ) {
                         Box(
@@ -464,8 +464,8 @@ fun NivaAppRoot(
                             AnimatedContent(
                                 targetState = routeToRender,
                                 transitionSpec = {
-                                    (slideInHorizontally(tween(280, easing = NivaEasing)) { it / 4 } + fadeIn(tween(210, easing = NivaEasing))) togetherWith
-                                        (slideOutHorizontally(tween(220, easing = NivaEasing)) { -it / 6 } + fadeOut(tween(160, easing = NivaEasing)))
+                                    (slideInHorizontally(tween(240, easing = NivaEasing)) { it / 4 } + fadeIn(tween(180, easing = NivaEasing))) togetherWith
+                                        (slideOutHorizontally(tween(200, easing = NivaEasing)) { -it / 6 } + fadeOut(tween(140, easing = FastOutSlowInEasing)))
                                 },
                                 label = "subRouteSwap"
                             ) { activeRoute ->
