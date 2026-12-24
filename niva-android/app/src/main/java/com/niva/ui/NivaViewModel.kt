@@ -790,7 +790,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (cur.activeTab == NivaTab.EXPLORE && cur.selectedCode.isNotEmpty()) {
             _ui.update { it.copy(selectedCode = "", expandRegional = false) }
-            triggerLocalSearch()
+            if (cur.searchQuery.isBlank()) triggerLocalSearch()
             return true
         }
         if (cur.activeTab != NivaTab.THALI) {
@@ -1150,7 +1150,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 activeMealSlot = targetMeal,
                 activeTab = NivaTab.EXPLORE,
                 subRoute = SubRoute.NONE,
-                searchQuery = "",
                 searchExpanded = false,
                 recipePickerMode = false,
                 expandRegional = false

@@ -303,7 +303,8 @@ fun NivaAppRoot(
                         val moreTx by animateFloatAsState(if (moreActive) 0f else slidePx, tabSpringSpec, label = "tabTxMore")
 
                         Box(modifier = Modifier.fillMaxSize().nestedScroll(dockNestedScroll)) {
-                            // Tab 0: Log (owns LogDateHeaderBar -> zero jump!)
+                            // Tab 0: Log (composed only when active or transitioning -> zero wasted recomposition!)
+                            if (logActive || logAlpha > 0.01f) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -325,8 +326,10 @@ fun NivaAppRoot(
                                     ThaliHomeScreen(ui, vm, bp)
                                 }
                             }
+                            }
 
-                            // Tab 1: Foods — full-screen live search by default; Food Detail when a food is selected
+                            // Tab 1: Foods — composed only when active or transitioning
+                            if (exploreActive || expAlpha > 0.01f) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -348,28 +351,9 @@ fun NivaAppRoot(
                                 var lastDetailCode by remember { mutableStateOf("") }
                                 if (detailOpen) lastDetailCode = activeDetailCode
 
-                                val searchBgScale by animateFloatAsState(
-                                    targetValue = if (detailOpen) 0.965f else 1f,
-                                    animationSpec = tween(220, easing = NivaEasing),
-                                    label = "searchBgScale"
-                                )
-                                val searchBgAlpha by animateFloatAsState(
-                                    targetValue = if (detailOpen) 0.55f else 1f,
-                                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                                    label = "searchBgAlpha"
-                                )
-
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    // Always-mounted Full-Screen Search that subtly recedes as Food Detail rises
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer {
-                                                scaleX = searchBgScale
-                                                scaleY = searchBgScale
-                                                alpha = searchBgAlpha
-                                            }
-                                    ) {
+                                    // Stationary always-mounted Full-Screen Search (zero GPU redraws when Detail opens/closes)
+                                    Column(modifier = Modifier.fillMaxSize()) {
                                         ActiveSearchOverlayBar(
                                             ui = ui,
                                             vm = vm,
@@ -381,17 +365,15 @@ fun NivaAppRoot(
                                         }
                                     }
 
-                                    // Shared-Axis Depth Food Detail (critically damped scale + fade, zero bounce)
+                                    // Crisp, lightweight Material 3 Shared-Axis X glide (10% offset + fade, zero bounce, 120fps)
                                     androidx.compose.animation.AnimatedVisibility(
                                         visible = detailOpen,
-                                        enter = fadeIn(tween(210, easing = NivaEasing)) + scaleIn(
-                                            initialScale = 0.96f,
-                                            animationSpec = tween(230, easing = NivaEasing)
-                                        ),
-                                        exit = fadeOut(tween(170, easing = FastOutSlowInEasing)) + scaleOut(
-                                            targetScale = 0.96f,
-                                            animationSpec = tween(190, easing = FastOutSlowInEasing)
-                                        ),
+                                        enter = fadeIn(tween(170, easing = FastOutSlowInEasing)) + slideInHorizontally(
+                                            animationSpec = tween(210, easing = NivaEasing)
+                                        ) { it / 10 },
+                                        exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) + slideOutHorizontally(
+                                            animationSpec = tween(180, easing = FastOutSlowInEasing)
+                                        ) { it / 10 },
                                         modifier = Modifier.fillMaxSize().zIndex(4f)
                                     ) {
                                         Box(
@@ -412,7 +394,10 @@ fun NivaAppRoot(
                                 }
                             }
 
-                            // Tab 2: More (full-screen native hub -> zero jump!)
+                            }
+
+                            // Tab 2: More (composed only when active or transitioning)
+                            if (moreActive || moreAlpha > 0.01f) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -430,6 +415,7 @@ fun NivaAppRoot(
                                     ) {}
                             ) {
                                 MoreHubScreen(ui, vm, bp)
+                            }
                             }
                         }
 
@@ -729,6 +715,10 @@ private fun ActiveSearchOverlayBar(
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     var showDietMenu by remember { mutableStateOf(false) }
+    var localQuery by remember { mutableStateOf(ui.searchQuery) }
+    LaunchedEffect(ui.searchQuery) {
+        if (ui.searchQuery != localQuery) localQuery = ui.searchQuery
+    }
 
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
@@ -756,12 +746,12 @@ private fun ActiveSearchOverlayBar(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = "Search",
-                tint = if (ui.searchQuery.isNotEmpty()) p.ink else p.inkDim,
+                tint = if (localQuery.isNotEmpty()) p.ink else p.inkDim,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (ui.searchQuery.isEmpty()) {
+                if (localQuery.isEmpty()) {
                     Text(
                         text = if (ui.recipePickerMode) "Search or scan ingredient…" else "Search foods or recipes…",
                         fontFamily = NivaFonts.Manrope,
@@ -772,8 +762,11 @@ private fun ActiveSearchOverlayBar(
                     )
                 }
                 BasicTextField(
-                    value = ui.searchQuery,
-                    onValueChange = { vm.setSearchQuery(it) },
+                    value = localQuery,
+                    onValueChange = {
+                        localQuery = it
+                        vm.setSearchQuery(it)
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); vm.retryOnlineSearch() }),
@@ -860,9 +853,9 @@ private fun ActiveSearchOverlayBar(
             }
 
             androidx.compose.animation.AnimatedVisibility(
-                visible = ui.searchQuery.isNotEmpty(),
-                enter = fadeIn(tween(180, easing = NivaEasing)) + expandHorizontally(tween(200, easing = NivaEasing)) + scaleIn(initialScale = 0.72f, animationSpec = tween(200, easing = NivaEasing)),
-                exit = fadeOut(tween(130)) + shrinkHorizontally(tween(180, easing = NivaEasing)) + scaleOut(targetScale = 0.72f, animationSpec = tween(150))
+                visible = localQuery.isNotEmpty(),
+                enter = fadeIn(tween(140, easing = FastOutSlowInEasing)) + expandHorizontally(tween(160, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(110)) + shrinkHorizontally(tween(140, easing = FastOutSlowInEasing))
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(4.dp))
@@ -870,7 +863,10 @@ private fun ActiveSearchOverlayBar(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .clickable { vm.setSearchQuery("") },
+                            .clickable {
+                                localQuery = ""
+                                vm.setSearchQuery("")
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.Close, "Clear", tint = p.inkSub, modifier = Modifier.size(17.dp))
@@ -1098,11 +1094,7 @@ private fun FloatingSearchDropdown(
                     ) {
                         itemsIndexed(ui.dsldResults, key = { _, hit -> "dsld_${hit.id}" }) { idx, hit ->
                             val isBusy = ui.loadingDsldId == hit.id
-                            Column(modifier = Modifier.fillMaxWidth().animateItem(
-                                    fadeInSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
-                                    fadeOutSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
-                                    placementSpec = null
-                                )) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1244,11 +1236,7 @@ private fun FloatingSearchDropdown(
                             val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
                             val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
 
-                            Column(modifier = Modifier.fillMaxWidth().animateItem(
-                                    fadeInSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
-                                    fadeOutSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
-                                    placementSpec = null
-                                )) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1352,11 +1340,7 @@ private fun FloatingSearchDropdown(
                                 val prot = String.format(Locale.US, "%.1f", food.values["protcnt"] ?: 0.0)
                                 val loggedEntry = if (!ui.recipePickerMode) ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id } else null
                                 val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: IfctMath.realisticServingGrams(food)
-                                Column(modifier = Modifier.fillMaxWidth().animateItem(
-                                    fadeInSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
-                                    fadeOutSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
-                                    placementSpec = null
-                                )) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
