@@ -686,7 +686,7 @@ fun ExploreScreen(
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
     }
     val showFoodInHeader by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96 }
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 145 }
     }
     val cleanEyebrow = remember(food.code, food.groupName) {
         when {
@@ -1027,7 +1027,7 @@ fun ExploreScreen(
                     lineHeight = 32.sp
                 )
 
-                // Calm single-line horizontal scroll for regional names with subtle right-edge fade
+                // Quiet single-line regional names with generous right-edge fade
                 if (regional.isNotEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -1041,114 +1041,70 @@ fun ExploreScreen(
                                 Text(
                                     text = if (idx < regional.lastIndex) "${reg.language}: ${reg.name}," else "${reg.language}: ${reg.name}",
                                     fontFamily = NivaFonts.Manrope,
-                                    fontSize = 13.sp,
-                                    color = p.inkSub,
+                                    fontSize = 12.sp,
+                                    color = p.inkDim,
                                     maxLines = 1
                                 )
                             }
-                            Spacer(Modifier.width(20.dp))
+                            Spacer(Modifier.width(28.dp))
                         }
                         Box(
                             modifier = Modifier
-                                .matchParentSize()
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .fillMaxHeight()
-                                    .width(24.dp)
-                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
-                            )
-                        }
+                                .align(Alignment.CenterEnd)
+                                .width(36.dp)
+                                .height(18.dp)
+                                .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                        )
                     }
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-        }
-
-        // Open-Canvas Hero Macros (Niva Bowl Arc only — zero duplicate bar!)
-        item(key = "exp_macros") {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            RollingNumberText(
-                                text = primaryEnergyText,
-                                numericValue = if (ui.useKcal) targetKcal else energyRaw,
-                                style = TextStyle(
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 44.sp,
-                                    lineHeight = 46.sp,
-                                    letterSpacing = (-1.5).sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = p.ink
-                                )
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .padding(bottom = 6.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.toggleKcal()
-                                    }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = primaryEnergyUnit,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    color = p.ink.copy(alpha = 0.85f)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Rounded.SwapHoriz,
-                                    contentDescription = "Switch kcal / kJ",
-                                    tint = p.inkSub,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                    }
-                    NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 6.dp))
-                }
-
-                Spacer(Modifier.height(14.dp))
-                MacroHairlineStrip(
-                    protG.coerceAtLeast(0.0), pPct,
-                    carbG.coerceAtLeast(0.0), cPct,
-                    fatG.coerceAtLeast(0.0), fPct
-                )
             }
             Spacer(Modifier.height(16.dp))
         }
 
-        // Unified Single-Row Portion Control: Inline Stepper + Quick Presets (full-pill + scroll fade mask!)
-        item(key = "exp_portions") {
+        // Editorial Hero Row: Energy (left) + Inline Quantity Stepper (right), followed by Full-Width Presets & Macro Bar
+        item(key = "exp_macros") {
             val isTab = IfctMath.isTabletSupplement(food)
-            val presetScroll = rememberScrollState()
-            val showStartFade by remember { derivedStateOf { presetScroll.canScrollBackward } }
-            val showEndFade by remember { derivedStateOf { presetScroll.canScrollForward } }
-            Box(modifier = Modifier.fillMaxWidth()) {
+            val heroFontSize = if (primaryEnergyText.length >= 5) 36.sp else 42.sp
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(presetScroll)
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.toggleKcal()
+                            }
+                            .padding(end = 6.dp)
+                    ) {
+                        RollingNumberText(
+                            text = primaryEnergyText,
+                            numericValue = if (ui.useKcal) targetKcal else energyRaw,
+                            style = TextStyle(
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = heroFontSize,
+                                lineHeight = heroFontSize,
+                                letterSpacing = (-1.4).sp,
+                                fontFeatureSettings = "tnum",
+                                color = p.ink
+                            )
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = primaryEnergyUnit,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp,
+                            color = p.inkDim,
+                            modifier = Modifier.padding(bottom = 5.dp)
+                        )
+                    }
+
                     InlineQuantityStepper(
                         grams = ui.grams,
                         isTablet = isTab,
@@ -1159,56 +1115,96 @@ fun ExploreScreen(
                         },
                         onDirectChange = { vm.setGrams(it) }
                     )
-                    presets.forEach { preset ->
-                        val isSelected = ui.grams == preset.grams
-                        Box(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (isSelected) p.tonal2 else p.tonal1)
-                                .border(
-                                    width = if (isSelected) 1.dp else 0.75.dp,
-                                    color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline,
-                                    shape = RoundedCornerShape(50)
-                                )
-                                .clickable {
-                                    focusManager.clearFocus()
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.setGrams(preset.grams)
-                                }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = preset.label,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 12.sp,
-                                color = if (isSelected) p.ink else p.inkSub
-                            )
-                        }
-                    }
-                }
-                if (showStartFade) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .width(24.dp)
-                            .height(44.dp)
-                            .background(Brush.horizontalGradient(listOf(p.bg, Color.Transparent)))
-                    )
-                }
-                if (showEndFade) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(36.dp)
-                            .height(44.dp)
-                            .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
-                    )
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
+        }
+
+        // Dedicated Full-Width Portion Presets Strip (zero clipping on 250ml glass / bowl presets)
+        if (presets.isNotEmpty()) {
+            item(key = "exp_portions") {
+                val presetScroll = rememberScrollState()
+                val showStartFade by remember { derivedStateOf { presetScroll.canScrollBackward } }
+                val showEndFade by remember { derivedStateOf { presetScroll.canScrollForward } }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(presetScroll)
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        presets.forEach { preset ->
+                            val isSelected = ui.grams == preset.grams
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isSelected) p.tonal2 else p.tonal1)
+                                    .border(
+                                        width = if (isSelected) 1.dp else 0.75.dp,
+                                        color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline.copy(alpha = 0.7f),
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                    .clickable {
+                                        focusManager.clearFocus()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.setGrams(preset.grams)
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = if (isSelected) p.ink else p.inkSub
+                                )
+                            }
+                        }
+                    }
+                    if (showStartFade) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .width(22.dp)
+                                .height(34.dp)
+                                .background(Brush.horizontalGradient(listOf(p.bg, Color.Transparent)))
+                        )
+                    }
+                    if (showEndFade) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .width(28.dp)
+                                .height(34.dp)
+                                .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+
+        // Sleek 4dp Macro Proportion Bar + 3-Column Macro Breakdown
+        item(key = "exp_macro_strip") {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                MacroProportionBar(
+                    pPct = pPct,
+                    cPct = cPct,
+                    fPct = fPct,
+                    hasData = macroCal > 0.0
+                )
+                Spacer(Modifier.height(12.dp))
+                MacroHairlineStrip(
+                    protG.coerceAtLeast(0.0), pPct,
+                    carbG.coerceAtLeast(0.0), cPct,
+                    fatG.coerceAtLeast(0.0), fPct
+                )
+            }
+            Spacer(Modifier.height(18.dp))
         }
 
         item(key = "exp_tabs") {
@@ -1243,16 +1239,25 @@ fun ExploreScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "STANDOUT VITAMINS & MINERALS",
+                                text = "STANDOUT NUTRIENTS",
                                 fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.5.sp,
-                                letterSpacing = 1.1.sp,
-                                color = p.ink
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.2.sp,
+                                color = p.inkDim
+                            )
+                            Text(
+                                text = "% DAILY VALUE",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 10.5.sp,
+                                letterSpacing = 0.8.sp,
+                                color = p.inkDim.copy(alpha = 0.72f)
                             )
                         }
 
@@ -1260,17 +1265,17 @@ fun ExploreScreen(
                             Text(
                                 text = "No standout vitamin or mineral % RDA at this serving size.",
                                 fontFamily = NivaFonts.Manrope,
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 color = p.inkDim,
-                                modifier = Modifier.padding(horizontal = 20.dp)
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                             )
                         } else {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.6.dp, color = p.sep)
                             standouts.forEach { (meta, v, _) ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                                        .padding(horizontal = 20.dp, vertical = 10.dp)
                                 ) {
                                     NutrientMetricRow(
                                         meta = meta,
@@ -1279,13 +1284,16 @@ fun ExploreScreen(
                                         useKcal = ui.useKcal,
                                         indentDepth = 0,
                                         onClick = null,
-                                        trpVal = IfctMath.scaledValue(food, "trp", ui.grams)
+                                        trpVal = IfctMath.scaledValue(food, "trp", ui.grams),
+                                        showRdaSuffix = false
                                     )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(16.dp))
-                        RatioHorizontalStrip(ratios, horizontalPadding = 20.dp)
+                        if (ratios.isNotEmpty()) {
+                            Spacer(Modifier.height(14.dp))
+                            FoodInsightsGrid(ratios = ratios, horizontalPadding = 20.dp)
+                        }
                     }
                 } else {
                     EdgeToEdgeNutrientAccordionsColumn(
@@ -1302,7 +1310,177 @@ fun ExploreScreen(
             }
         }
     }
+            TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
         }
+    }
+}
+
+/** Razor-clean 4dp segmented horizontal macro proportion bar. */
+@Composable
+private fun MacroProportionBar(
+    pPct: Int,
+    cPct: Int,
+    fPct: Int,
+    hasData: Boolean
+) {
+    val p = LocalNivaPalette.current
+    val animP by animateFloatAsState(
+        targetValue = if (hasData) pPct.coerceAtLeast(0).toFloat() else 0f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
+        label = "macroBarP"
+    )
+    val animC by animateFloatAsState(
+        targetValue = if (hasData) cPct.coerceAtLeast(0).toFloat() else 0f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
+        label = "macroBarC"
+    )
+    val animF by animateFloatAsState(
+        targetValue = if (hasData) fPct.coerceAtLeast(0).toFloat() else 0f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
+        label = "macroBarF"
+    )
+    val total = animP + animC + animF
+    if (!hasData || total <= 0.1f) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(p.hairline.copy(alpha = 0.45f))
+        )
+        return
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(RoundedCornerShape(50)),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        if (animP > 0.5f) {
+            Box(
+                modifier = Modifier
+                    .weight(animP)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(p.mProt)
+            )
+        }
+        if (animC > 0.5f) {
+            Box(
+                modifier = Modifier
+                    .weight(animC)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(p.mCarb)
+            )
+        }
+        if (animF > 0.5f) {
+            Box(
+                modifier = Modifier
+                    .weight(animF)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(p.mFat)
+            )
+        }
+    }
+}
+
+/** Zero-clip 2-column editorial insights grid for Food Detail Overview. */
+@Composable
+private fun FoodInsightsGrid(
+    ratios: List<RatioCardData>,
+    horizontalPadding: Dp = 20.dp
+) {
+    val p = LocalNivaPalette.current
+    if (ratios.isEmpty()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding)
+    ) {
+        HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "NUTRITION INSIGHTS",
+            fontFamily = NivaFonts.Manrope,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            letterSpacing = 1.2.sp,
+            color = p.inkDim
+        )
+        Spacer(Modifier.height(12.dp))
+        val rows = ratios.chunked(2)
+        rows.forEachIndexed { rowIdx, pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                pair.forEachIndexed { colIdx, r ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(
+                                start = if (colIdx == 1) 14.dp else 0.dp,
+                                end = if (colIdx == 0 && pair.size == 2) 14.dp else 0.dp
+                            )
+                    ) {
+                        Text(
+                            text = r.label.uppercase(Locale.US),
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.7.sp,
+                            color = p.inkDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = r.value,
+                            style = TextStyle(
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp,
+                                fontFeatureSettings = "tnum",
+                                color = p.ink
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = r.subtitle,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = p.inkSub,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (colIdx == 0 && pair.size == 2) {
+                        Box(
+                            modifier = Modifier
+                                .width(0.75.dp)
+                                .height(46.dp)
+                                .align(Alignment.CenterVertically)
+                                .background(p.sep)
+                        )
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            if (rowIdx < rows.lastIndex) {
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(thickness = 0.6.dp, color = p.sep.copy(alpha = 0.6f))
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -1771,7 +1949,8 @@ fun NutrientMetricRow(
     indentDepth: Int,
     onClick: (() -> Unit)?,
     trpVal: Double = 0.0,
-    isPartialBreakdown: Boolean = false
+    isPartialBreakdown: Boolean = false,
+    showRdaSuffix: Boolean = true
 ) {
     val p = LocalNivaPalette.current
     val displayName = IfctMath.commonNutrientName(meta.code, meta.name)
@@ -1889,9 +2068,9 @@ fun NutrientMetricRow(
                         if (tParts.size > 1) {
                             withStyle(tightSpace) { append(" ") }
                             withStyle(SpanStyle(fontFamily = NivaFonts.Manrope, color = p.inkDim, fontWeight = FontWeight.Normal, fontSize = 12.5.sp)) {
-                                append(if (isMacro) tParts[1] else "${tParts[1]} RDA")
+                                append(if (isMacro || !showRdaSuffix) tParts[1] else "${tParts[1]} RDA")
                             }
-                        } else if (!isMacro) {
+                        } else if (!isMacro && showRdaSuffix) {
                             withStyle(SpanStyle(fontFamily = NivaFonts.Manrope, color = p.inkDim, fontWeight = FontWeight.Normal, fontSize = 12.5.sp)) {
                                 append(" RDA")
                             }
