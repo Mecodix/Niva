@@ -672,7 +672,7 @@ fun ExploreScreen(
             val pct = rda?.pct ?: return@mapNotNull null
             if (pct < 8.0) return@mapNotNull null
             Triple(meta, v, rda)
-        }.sortedByDescending { it.third.pct ?: 0.0 }.take(5)
+        }.sortedByDescending { it.third.pct ?: 0.0 }.take(6)
     }
 
     val ratios = remember(food.code, ui.grams, ui.profileKey, ui.bodyProfile, ui.rulesVersion, ui.useKcal) {
@@ -704,113 +704,261 @@ fun ExploreScreen(
             .fillMaxSize()
             .background(p.bg)
     ) {
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val headerDividerAlphaState = animateFloatAsState(
             targetValue = if (isScrolled) 0.85f else 0f,
             animationSpec = tween(180, easing = FastOutSlowInEasing),
             label = "exploreHdrDiv"
         )
-        val dietLabel = remember(food.tags) { IfctMath.getDietLabel(food.tags).uppercase(Locale.US) }
-        val dietDotColor = when {
-            dietLabel.contains("NON") || dietLabel.contains("MEAT") -> p.mFat
-            dietLabel.contains("FISH") -> p.mCarb
-            dietLabel.contains("EGG") -> p.warn
-            else -> p.good
-        }
-        // Ultra-minimal Sticky Top Bar (eyebrow + subtle diet dot; crossfades to compact title on scroll)
+        // Clean, spacious Sticky Top Bar (zero cramped status-bar collision, crisp hairline only on scroll)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(p.bg)
                 .statusBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AnimatedContent(
-                    targetState = showFoodInHeader,
-                    transitionSpec = {
-                        fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(tween(130, easing = FastOutSlowInEasing))
-                    },
-                    label = "explore_header_title_swap",
-                    modifier = Modifier.fillMaxWidth()
-                ) { showingTitle ->
-                    if (showingTitle) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AnimatedContent(
+                targetState = showFoodInHeader,
+                transitionSpec = {
+                    fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(130, easing = FastOutSlowInEasing))
+                },
+                label = "explore_header_title_swap",
+                modifier = Modifier.weight(1f).padding(end = 12.dp)
+            ) { showingTitle ->
+                if (showingTitle) {
+                    Column(
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { scope.launch { listState.animateScrollToItem(0) } }
+                    ) {
+                        Text(
+                            text = food.name,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.5.sp,
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { scope.launch { listState.animateScrollToItem(0) } },
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = food.name,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.5.sp,
-                                color = p.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(end = 12.dp)
-                            )
-                            Text(
-                                text = "${IfctMath.formatQuantity(food, ui.grams)}  $primaryEnergyText $primaryEnergyUnit",
+                                text = IfctMath.formatQuantity(food, ui.grams),
                                 style = TextStyle(
                                     fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkDim
+                                )
+                            )
+                            Text(
+                                text = "$primaryEnergyText $primaryEnergyUnit",
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp,
                                     fontFeatureSettings = "tnum",
                                     color = p.inkSub
-                                ),
-                                maxLines = 1
+                                )
                             )
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = cleanEyebrow,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 1.6.sp,
-                                    color = p.inkDim,
-                                    maxLines = 1
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(dietDotColor.copy(alpha = 0.85f))
-                                )
-                                Text(
-                                    text = dietLabel,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 1.3.sp,
-                                    color = p.inkDim.copy(alpha = 0.78f),
-                                    maxLines = 1
-                                )
-                            }
-                        }
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = cleanEyebrow,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 1.8.sp,
+                            color = p.inkDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Text(
+                            text = IfctMath.getDietLabel(food.tags).uppercase(Locale.US),
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 1.4.sp,
+                            color = p.inkDim.copy(alpha = 0.7f),
+                            maxLines = 1
+                        )
                     }
                 }
             }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Unified calm monochrome split pill: [+ Log / Update / Logged] | [Meal ⌄]
+                        val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
+                        val splitBg by animateColorAsState(
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.14f) else p.tonal2,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "splitLogBg"
+                        )
+                        val splitInk by animateColorAsState(
+                            targetValue = if (isLoggedUnchanged) p.good else p.ink,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "splitLogInk"
+                        )
+                        val mealInk by animateColorAsState(
+                            targetValue = if (isLoggedUnchanged) p.good.copy(alpha = 0.82f) else p.inkDim,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "splitMealInk"
+                        )
+                        var pillWidthPx by remember { mutableStateOf(0) }
+                        val density = LocalDensity.current
+                        val chevronRot by animateFloatAsState(
+                            targetValue = if (mealMenuOpen) 180f else 0f,
+                            animationSpec = spring(dampingRatio = 1f, stiffness = 460f),
+                            label = "mealChevRot"
+                        )
+                        val pillShape = RoundedCornerShape(50)
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .onGloballyPositioned { pillWidthPx = it.size.width }
+                                    .height(34.dp)
+                                    .clip(pillShape)
+                                    .background(splitBg)
+                                    .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, pillShape) else Modifier)
+                                    .animateContentSize(animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Left primary action: Log / Update / Logged
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            vm.addToThali(food.code, ui.grams)
+                                        }
+                                        .padding(start = 12.dp, end = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (isLoggedUnchanged) {
+                                        Icon(Icons.Rounded.Check, null, tint = splitInk, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    val actionLabel = when {
+                                        existingEntry == null -> "+ Log"
+                                        isLoggedUnchanged -> "Logged"
+                                        else -> "Update"
+                                    }
+                                    Text(
+                                        text = actionLabel,
+                                        style = TextStyle(
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = splitInk
+                                        )
+                                    )
+                                }
+
+                                // Subtle inner vertical hairline divider
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(15.dp)
+                                        .background(if (isLoggedUnchanged) p.good.copy(alpha = 0.24f) else p.hairline)
+                                )
+
+                                // Right meal selector zone
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            mealMenuOpen = true
+                                        }
+                                        .padding(start = 9.dp, end = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = ui.activeMealSlot.label,
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = mealInk
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ExpandMore,
+                                        contentDescription = "Choose meal",
+                                        tint = mealInk.copy(alpha = 0.85f),
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .graphicsLayer { rotationZ = chevronRot }
+                                    )
+                                }
+                            }
+                            val menuWidth = with(density) { pillWidthPx.toDp() }.coerceAtLeast(136.dp)
+                            DropdownMenu(
+                                expanded = mealMenuOpen,
+                                onDismissRequest = { mealMenuOpen = false },
+                                offset = DpOffset(0.dp, 6.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                containerColor = p.tonal1,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 10.dp,
+                                border = BorderStroke(0.75.dp, p.hairline),
+                                modifier = Modifier.width(menuWidth)
+                            ) {
+                                MealSlot.values().forEach { slot ->
+                                    val selected = slot == ui.activeMealSlot
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                mealMenuOpen = false
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                vm.setActiveMealSlot(slot)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = slot.label,
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            color = if (selected) p.acc else p.inkSub
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = p.acc,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+        }
+
             HorizontalDivider(modifier = Modifier.graphicsLayer { alpha = headerDividerAlphaState.value }, thickness = 0.6.dp, color = p.sep)
         }
 
@@ -824,8 +972,8 @@ fun ExploreScreen(
                 indication = null
             ) { focusManager.clearFocus() },
         contentPadding = PaddingValues(
-            top = 4.dp,
-            bottom = 24.dp
+            top = 8.dp,
+            bottom = navBottom + 40.dp
         )
     ) {
         item(key = "exp_header") {
@@ -879,81 +1027,34 @@ fun ExploreScreen(
                     lineHeight = 32.sp
                 )
 
-                // Clean deduplicated aliases (strips raw language prefixes; tap +N to expand all regional names)
+                // Quiet single-line regional names with generous right-edge fade
                 if (regional.isNotEmpty()) {
-                    val cleanAliases = remember(regional) {
-                        val seen = LinkedHashSet<String>()
-                        val out = mutableListOf<String>()
-                        for (reg in regional) {
-                            val cleaned = reg.name.split(",").firstOrNull()?.trim()?.trimEnd('.') ?: ""
-                            if (cleaned.isNotEmpty() && seen.add(cleaned.lowercase(Locale.US))) {
-                                out.add(cleaned)
-                            }
-                        }
-                        out
-                    }
-                    var aliasesExpanded by remember(food.code) { mutableStateOf(false) }
-                    if (cleanAliases.isNotEmpty()) {
-                        val previewAliases = cleanAliases.take(3)
-                        val extraCount = (cleanAliases.size - previewAliases.size).coerceAtLeast(0)
-                        Column(
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .animateContentSize(spring(dampingRatio = 1f, stiffness = 460f))
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (!aliasesExpanded) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(
-                                            if (extraCount > 0 || regional.size > 1) {
-                                                Modifier.clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) { aliasesExpanded = true }
-                                            } else Modifier
-                                        )
-                                ) {
-                                    Text(
-                                        text = previewAliases.joinToString(", "),
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 13.sp,
-                                        color = p.inkDim,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (extraCount > 0) {
-                                        Text(
-                                            text = "+$extraCount",
-                                            fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 11.5.sp,
-                                            color = p.inkSub,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(p.tonal1)
-                                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            } else {
+                            regional.forEachIndexed { idx, reg ->
                                 Text(
-                                    text = regional.joinToString(", ") { "${it.language}: ${it.name}" },
+                                    text = if (idx < regional.lastIndex) "${reg.language}: ${reg.name}," else "${reg.language}: ${reg.name}",
                                     fontFamily = NivaFonts.Manrope,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 18.sp,
+                                    fontSize = 12.sp,
                                     color = p.inkDim,
-                                    modifier = Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { aliasesExpanded = false }
+                                    maxLines = 1
                                 )
                             }
+                            Spacer(Modifier.width(28.dp))
                         }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .width(36.dp)
+                                .height(18.dp)
+                                .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                        )
                     }
                 }
             }
@@ -1040,13 +1141,10 @@ fun ExploreScreen(
                                 modifier = Modifier
                                     .height(32.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (isSelected) (if (p.isDark) p.ink.copy(alpha = 0.14f) else p.tonal2)
-                                        else p.tonal1
-                                    )
+                                    .background(if (isSelected) p.tonal2 else p.tonal1)
                                     .border(
-                                        width = 0.75.dp,
-                                        color = if (isSelected) p.ink.copy(alpha = 0.20f) else p.hairline.copy(alpha = 0.55f),
+                                        width = if (isSelected) 1.dp else 0.75.dp,
+                                        color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline.copy(alpha = 0.7f),
                                         shape = RoundedCornerShape(50)
                                     )
                                     .clickable {
@@ -1187,9 +1285,7 @@ fun ExploreScreen(
                                         indentDepth = 0,
                                         onClick = null,
                                         trpVal = IfctMath.scaledValue(food, "trp", ui.grams),
-                                        showRdaSuffix = false,
-                                        showChemSub = false,
-                                        compactPrecision = true
+                                        showRdaSuffix = false
                                     )
                                 }
                             }
@@ -1215,166 +1311,6 @@ fun ExploreScreen(
         }
     }
             TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
-        }
-
-        // Ergonomic Sticky Bottom Action Bar: [ Meal ⌄ ] + High-Contrast [ + Log / Update / Logged ]
-        val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
-        val ctaBg by animateColorAsState(
-            targetValue = when {
-                isLoggedUnchanged -> p.good.copy(alpha = 0.16f)
-                existingEntry != null -> p.acc
-                else -> p.ink
-            },
-            animationSpec = tween(200, easing = FastOutSlowInEasing),
-            label = "bottomLogBg"
-        )
-        val ctaInk by animateColorAsState(
-            targetValue = when {
-                isLoggedUnchanged -> p.good
-                existingEntry != null -> p.accInk
-                else -> p.bg
-            },
-            animationSpec = tween(200, easing = FastOutSlowInEasing),
-            label = "bottomLogInk"
-        )
-        val mealChevRot by animateFloatAsState(
-            targetValue = if (mealMenuOpen) 180f else 0f,
-            animationSpec = spring(dampingRatio = 1f, stiffness = 460f),
-            label = "bottomMealChev"
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(p.bg)
-        ) {
-            HorizontalDivider(thickness = 0.6.dp, color = p.sep)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .height(46.dp)
-                            .widthIn(min = 112.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(p.tonal1)
-                            .border(0.75.dp, p.hairline, RoundedCornerShape(14.dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                mealMenuOpen = true
-                            }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = ui.activeMealSlot.label,
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.5.sp,
-                            color = p.ink
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.ExpandMore,
-                            contentDescription = "Choose meal",
-                            tint = p.inkSub,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .graphicsLayer { rotationZ = mealChevRot }
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = mealMenuOpen,
-                        onDismissRequest = { mealMenuOpen = false },
-                        offset = DpOffset(0.dp, (-6).dp),
-                        shape = RoundedCornerShape(14.dp),
-                        containerColor = p.tonal1,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 10.dp,
-                        border = BorderStroke(0.75.dp, p.hairline),
-                        modifier = Modifier.width(148.dp)
-                    ) {
-                        MealSlot.values().forEach { slot ->
-                            val selected = slot == ui.activeMealSlot
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        mealMenuOpen = false
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.setActiveMealSlot(slot)
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = slot.label,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 13.5.sp,
-                                    color = if (selected) p.acc else p.inkSub
-                                )
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = p.acc,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ctaBg)
-                        .then(
-                            if (isLoggedUnchanged) Modifier.border(0.75.dp, p.good.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                            else Modifier
-                        )
-                        .clickable {
-                            focusManager.clearFocus()
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            vm.addToThali(food.code, ui.grams)
-                        }
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isLoggedUnchanged) {
-                        Icon(Icons.Rounded.Check, null, tint = ctaInk, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    val actionLabel = when {
-                        existingEntry == null -> "+ Log"
-                        isLoggedUnchanged -> "Logged"
-                        else -> "Update"
-                    }
-                    Text(
-                        text = "$actionLabel  $primaryEnergyText $primaryEnergyUnit",
-                        style = TextStyle(
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            fontFeatureSettings = "tnum",
-                            color = ctaInk
-                        ),
-                        maxLines = 1
-                    )
-                }
-            }
         }
     }
 }
@@ -1582,7 +1518,7 @@ fun ModernSlidingTabSwitcher(
                 .width(halfW)
                 .height(2.dp)
                 .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
-                .background(p.ink)
+                .background(p.acc)
         )
 
         Row(modifier = Modifier.fillMaxSize()) {
@@ -2004,17 +1940,6 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
 }
 
 /** High-Contrast Nutrient Row: Common Name + subtle Chemical Name + auto-scaled value + 100% green fix. */
-private fun formatCompactNumStr(raw: String): String {
-    val clean = raw.replace(",", "")
-    val d = clean.toDoubleOrNull() ?: return raw
-    return when {
-        d >= 100.0 -> String.format(Locale.US, "%,d", d.roundToInt())
-        d >= 10.0 -> String.format(Locale.US, "%.0f", d)
-        d >= 1.0 -> String.format(Locale.US, "%.1f", d).removeSuffix(".0")
-        else -> String.format(Locale.US, "%.2f", d).trimEnd('0').trimEnd('.')
-    }
-}
-
 @Composable
 fun NutrientMetricRow(
     meta: NutrientMeta,
@@ -2025,9 +1950,7 @@ fun NutrientMetricRow(
     onClick: (() -> Unit)?,
     trpVal: Double = 0.0,
     isPartialBreakdown: Boolean = false,
-    showRdaSuffix: Boolean = true,
-    showChemSub: Boolean = true,
-    compactPrecision: Boolean = false
+    showRdaSuffix: Boolean = true
 ) {
     val p = LocalNivaPalette.current
     val displayName = IfctMath.commonNutrientName(meta.code, meta.name)
@@ -2093,7 +2016,7 @@ fun NutrientMetricRow(
                         isPartialBreakdown -> "partial"
                         else -> chemSub
                     }
-                    if (showChemSub && effChemSub != null && !displayName.contains(effChemSub, ignoreCase = true)) {
+                    if (effChemSub != null && !displayName.contains(effChemSub, ignoreCase = true)) {
                         Text(
                             text = effChemSub,
                             fontFamily = NivaFonts.Manrope,
@@ -2118,9 +2041,8 @@ fun NutrientMetricRow(
                             append("Unassayed")
                         }
                     } else {
-                        val shownVal = if (compactPrecision) formatCompactNumStr(fmt.value) else fmt.value
                         withStyle(SpanStyle(color = p.inkSub, fontWeight = FontWeight.SemiBold)) {
-                            append(shownVal)
+                            append(fmt.value)
                         }
                         withStyle(tightSpace) { append(" ") }
                         withStyle(SpanStyle(fontFamily = NivaFonts.Manrope, color = p.inkSub, fontWeight = FontWeight.Medium, fontSize = 12.5.sp)) {
@@ -2140,9 +2062,8 @@ fun NutrientMetricRow(
                         val isMacro = meta.code == "enerc" || meta.code == "protcnt" || meta.code == "choavldf" || meta.code == "fatce"
                         val tParts = targetRaw.split(" ", limit = 2)
                         withStyle(slashStyle) { append(" / ") }
-                        val shownTarget = if (compactPrecision) formatCompactNumStr(tParts[0]) else tParts[0]
                         withStyle(SpanStyle(color = p.inkDim, fontWeight = FontWeight.Normal)) {
-                            append(shownTarget)
+                            append(tParts[0])
                         }
                         if (tParts.size > 1) {
                             withStyle(tightSpace) { append(" ") }
@@ -2163,11 +2084,9 @@ fun NutrientMetricRow(
                 }
                 Text(
                     text = annotatedAmount,
-                    style = TextStyle(
-                        fontFamily = NivaFonts.Manrope,
-                        fontSize = 12.5.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
+                    fontFamily = NivaFonts.Mono,
+                    fontSize = 12.5.sp,
+                    letterSpacing = (-0.3).sp,
                     modifier = Modifier.padding(start = if (indentDepth > 0) 19.dp else 0.dp)
                 )
             }
@@ -2186,13 +2105,11 @@ fun NutrientMetricRow(
             }
             Text(
                 text = displayPctStr,
-                style = TextStyle(
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.5.sp,
-                    fontFeatureSettings = "tnum",
-                    color = pctTextColor
-                )
+                fontFamily = NivaFonts.Mono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                letterSpacing = (-0.3).sp,
+                color = pctTextColor
             )
         }
 
