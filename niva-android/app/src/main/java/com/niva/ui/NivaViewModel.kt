@@ -197,7 +197,8 @@ data class NivaUiState(
 
     // Toast / Undo Feedback
     val snackMessage: String? = null,
-    val snackHasUndo: Boolean = false
+    val snackHasUndo: Boolean = false,
+    val lastRestoredEntryKey: String? = null
 )
 
 class NivaViewModel(app: Application) : AndroidViewModel(app) {
@@ -1448,6 +1449,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     fun undoRemoveFromThali() {
         val (idx, entry, dateIso) = lastRemoved ?: return
         lastRemoved = null
+        val restoredKey = "${dateIso}_${entry.meal}_${entry.code}"
         var persistedDate: String? = null
         var persistedList: List<ThaliEntry>? = null
         _ui.update { s ->
@@ -1460,7 +1462,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             list.add(idx.coerceIn(0, list.size), entry)
             persistedDate = s.selectedDateIso
             persistedList = list
-            recomputeThaliMetrics(s.copy(thali = list, snackMessage = null, snackHasUndo = false))
+            recomputeThaliMetrics(
+                s.copy(
+                    thali = list,
+                    snackMessage = null,
+                    snackHasUndo = false,
+                    lastRestoredEntryKey = restoredKey
+                )
+            )
         }
         val dIso = persistedDate
         val dList = persistedList
@@ -1468,6 +1477,12 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             repo.saveThaliForDate(dIso, dList)
             invalidateHistoryCache()
             scheduleAutoDriveSync()
+            viewModelScope.launch {
+                delay(650L)
+                _ui.update { s ->
+                    if (s.lastRestoredEntryKey == restoredKey) s.copy(lastRestoredEntryKey = null) else s
+                }
+            }
         }
     }
 

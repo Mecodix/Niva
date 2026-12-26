@@ -1,6 +1,9 @@
 package com.niva.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -8,11 +11,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -52,10 +57,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -66,6 +68,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +115,7 @@ import com.niva.ui.theme.NivaFonts
 import com.niva.ui.theme.RollingNumberText
 import com.niva.ui.theme.LocalNivaPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.IntOffset
 import java.util.Locale
@@ -630,47 +634,45 @@ fun ThaliHomeScreen(
                         val food = ui.foodsByCode[entry.code]
                         if (food != null) {
                             val entryKey = "${entry.meal}_${entry.code}"
+                            val fullEntryKey = "${ui.selectedDateIso}_${entry.meal}_${entry.code}"
                             val isDragging = draggingCode == entryKey
-                            var isDismissed by remember(entryKey) { mutableStateOf(false) }
-
-                            val dismissState = rememberSwipeToDismissBoxState(
-                                positionalThreshold = { totalDistance -> totalDistance * 0.35f },
-                                confirmValueChange = { value ->
-                                    if (value == SwipeToDismissBoxValue.EndToStart && !isDismissed) {
-                                        focusManager.clearFocus()
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        isDismissed = true
-                                        vm.scheduleRemoveFromThali(food.code, entry.meal, ui.selectedDateIso)
-                                        true
-                                    } else false
+                            var isDismissed by remember(fullEntryKey) { mutableStateOf(false) }
+                            val isJustRestored = ui.lastRestoredEntryKey == fullEntryKey
+                            val visibilityState = remember(fullEntryKey) {
+                                MutableTransitionState(initialState = !isJustRestored).apply {
+                                    targetState = true
                                 }
-                            )
+                            }
+                            LaunchedEffect(isDismissed) {
+                                if (isDismissed) visibilityState.targetState = false
+                            }
+                            LaunchedEffect(isJustRestored) {
+                                if (isJustRestored) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
 
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = !isDismissed,
-                                exit = shrinkVertically(tween(190, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
+                                visibleState = visibilityState,
+                                enter = expandVertically(
+                                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                                    expandFrom = Alignment.Top
+                                ) + fadeIn(tween(260, easing = NivaEasing)) + slideInHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
+                                    initialOffsetX = { -it / 5 }
+                                ),
+                                exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(150)),
                                 modifier = Modifier
                                     .zIndex(if (isDragging) 5f else 0f)
                                     .onSizeChanged { if (it.height > 0 && !isDragging) rowHeightPx = it.height.toFloat() }
                             ) {
-                                SwipeToDismissBox(
-                                    state = dismissState,
-                                    enableDismissFromStartToEnd = false,
-                                    enableDismissFromEndToStart = draggingCode == null,
-                                    backgroundContent = {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(p.danger.copy(alpha = 0.16f))
-                                                .padding(horizontal = 24.dp),
-                                            contentAlignment = Alignment.CenterEnd
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Remove",
-                                                tint = p.danger,
-                                                modifier = Modifier.size(21.dp)
-                                            )
+                                RubberySwipeToDeleteRow(
+                                    entryKey = fullEntryKey,
+                                    enabled = draggingCode == null && !isDismissed,
+                                    onDismissConfirmed = {
+                                        if (!isDismissed) {
+                                            isDismissed = true
+                                            vm.scheduleRemoveFromThali(food.code, entry.meal, ui.selectedDateIso, delayMs = 210L)
                                         }
                                     }
                                 ) {
@@ -1213,6 +1215,176 @@ private fun MacroTargetColumn(
                         .background(dotColor)
                 )
             }
+        }
+    }
+}
+
+/** Rubbery, accidental-swipe-safe left-swipe-to-remove wrapper with haptic arming detent and spring-back. */
+@Composable
+private fun RubberySwipeToDeleteRow(
+    entryKey: String,
+    enabled: Boolean,
+    onDismissConfirmed: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val p = LocalNivaPalette.current
+    val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val offsetX = remember(entryKey) { Animatable(0f) }
+    var rowWidthPx by remember(entryKey) { mutableFloatStateOf(0f) }
+    var isArmed by remember(entryKey) { mutableStateOf(false) }
+    var isCommitting by remember(entryKey) { mutableStateOf(false) }
+    val latestOnDismiss by rememberUpdatedState(onDismissConfirmed)
+
+    val minArmPx = with(density) { 156.dp.toPx() }
+    val fallbackWidthPx = with(density) { 320.dp.toPx() }
+    val effectiveWidthPx = rowWidthPx.coerceAtLeast(fallbackWidthPx)
+    val armThresholdPx = (effectiveWidthPx * 0.48f)
+        .coerceAtLeast(minArmPx)
+        .coerceAtMost(effectiveWidthPx * 0.56f)
+    val armedVisualPx = armThresholdPx * 0.66f
+
+    val progress = (-offsetX.value / armedVisualPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val iconScale by animateFloatAsState(
+        targetValue = if (isArmed) 1.14f else 0.76f + 0.18f * progress,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+        label = "swipeDeleteIconScale"
+    )
+    val releaseLabelAlpha by animateFloatAsState(
+        targetValue = if (isArmed) 1f else 0f,
+        animationSpec = tween(150, easing = NivaEasing),
+        label = "swipeReleaseLabelAlpha"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { if (it.width > 0) rowWidthPx = it.width.toFloat() }
+    ) {
+        if (offsetX.value < -0.5f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(p.danger.copy(alpha = (0.06f + 0.16f * progress + if (isArmed) 0.04f else 0f).coerceAtMost(0.28f)))
+                    .padding(horizontal = 22.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (releaseLabelAlpha > 0.01f) {
+                        Text(
+                            text = "Release",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            color = p.danger.copy(alpha = releaseLabelAlpha)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Remove",
+                        tint = p.danger.copy(alpha = if (isArmed) 1f else 0.60f + 0.35f * progress),
+                        modifier = Modifier
+                            .size(21.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offsetX.value }
+                .pointerInput(entryKey, enabled, isCommitting) {
+                    if (!enabled || isCommitting) return@pointerInput
+                    var rawDragPx = 0f
+                    var wasArmed = false
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            rawDragPx = 0f
+                            wasArmed = false
+                            isArmed = false
+                            scope.launch { offsetX.stop() }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            val curWidth = rowWidthPx.coerceAtLeast(fallbackWidthPx)
+                            val curArmThreshold = (curWidth * 0.48f)
+                                .coerceAtLeast(minArmPx)
+                                .coerceAtMost(curWidth * 0.56f)
+                            val curArmedVisual = curArmThreshold * 0.66f
+                            val nextRaw = (rawDragPx + dragAmount).coerceAtMost(0f)
+                            if (nextRaw < 0f || rawDragPx < 0f) {
+                                change.consume()
+                            }
+                            rawDragPx = nextRaw
+                            val absRaw = -rawDragPx
+                            val visualDist = if (absRaw <= 0f) {
+                                0f
+                            } else if (absRaw <= curArmThreshold) {
+                                val t = absRaw / curArmThreshold
+                                curArmedVisual * (t * (1.16f - 0.16f * t))
+                            } else {
+                                val extra = absRaw - curArmThreshold
+                                (curArmedVisual + extra * 0.24f).coerceAtMost(curWidth * 0.62f)
+                            }
+                            val nowArmed = absRaw >= curArmThreshold
+                            if (nowArmed != wasArmed) {
+                                wasArmed = nowArmed
+                                isArmed = nowArmed
+                                haptic.performHapticFeedback(
+                                    if (nowArmed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                                )
+                            }
+                            scope.launch { offsetX.snapTo(-visualDist) }
+                        },
+                        onDragCancel = {
+                            wasArmed = false
+                            isArmed = false
+                            scope.launch {
+                                offsetX.animateTo(
+                                    0f,
+                                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f)
+                                )
+                            }
+                        },
+                        onDragEnd = {
+                            if (wasArmed && !isCommitting) {
+                                isCommitting = true
+                                isArmed = false
+                                focusManager.clearFocus()
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val curWidth = rowWidthPx.coerceAtLeast(fallbackWidthPx)
+                                scope.launch {
+                                    offsetX.animateTo(
+                                        -curWidth,
+                                        animationSpec = tween(165, easing = FastOutSlowInEasing)
+                                    )
+                                    latestOnDismiss()
+                                }
+                            } else {
+                                wasArmed = false
+                                isArmed = false
+                                scope.launch {
+                                    offsetX.animateTo(
+                                        0f,
+                                        animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+        ) {
+            content()
         }
     }
 }

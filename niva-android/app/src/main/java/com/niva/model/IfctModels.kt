@@ -303,10 +303,22 @@ object IfctConstants {
         ChapterSpec("bioactives", "Bioactives & Organic Acids")
     )
 
-    // Meaningless aggregate sums, lab residue (ash), and cross-chapter duplicates (cho)
+    // Meaningless aggregate sums, lab residue (ash), cross-chapter duplicates (cho),
+    // non-RDA heavy/trace metals, redundant Vitamin E chemistry sub-rows, and individual fatty acid carbon chains
     val HIDDEN_AGGREGATE_CODES = setOf(
         "vit", "min", "vitb", "ash", "cho",
-        "mnrleq", "mnrlet", "mnrlpet", "mnrlnet", "mnrltx"
+        "mnrleq", "mnrlet", "mnrlpet", "mnrlnet", "mnrltx",
+        // Non-RDA trace & heavy metals
+        "co", "ni", "li", "al", "as", "cd", "pb", "hg",
+        // Redundant Vitamin E vitamer breakdown (vite already tracks α-Tocopherol equivalents)
+        "tocph", "tocpha", "tocphb", "tocphg", "tocphd",
+        "toctr", "toctra", "toctrb", "toctrg", "toctrd",
+        // Individual fatty acid carbon chains & redundant cis/essential/unsaturated aggregates
+        "f4d0", "f6d0", "f8d0", "f10d0", "f11d0", "f12d0", "f14d0", "f15d0",
+        "f16d0", "f18d0", "f20d0", "f22d0", "f24d0",
+        "f14d1cn5", "f16d1cn7", "f18d1cn9", "f18d1tn9", "f20d1cn9", "f22d1cn9", "f24d1cn9",
+        "f18d2cn6", "f20d2n6", "f22d2n6", "f20d3n6", "f20d4n6", "f22d5n3",
+        "fauns", "faess", "facis", "facn9", "facn5", "facn7"
     )
 
     private val CHAPTER_NUTRIENT_ORDER: Map<String, Map<String, Int>> = mapOf(
@@ -318,26 +330,27 @@ object IfctConstants {
             "thia", "ribf", "nia", "pantac", "vitb6c", "biot", "folsum", "vitb12", "choln",
             "vitc",
             "vitd", "ergcal", "chocal", "doh25",
-            "vite", "tocph", "tocpha", "tocphb", "tocphg", "tocphd",
-            "toctr", "toctra", "toctrb", "toctrg", "toctrd",
+            "vite",
             "vitk", "vitk1", "vitk2"
         ).withIndex().associate { it.value to it.index },
         "minerals" to listOf(
-            // Macro minerals
             "ca", "mg", "p", "k", "na",
-            // Essential trace minerals (ordered by daily tracking priority)
-            "fe", "zn", "cu", "se", "mn", "cr", "mo", "co", "ni", "li",
-            // Toxic / heavy metals (including Arsenic)
-            "al", "as", "cd", "pb", "hg"
+            "fe", "zn", "cu", "se", "mn", "cr", "mo"
         ).withIndex().associate { it.value to it.index },
         "carbs" to listOf(
             "starch",
             "fsugar", "glus", "frus", "sucs", "mals", "lactose",
             "olsac", "rafs", "stas", "vers", "ajgs"
+        ).withIndex().associate { it.value to it.index },
+        "fatty" to listOf(
+            "fasat", "fams", "fapu",
+            "facn3", "f18d3n3", "f20d5n3", "f22d6n3",
+            "facn6", "fatrn"
         ).withIndex().associate { it.value to it.index }
     )
 
     private val CARB_ROOT_CODES = setOf("starch", "fsugar", "olsac")
+    private val OMEGA3_SUB_CODES = setOf("f18d3n3", "f20d5n3", "f22d6n3")
 
     fun orderedChapterNutrients(chapterId: String, raw: List<NutrientMeta>): List<NutrientMeta> {
         val filtered = raw.filter { it.code !in HIDDEN_AGGREGATE_CODES }
@@ -346,13 +359,10 @@ object IfctConstants {
     }
 
     fun displayNutrientDepth(chapterId: String, meta: NutrientMeta, vitaminSubcomponents: Set<String>): Int = when (chapterId) {
-        "vitamins" -> when {
-            meta.code in vitaminSubcomponents -> 1
-            meta.code == "tocph" || meta.code == "toctr" -> 1
-            else -> 0
-        }
+        "vitamins" -> if (meta.code in vitaminSubcomponents) 1 else 0
         "minerals" -> 0
         "carbs" -> if (meta.code in CARB_ROOT_CODES) 0 else 1
+        "fatty" -> if (meta.code in OMEGA3_SUB_CODES) 1 else 0
         else -> meta.depth
     }
 
@@ -418,10 +428,14 @@ object IfctConstants {
         "phytac" to ("Phytic Acid (Phytates)" to null),
         "oxalt" to ("Oxalates" to "Total"),
         "facn3" to ("Omega-3 Fatty Acids" to "n-3 PUFA"),
+        "f18d3n3" to ("ALA" to "Plant Omega-3"),
+        "f20d5n3" to ("EPA" to "Marine Omega-3"),
+        "f22d6n3" to ("DHA" to "Marine Omega-3"),
         "facn6" to ("Omega-6 Fatty Acids" to "n-6 PUFA"),
         "fasat" to ("Saturated Fat" to null),
         "fams" to ("Monounsaturated Fat" to "MUFA"),
         "fapu" to ("Polyunsaturated Fat" to "PUFA"),
+        "fatrn" to ("Trans Fat" to null),
         "cholc" to ("Cholesterol" to null)
     )
 
