@@ -687,7 +687,7 @@ fun ExploreScreen(
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
     }
     val showFoodInHeader by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 145 }
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 110 }
     }
     val cleanEyebrow = remember(food.code, food.groupName) {
         when {
@@ -779,36 +779,37 @@ fun ExploreScreen(
                     lineHeight = 32.sp
                 )
 
-                // Data source + subtle diet dot cleanly anchored directly beneath the food title
+                // Data source + subtle tinted diet micro-tag anchored cleanly beneath the food title
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 1.dp)
+                    modifier = Modifier.padding(top = 2.dp)
                 ) {
                     Text(
                         text = cleanEyebrow,
                         fontFamily = NivaFonts.Manrope,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        letterSpacing = 1.6.sp,
+                        letterSpacing = 1.5.sp,
                         color = p.inkDim,
                         maxLines = 1
                     )
                     Box(
                         modifier = Modifier
-                            .size(5.5.dp)
-                            .clip(CircleShape)
-                            .background(dietDotColor.copy(alpha = 0.85f))
-                    )
-                    Text(
-                        text = dietLabel,
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.3.sp,
-                        color = p.inkDim.copy(alpha = 0.78f),
-                        maxLines = 1
-                    )
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(dietDotColor.copy(alpha = 0.13f))
+                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                    ) {
+                        Text(
+                            text = dietLabel,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.9.sp,
+                            color = dietDotColor,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 // Quiet single-line regional names with generous right-edge fade
@@ -920,10 +921,10 @@ fun ExploreScreen(
                     fatG.coerceAtLeast(0.0), fPct
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
         }
 
-        // Dedicated Full-Width Portion Presets Strip (cleanly below macros — zero interference with kcal/macros!)
+        // Dedicated Full-Width Portion Presets Strip (cleanly below macros — slimmer, borderless quiet pills)
         if (presets.isNotEmpty()) {
             item(key = "exp_portions") {
                 val presetScroll = rememberScrollState()
@@ -942,13 +943,15 @@ fun ExploreScreen(
                             val isSelected = ui.grams == preset.grams
                             Box(
                                 modifier = Modifier
-                                    .height(32.dp)
+                                    .height(30.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (isSelected) p.tonal2 else p.tonal1)
-                                    .border(
-                                        width = if (isSelected) 1.dp else 0.75.dp,
-                                        color = if (isSelected) p.ink.copy(alpha = 0.28f) else p.hairline.copy(alpha = 0.7f),
-                                        shape = RoundedCornerShape(50)
+                                    .background(
+                                        if (isSelected) (if (p.isDark) p.ink.copy(alpha = 0.14f) else p.tonal2)
+                                        else p.tonal1
+                                    )
+                                    .then(
+                                        if (isSelected) Modifier.border(0.75.dp, p.ink.copy(alpha = 0.22f), RoundedCornerShape(50))
+                                        else Modifier
                                     )
                                     .clickable {
                                         focusManager.clearFocus()
@@ -1094,54 +1097,66 @@ fun ExploreScreen(
             }
         }
     }
-        // Slim sticky title bar appears ONLY once the hero title scrolls out of view
-        androidx.compose.animation.AnimatedVisibility(
-            visible = showFoodInHeader,
-            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(140, easing = FastOutSlowInEasing)),
-            modifier = Modifier.align(Alignment.TopCenter)
+        // Permanent opaque status-bar shield (prevents text ever colliding with status bar clock!)
+        // + 100% opaque slim sticky bar when scrolled past hero title
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(p.bg.copy(alpha = 0.96f))
+                    .background(p.bg)
                     .statusBarsPadding()
+            )
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showFoodInHeader,
+                enter = fadeIn(tween(160, easing = FastOutSlowInEasing)) + expandVertically(tween(180, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(120, easing = FastOutSlowInEasing)) + shrinkVertically(tween(150, easing = FastOutSlowInEasing))
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { scope.launch { listState.animateScrollToItem(0) } }
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(p.bg)
                 ) {
-                    Text(
-                        text = food.name,
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.5.sp,
-                        color = p.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 12.dp)
-                    )
-                    Text(
-                        text = "${IfctMath.formatQuantity(food, ui.grams)}  $primaryEnergyText $primaryEnergyUnit",
-                        style = TextStyle(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { scope.launch { listState.animateScrollToItem(0) } }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = food.name,
                             fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            fontFeatureSettings = "tnum",
-                            color = p.inkSub
-                        ),
-                        maxLines = 1
-                    )
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.5.sp,
+                            color = p.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
+                        Text(
+                            text = "${IfctMath.formatQuantity(food, ui.grams)}  $primaryEnergyText $primaryEnergyUnit",
+                            style = TextStyle(
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                fontFeatureSettings = "tnum",
+                                color = p.inkSub
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                    HorizontalDivider(thickness = 0.6.dp, color = p.sep)
                 }
-                HorizontalDivider(thickness = 0.6.dp, color = p.sep)
             }
+            TopScrollFade(visible = isScrolled && !showFoodInHeader, height = 22.dp)
         }
 
         // Soft bottom edge scrim so scrolling nutrients glide smoothly behind the floating pill
@@ -1149,19 +1164,19 @@ fun ExploreScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(navBottom + 84.dp)
+                .height(navBottom + 68.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, p.bg.copy(alpha = 0.72f), p.bg)
+                        colors = listOf(Color.Transparent, p.bg.copy(alpha = 0.78f), p.bg)
                     )
                 )
         )
 
-        // Sleek Minimal Floating Bottom-Center Pill: [ Lunch ⌄  ( + Log ) ]
+        // Sleek Low-Profile Floating Bottom-Center Pill: [ Breakfast ⌄  ( + Log ) ]
         val isLoggedUnchanged = existingEntry != null && existingEntry.grams == ui.grams
         val ctaBg by animateColorAsState(
             targetValue = when {
-                isLoggedUnchanged -> p.good.copy(alpha = 0.18f)
+                isLoggedUnchanged -> p.good.copy(alpha = 0.16f)
                 existingEntry != null -> p.acc
                 else -> p.ink
             },
@@ -1186,19 +1201,19 @@ fun ExploreScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 14.dp)
+                .padding(bottom = 12.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (p.isDark) Color(0xFF1A1A1D) else p.tonal1,
-                shadowElevation = 14.dp,
+                color = if (p.isDark) Color(0xFF17171A) else p.tonal1,
+                shadowElevation = 10.dp,
                 tonalElevation = 0.dp,
-                border = BorderStroke(0.75.dp, p.hairline)
+                border = BorderStroke(0.75.dp, if (p.isDark) p.ink.copy(alpha = 0.11f) else p.hairline)
             ) {
                 Row(
                     modifier = Modifier
-                        .height(48.dp)
-                        .padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                        .height(42.dp)
+                        .padding(start = 5.dp, end = 3.dp, top = 3.dp, bottom = 3.dp)
                         .animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1213,15 +1228,15 @@ fun ExploreScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     mealMenuOpen = true
                                 }
-                                .padding(start = 12.dp, end = 8.dp),
+                                .padding(start = 11.dp, end = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = ui.activeMealSlot.label,
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 color = p.inkSub
                             )
                             Icon(
@@ -1229,7 +1244,7 @@ fun ExploreScreen(
                                 contentDescription = "Choose meal",
                                 tint = p.inkDim,
                                 modifier = Modifier
-                                    .size(15.dp)
+                                    .size(14.dp)
                                     .graphicsLayer { rotationZ = mealChevRot }
                             )
                         }
@@ -1242,7 +1257,7 @@ fun ExploreScreen(
                             tonalElevation = 0.dp,
                             shadowElevation = 10.dp,
                             border = BorderStroke(0.75.dp, p.hairline),
-                            modifier = Modifier.width(144.dp)
+                            modifier = Modifier.width(142.dp)
                         ) {
                             MealSlot.values().forEach { slot ->
                                 val selected = slot == ui.activeMealSlot
@@ -1289,12 +1304,12 @@ fun ExploreScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 vm.addToThali(food.code, ui.grams)
                             }
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (isLoggedUnchanged) {
-                            Icon(Icons.Rounded.Check, null, tint = ctaInk, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Check, null, tint = ctaInk, modifier = Modifier.size(14.dp))
                         }
                         val actionLabel = when {
                             existingEntry == null -> "+ Log"
@@ -1306,7 +1321,7 @@ fun ExploreScreen(
                             style = TextStyle(
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp,
+                                fontSize = 13.sp,
                                 fontFeatureSettings = "tnum",
                                 color = ctaInk
                             ),
