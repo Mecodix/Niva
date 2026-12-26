@@ -1657,8 +1657,7 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
     val p = LocalNivaPalette.current
     Column(modifier = Modifier.fillMaxWidth()) {
         IfctConstants.CHAPTERS.forEach { ch ->
-            val chNutrients = (db.nutrientsByChapter[ch.id] ?: emptyList())
-                .filter { it.code !in IfctConstants.HIDDEN_AGGREGATE_CODES }
+            val chNutrients = IfctConstants.orderedChapterNutrients(ch.id, db.nutrientsByChapter[ch.id] ?: emptyList())
             val nonZero = chNutrients.count { getValue(it.code) > 0.0 }
             val visible = if (hideZeros) chNutrients.filter { getValue(it.code) > 0.0 } else chNutrients
             val isOpen = ch.id in openChapters && visible.isNotEmpty()
@@ -1717,11 +1716,7 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     visible.forEachIndexed { idx, meta ->
                         val isLast = idx == visible.lastIndex
-                        val adjustedDepth = when (ch.id) {
-                            "vitamins" -> if (meta.code in VITAMIN_SUBCOMPONENTS) 1 else 0
-                            "minerals" -> (meta.depth - 1).coerceAtLeast(0)
-                            else -> meta.depth
-                        }
+                        val adjustedDepth = IfctConstants.displayNutrientDepth(ch.id, meta, VITAMIN_SUBCOMPONENTS)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1769,8 +1764,7 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
     expandedContent: (@Composable (NutrientMeta, Int) -> Unit)? = null
 ) {
     IfctConstants.CHAPTERS.forEachIndexed { _, ch ->
-        val chNutrients = (db.nutrientsByChapter[ch.id] ?: emptyList())
-            .filter { it.code !in IfctConstants.HIDDEN_AGGREGATE_CODES }
+        val chNutrients = IfctConstants.orderedChapterNutrients(ch.id, db.nutrientsByChapter[ch.id] ?: emptyList())
         val nonZero = chNutrients.count { getValue(it.code) > 0.0 }
         val visible = if (hideZeros) chNutrients.filter { getValue(it.code) > 0.0 } else chNutrients
         val isOpen = ch.id in openChapters && visible.isNotEmpty()
@@ -1833,12 +1827,7 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
                 val p = LocalNivaPalette.current
                 val isLast = idx == visible.lastIndex
                 val isExpanded = expandedContent != null && expandedNutrientCode == meta.code
-                // Only true vitamin sub-components (retinol, carotenes, D2/D3, K1/K2, tocopherols/tocotrienols) get child ↳ indent
-                val adjustedDepth = when (ch.id) {
-                    "vitamins" -> if (meta.code in VITAMIN_SUBCOMPONENTS) 1 else 0
-                    "minerals" -> (meta.depth - 1).coerceAtLeast(0)
-                    else -> meta.depth
-                }
+                val adjustedDepth = IfctConstants.displayNutrientDepth(ch.id, meta, VITAMIN_SUBCOMPONENTS)
 
                 Column(
                     modifier = Modifier

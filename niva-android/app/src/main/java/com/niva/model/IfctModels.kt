@@ -303,8 +303,58 @@ object IfctConstants {
         ChapterSpec("bioactives", "Bioactives & Organic Acids")
     )
 
-    // Meaningless aggregate sums (summing Vitamin C mg + Vitamin D µg makes no sense)
-    val HIDDEN_AGGREGATE_CODES = setOf("vit", "min", "vitb")
+    // Meaningless aggregate sums, lab residue (ash), and cross-chapter duplicates (cho)
+    val HIDDEN_AGGREGATE_CODES = setOf(
+        "vit", "min", "vitb", "ash", "cho",
+        "mnrleq", "mnrlet", "mnrlpet", "mnrlnet", "mnrltx"
+    )
+
+    private val CHAPTER_NUTRIENT_ORDER: Map<String, Map<String, Int>> = mapOf(
+        "proximates" to listOf(
+            "enerc", "protcnt", "choavldf", "fibtg", "fibsol", "fibins", "fatce", "cholc", "water"
+        ).withIndex().associate { it.value to it.index },
+        "vitamins" to listOf(
+            "vita", "retol", "cartbeq",
+            "thia", "ribf", "nia", "pantac", "vitb6c", "biot", "folsum", "vitb12", "choln",
+            "vitc",
+            "vitd", "ergcal", "chocal", "doh25",
+            "vite", "tocph", "tocpha", "tocphb", "tocphg", "tocphd",
+            "toctr", "toctra", "toctrb", "toctrg", "toctrd",
+            "vitk", "vitk1", "vitk2"
+        ).withIndex().associate { it.value to it.index },
+        "minerals" to listOf(
+            // Macro minerals
+            "ca", "mg", "p", "k", "na",
+            // Essential trace minerals (ordered by daily tracking priority)
+            "fe", "zn", "cu", "se", "mn", "cr", "mo", "co", "ni", "li",
+            // Toxic / heavy metals (including Arsenic)
+            "al", "as", "cd", "pb", "hg"
+        ).withIndex().associate { it.value to it.index },
+        "carbs" to listOf(
+            "starch",
+            "fsugar", "glus", "frus", "sucs", "mals", "lactose",
+            "olsac", "rafs", "stas", "vers", "ajgs"
+        ).withIndex().associate { it.value to it.index }
+    )
+
+    private val CARB_ROOT_CODES = setOf("starch", "fsugar", "olsac")
+
+    fun orderedChapterNutrients(chapterId: String, raw: List<NutrientMeta>): List<NutrientMeta> {
+        val filtered = raw.filter { it.code !in HIDDEN_AGGREGATE_CODES }
+        val orderMap = CHAPTER_NUTRIENT_ORDER[chapterId] ?: return filtered
+        return filtered.sortedBy { orderMap[it.code] ?: Int.MAX_VALUE }
+    }
+
+    fun displayNutrientDepth(chapterId: String, meta: NutrientMeta, vitaminSubcomponents: Set<String>): Int = when (chapterId) {
+        "vitamins" -> when {
+            meta.code in vitaminSubcomponents -> 1
+            meta.code == "tocph" || meta.code == "toctr" -> 1
+            else -> 0
+        }
+        "minerals" -> 0
+        "carbs" -> if (meta.code in CARB_ROOT_CODES) 0 else 1
+        else -> meta.depth
+    }
 
     val CORE_MICROS = listOf(
         "vita", "thia", "ribf", "nia", "pantac", "vitb6c", "biot", "folsum", "vitc", "vitd", "vite", "vitk",
@@ -354,6 +404,17 @@ object IfctConstants {
         "se" to ("Selenium" to "Se"),
         "cr" to ("Chromium" to "Cr"),
         "mo" to ("Molybdenum" to "Mo"),
+        "co" to ("Cobalt" to "Co"),
+        "ni" to ("Nickel" to "Ni"),
+        "li" to ("Lithium" to "Li"),
+        "al" to ("Aluminium" to "Al"),
+        "as" to ("Arsenic" to "As"),
+        "cd" to ("Cadmium" to "Cd"),
+        "pb" to ("Lead" to "Pb"),
+        "hg" to ("Mercury" to "Hg"),
+        "rsvrtol" to ("Resveratrol" to null),
+        "hespd" to ("Hesperidin" to null),
+        "apigen6cgls" to ("Apigenin-6-C-glucoside" to null),
         "phytac" to ("Phytic Acid (Phytates)" to null),
         "oxalt" to ("Oxalates" to "Total"),
         "facn3" to ("Omega-3 Fatty Acids" to "n-3 PUFA"),
