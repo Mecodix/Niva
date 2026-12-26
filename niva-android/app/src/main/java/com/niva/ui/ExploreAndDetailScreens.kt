@@ -632,7 +632,6 @@ fun ExploreScreen(
 
     val existingEntry = ui.thali.firstOrNull { it.code == food.code && it.meal == ui.activeMealSlot.id }
     var mealMenuOpen by remember { mutableStateOf(false) }
-    val presets = remember(food.code) { IfctMath.portionPresetsForFood(food) }
 
     val energyRaw = IfctMath.scaledValue(food, "enerc", ui.grams).coerceAtLeast(0.0)
     val targetKcal = energyRaw / 4.184
@@ -724,7 +723,7 @@ fun ExploreScreen(
                 indication = null
             ) { focusManager.clearFocus() },
         contentPadding = PaddingValues(
-            top = statusTop + 14.dp,
+            top = statusTop + 16.dp,
             bottom = navBottom + 92.dp
         )
     ) {
@@ -843,13 +842,13 @@ fun ExploreScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
         }
 
-        // Editorial Hero Row: Energy (left) + Inline Quantity Stepper (right), followed by Full-Width Presets & Macro Bar
+        // Editorial Hero Row: Energy (left) + Inline Quantity Stepper (right)
         item(key = "exp_macros") {
             val isTab = IfctMath.isTabletSupplement(food)
-            val heroFontSize = if (primaryEnergyText.length >= 5) 36.sp else 42.sp
+            val heroFontSize = if (primaryEnergyText.length >= 5) 36.sp else 44.sp
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -902,10 +901,10 @@ fun ExploreScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
         }
 
-        // Sleek 4dp Macro Proportion Bar + 3-Column Macro Breakdown (directly connected to kcal!)
+        // Sleek 4dp Macro Proportion Bar + 3-Column Macro Breakdown (directly below kcal with clean breathing room)
         item(key = "exp_macro_strip") {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 MacroProportionBar(
@@ -914,84 +913,14 @@ fun ExploreScreen(
                     fPct = fPct,
                     hasData = macroCal > 0.0
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 MacroHairlineStrip(
                     protG.coerceAtLeast(0.0), pPct,
                     carbG.coerceAtLeast(0.0), cPct,
                     fatG.coerceAtLeast(0.0), fPct
                 )
             }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        // Dedicated Full-Width Portion Presets Strip (cleanly below macros — slimmer, borderless quiet pills)
-        if (presets.isNotEmpty()) {
-            item(key = "exp_portions") {
-                val presetScroll = rememberScrollState()
-                val showStartFade by remember { derivedStateOf { presetScroll.canScrollBackward } }
-                val showEndFade by remember { derivedStateOf { presetScroll.canScrollForward } }
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(presetScroll)
-                            .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        presets.forEach { preset ->
-                            val isSelected = ui.grams == preset.grams
-                            Box(
-                                modifier = Modifier
-                                    .height(30.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (isSelected) (if (p.isDark) p.ink.copy(alpha = 0.14f) else p.tonal2)
-                                        else p.tonal1
-                                    )
-                                    .then(
-                                        if (isSelected) Modifier.border(0.75.dp, p.ink.copy(alpha = 0.22f), RoundedCornerShape(50))
-                                        else Modifier
-                                    )
-                                    .clickable {
-                                        focusManager.clearFocus()
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.setGrams(preset.grams)
-                                    }
-                                    .padding(horizontal = 12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = preset.label,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 12.sp,
-                                    color = if (isSelected) p.ink else p.inkSub
-                                )
-                            }
-                        }
-                    }
-                    if (showStartFade) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .width(22.dp)
-                                .height(34.dp)
-                                .background(Brush.horizontalGradient(listOf(p.bg, Color.Transparent)))
-                        )
-                    }
-                    if (showEndFade) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .width(28.dp)
-                                .height(34.dp)
-                                .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
+            Spacer(Modifier.height(22.dp))
         }
 
         item(key = "exp_tabs") {
@@ -1026,7 +955,7 @@ fun ExploreScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp),
+                                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1062,7 +991,7 @@ fun ExploreScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                                        .padding(horizontal = 20.dp, vertical = 11.dp)
                                 ) {
                                     NutrientMetricRow(
                                         meta = meta,
