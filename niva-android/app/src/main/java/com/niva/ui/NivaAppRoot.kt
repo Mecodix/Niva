@@ -1,4 +1,6 @@
 package com.niva.ui
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clipToBounds
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -216,7 +218,17 @@ fun NivaAppRoot(
                     }
                 }
             } else {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .widthIn(max = 620.dp)
+                        .clipToBounds()
+                ) {
                     var dockScrollVisible by remember { mutableStateOf(true) }
                     val scrollAccum = remember { floatArrayOf(0f) }
                     LaunchedEffect(ui.activeTab, ui.subRoute, ui.recipePickerMode, ui.selectedCode) {
@@ -501,6 +513,7 @@ fun NivaAppRoot(
                             .zIndex(25f)
                     )
                 }
+                }
 
                 AnimatedVisibility(
                     visible = showBarcodeScanner,
@@ -552,8 +565,9 @@ private fun NivaSnackbarOverlay(
             val capsuleShape = RoundedCornerShape(22.dp)
             Row(
                 modifier = Modifier
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .heightIn(min = 44.dp)
                     .shadow(
                         elevation = if (p.isDark) 6.dp else 8.dp,
                         shape = capsuleShape,
@@ -1655,10 +1669,12 @@ private fun RefinedNavDock(
         NivaTab.MORE -> 2
     }
 
+    val dockHeight = (54f * LocalDensity.current.fontScale.coerceIn(1f, 1.25f)).dp
     BoxWithConstraints(
         modifier = Modifier
+            .widthIn(max = 420.dp)
             .fillMaxWidth()
-            .height(54.dp)
+            .height(dockHeight)
             .shadow(elevation = 14.dp, shape = RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.4f))
             .clip(RoundedCornerShape(50))
             .background(p.tonal1)

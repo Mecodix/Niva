@@ -848,8 +848,15 @@ fun ExploreScreen(
         // Editorial Hero Row: Energy (left) + Inline Quantity Stepper (right)
         item(key = "exp_macros") {
             val isTab = IfctMath.isTabletSupplement(food)
-            val heroFontSize = if (primaryEnergyText.length >= 5) 36.sp else 44.sp
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            val fontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                val compactHero = maxWidth < 330.dp || fontScale >= 1.2f
+                val heroFontSize = when {
+                    primaryEnergyText.length >= 5 && compactHero -> 30.sp
+                    primaryEnergyText.length >= 5 -> 36.sp
+                    compactHero -> 36.sp
+                    else -> 44.sp
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -858,6 +865,7 @@ fun ExploreScreen(
                     Row(
                         verticalAlignment = Alignment.Bottom,
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1139,9 +1147,10 @@ fun ExploreScreen(
                 tonalElevation = 0.dp,
                 border = BorderStroke(0.75.dp, if (p.isDark) p.ink.copy(alpha = 0.11f) else p.hairline)
             ) {
+                val pillHeight = (42f * LocalDensity.current.fontScale.coerceIn(1f, 1.28f)).dp
                 Row(
                     modifier = Modifier
-                        .height(42.dp)
+                        .height(pillHeight)
                         .padding(start = 5.dp, end = 3.dp, top = 3.dp, bottom = 3.dp)
                         .animateContentSize(spring(dampingRatio = 0.9f, stiffness = 500f)),
                     verticalAlignment = Alignment.CenterVertically,

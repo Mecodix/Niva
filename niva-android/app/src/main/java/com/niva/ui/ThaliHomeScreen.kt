@@ -1065,15 +1065,16 @@ fun MacroHairlineStrip(
     fatG: Double, fPct: Int
 ) {
     val p = LocalNivaPalette.current
+    val colPad = if (LocalDensity.current.fontScale >= 1.15f) 8.dp else 12.dp
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MacroColumn("PROTEIN", protG, pPct, p.mProt, Modifier.weight(1f))
+        MacroColumn("PROTEIN", protG, pPct, p.mProt, Modifier.weight(1f).padding(end = 4.dp))
         Box(Modifier.width(0.75.dp).height(34.dp).background(p.sep))
-        MacroColumn("CARBS", carbG, cPct, p.mCarb, Modifier.weight(1f).padding(start = 12.dp))
+        MacroColumn("CARBS", carbG, cPct, p.mCarb, Modifier.weight(1f).padding(start = colPad, end = 4.dp))
         Box(Modifier.width(0.75.dp).height(34.dp).background(p.sep))
-        MacroColumn("FAT", fatG, fPct, p.mFat, Modifier.weight(1f).padding(start = 12.dp))
+        MacroColumn("FAT", fatG, fPct, p.mFat, Modifier.weight(1f).padding(start = colPad))
     }
 }
 
@@ -1090,7 +1091,9 @@ private fun MacroColumn(label: String, grams: Double, pct: Int, dotColor: Color,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.5.sp,
                 letterSpacing = 0.7.sp,
-                color = p.inkDim
+                color = p.inkDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.height(3.dp))
@@ -1113,6 +1116,7 @@ private fun MacroColumn(label: String, grams: Double, pct: Int, dotColor: Color,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.5.sp,
                 color = p.inkSub,
+                maxLines = 1,
                 modifier = Modifier.padding(bottom = 1.dp)
             )
         }
@@ -1240,10 +1244,11 @@ private fun RubberySwipeToDeleteRow(
     val latestOnDismiss by rememberUpdatedState(onDismissConfirmed)
 
     val minArmPx = with(density) { 156.dp.toPx() }
+    val maxArmPx = with(density) { 220.dp.toPx() }
     val fallbackWidthPx = with(density) { 320.dp.toPx() }
     val effectiveWidthPx = rowWidthPx.coerceAtLeast(fallbackWidthPx)
     val armThresholdPx = (effectiveWidthPx * 0.48f)
-        .coerceAtLeast(minArmPx)
+        .coerceIn(minArmPx, maxArmPx)
         .coerceAtMost(effectiveWidthPx * 0.56f)
     val armedVisualPx = armThresholdPx * 0.66f
 
@@ -1318,7 +1323,7 @@ private fun RubberySwipeToDeleteRow(
                         onHorizontalDrag = { change, dragAmount ->
                             val curWidth = rowWidthPx.coerceAtLeast(fallbackWidthPx)
                             val curArmThreshold = (curWidth * 0.48f)
-                                .coerceAtLeast(minArmPx)
+                                .coerceIn(minArmPx, maxArmPx)
                                 .coerceAtMost(curWidth * 0.56f)
                             val curArmedVisual = curArmThreshold * 0.66f
                             val nextRaw = (rawDragPx + dragAmount).coerceAtMost(0f)
