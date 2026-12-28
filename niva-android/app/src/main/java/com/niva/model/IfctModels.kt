@@ -74,6 +74,13 @@ data class RdaInfo(
 enum class RatioTone { GOOD, WARN, NEUTRAL }
 
 @Immutable
+data class RatioScale(
+    val markerFraction: Float,
+    val segments: List<Pair<Float, RatioTone>>,
+    val ticks: List<String>
+)
+
+@Immutable
 data class RatioCardData(
     val label: String,
     val value: String,
@@ -82,7 +89,8 @@ data class RatioCardData(
     val detail: String = "",
     val benchmark: String = "",
     val guidance: String = "",
-    val source: String = ""
+    val source: String = "",
+    val scale: RatioScale? = null
 )
 
 @Immutable
@@ -1625,7 +1633,12 @@ object IfctMath {
                     detail = "Compares the lowest of the 9 essential amino acids (per gram of protein) against the FAO/WHO adult requirement pattern. Note: AAS is a chemical score and does not adjust for raw plant digestibility (DIAAS).",
                     benchmark = "≥ 100% complete",
                     guidance = eaaGuidance,
-                    source = "FAO/WHO/UNU Expert Consultation (2013)"
+                    source = "FAO/WHO/UNU Expert Consultation (2013)",
+                    scale = RatioScale(
+                        markerFraction = (aas.first / 120f).coerceIn(0.03f, 0.97f),
+                        segments = listOf(0.625f to RatioTone.WARN, 0.208f to RatioTone.NEUTRAL, 0.167f to RatioTone.GOOD),
+                        ticks = listOf("0%", "75%", "100%", "120%+")
+                    )
                 )
             )
         }
@@ -1661,7 +1674,12 @@ object IfctMath {
                     detail = "Measures the share of this food's calories coming from protein ($pPer100Str g protein per 100 kcal). Higher density makes meeting daily protein easier within a calorie budget.",
                     benchmark = "≥ 25% kcal (≥ 6g / 100 kcal)",
                     guidance = pdGuidance,
-                    source = "Clinical Dietetics / Sports Nutrition Reference"
+                    source = "Clinical Dietetics / Sports Nutrition Reference",
+                    scale = RatioScale(
+                        markerFraction = (protKcalPct / 60f).coerceIn(0.03f, 0.97f),
+                        segments = listOf(0.50f to RatioTone.NEUTRAL, 0.50f to RatioTone.GOOD),
+                        ticks = listOf("0%", "15%", "30%", "60%+")
+                    )
                 )
             )
         }
@@ -1702,7 +1720,12 @@ object IfctMath {
                         detail = "Divides total carbohydrates (available carbs + fiber) by dietary fiber. A lower ratio indicates less-refined carbohydrates with a gentler blood-sugar impact.",
                         benchmark = "≤ 10 : 1 whole food (≤ 5 : 1 rich)",
                         guidance = cfGuidance,
-                        source = "Mozaffarian et al. (2013) / American Heart Association"
+                        source = "Mozaffarian et al. (2013) / American Heart Association",
+                        scale = RatioScale(
+                            markerFraction = (cfRatio.toFloat() / 20f).coerceIn(0.03f, 0.97f),
+                            segments = listOf(0.50f to RatioTone.GOOD, 0.25f to RatioTone.NEUTRAL, 0.25f to RatioTone.WARN),
+                            ticks = listOf("0", "5:1", "10:1", "15:1", "20+")
+                        )
                     )
                 )
             } else if (!isWholeDay && availCarb >= 10.0) {
@@ -1715,7 +1738,12 @@ object IfctMath {
                         detail = "Supplies ${availCarb.roundToInt()} g of available carbohydrates with virtually no dietary fiber to slow digestion.",
                         benchmark = "≤ 10 : 1 whole food",
                         guidance = "Best paired with protein, healthy fat, or high-fiber vegetables — or swapped for a whole-grain alternative when not fueling a workout.",
-                        source = "Mozaffarian et al. (2013) / American Heart Association"
+                        source = "Mozaffarian et al. (2013) / American Heart Association",
+                        scale = RatioScale(
+                            markerFraction = 0.96f,
+                            segments = listOf(0.50f to RatioTone.GOOD, 0.25f to RatioTone.NEUTRAL, 0.25f to RatioTone.WARN),
+                            ticks = listOf("0", "5:1", "10:1", "15:1", "20+")
+                        )
                     )
                 )
             }
@@ -1754,7 +1782,12 @@ object IfctMath {
                     detail = "Phytic acid in whole grains, legumes, and seeds binds zinc into insoluble complexes. Absorbed zinc is estimated using the Miller/Hambidge trivariate saturation model.",
                     benchmark = "< 5 : 1 high, 5–15 : 1 moderate",
                     guidance = pzGuidance,
-                    source = "EFSA (2014) / IZiNCG / Miller et al. (2007)"
+                    source = "EFSA (2014) / IZiNCG / Miller et al. (2007)",
+                    scale = RatioScale(
+                        markerFraction = (phyZnMolar.toFloat() / 25f).coerceIn(0.03f, 0.97f),
+                        segments = listOf(0.20f to RatioTone.GOOD, 0.40f to RatioTone.NEUTRAL, 0.40f to RatioTone.WARN),
+                        ticks = listOf("0", "5:1", "15:1", "25+")
+                    )
                 )
             )
         }
@@ -1792,7 +1825,12 @@ object IfctMath {
                     detail = "Preformed long-chain omega-3 fatty acids used directly by the heart, retina, and brain. Human conversion of plant ALA to EPA (~5–8%) and DHA (<1–4%) is limited.",
                     benchmark = "≥ 250 mg / day",
                     guidance = edGuidance,
-                    source = "FAO/WHO (2010) / EFSA (2010) / ICMR-NIN (2024)"
+                    source = "FAO/WHO (2010) / EFSA (2010) / ICMR-NIN (2024)",
+                    scale = RatioScale(
+                        markerFraction = (epaDhaMg.toFloat() / 500f).coerceIn(0.03f, 0.97f),
+                        segments = listOf(0.10f to RatioTone.WARN, 0.40f to RatioTone.NEUTRAL, 0.50f to RatioTone.GOOD),
+                        ticks = listOf("0", "125 mg", "250 mg", "500+")
+                    )
                 )
             )
         }
@@ -1827,7 +1865,12 @@ object IfctMath {
                     detail = "Omega-6 (linoleic acid) and omega-3 (ALA) compete for the same delta-6 desaturase enzyme. Rather than eliminating omega-6, the clinical goal is keeping enough omega-3 in the overall diet.",
                     benchmark = "≤ 4 : 1 optimal (5–10 : 1 acceptable)",
                     guidance = oGuidance,
-                    source = "ICMR-NIN (2024) / Simopoulos / AHA"
+                    source = "ICMR-NIN (2024) / Simopoulos / AHA",
+                    scale = RatioScale(
+                        markerFraction = (ratio.toFloat() / 16f).coerceIn(0.03f, 0.97f),
+                        segments = listOf(0.25f to RatioTone.GOOD, 0.375f to RatioTone.NEUTRAL, 0.375f to RatioTone.WARN),
+                        ticks = listOf("0", "4:1", "10:1", "16+")
+                    )
                 )
             )
         } else if (pufaMeaningful && o3 >= 0.1) {
@@ -1840,7 +1883,12 @@ object IfctMath {
                     detail = "Provides omega-3 fatty acids with minimal competing omega-6.",
                     benchmark = "≤ 4 : 1 optimal",
                     guidance = "Helps balance omega-6 from other meals across the day.",
-                    source = "ICMR-NIN (2024) / FAO/WHO"
+                    source = "ICMR-NIN (2024) / FAO/WHO",
+                    scale = RatioScale(
+                        markerFraction = 0.06f,
+                        segments = listOf(0.25f to RatioTone.GOOD, 0.375f to RatioTone.NEUTRAL, 0.375f to RatioTone.WARN),
+                        ticks = listOf("0", "4:1", "10:1", "16+")
+                    )
                 )
             )
         }
@@ -1876,7 +1924,12 @@ object IfctMath {
                     detail = "Potassium relaxes blood vessel walls and promotes urinary sodium excretion. Epidemiological studies show the K:Na ratio predicts blood pressure risk even more strongly than sodium alone.",
                     benchmark = "≥ 2 : 1 by weight (WHO ≈ 1.75 : 1)",
                     guidance = kGuidance,
-                    source = "WHO Sodium & Potassium Guidelines (2012)"
+                    source = "WHO Sodium & Potassium Guidelines (2012)",
+                    scale = RatioScale(
+                        markerFraction = (ratio.toFloat() / 4f).coerceIn(0.03f, 0.97f),
+                        segments = listOf(0.25f to RatioTone.WARN, 0.25f to RatioTone.NEUTRAL, 0.50f to RatioTone.GOOD),
+                        ticks = listOf("0", "1:1", "2:1", "4:1+")
+                    )
                 )
             )
         } else if (kNaMeaningful && k >= 0.20 && na <= 0.0) {
@@ -1889,7 +1942,12 @@ object IfctMath {
                     detail = "Supplies meaningful potassium with negligible intrinsic sodium.",
                     benchmark = "≥ 2 : 1 by weight",
                     guidance = "Helps offset higher-sodium items eaten elsewhere in the day (keep in mind table salt added during cooking).",
-                    source = "WHO Sodium & Potassium Guidelines (2012)"
+                    source = "WHO Sodium & Potassium Guidelines (2012)",
+                    scale = RatioScale(
+                        markerFraction = 0.95f,
+                        segments = listOf(0.25f to RatioTone.WARN, 0.25f to RatioTone.NEUTRAL, 0.50f to RatioTone.GOOD),
+                        ticks = listOf("0", "1:1", "2:1", "4:1+")
+                    )
                 )
             )
         }
@@ -1925,7 +1983,12 @@ object IfctMath {
                         detail = "Calcium and magnesium work as physiological partners in muscle contraction, nerve signaling, and bone turnover. This ratio matters across a full day, not inside a single food.",
                         benchmark = "1.5 : 1 to 2.5 : 1 (whole day)",
                         guidance = cGuidance,
-                        source = "NIH Office of Dietary Supplements / ICMR-NIN"
+                        source = "NIH Office of Dietary Supplements / ICMR-NIN",
+                        scale = RatioScale(
+                            markerFraction = (ratio.toFloat() / 4f).coerceIn(0.03f, 0.97f),
+                            segments = listOf(0.375f to RatioTone.NEUTRAL, 0.25f to RatioTone.GOOD, 0.375f to RatioTone.NEUTRAL),
+                            ticks = listOf("0", "1.5:1", "2.5:1", "4:1+")
+                        )
                     )
                 )
             }
@@ -1959,7 +2022,12 @@ object IfctMath {
                         detail = "High zinc intake stimulates intestinal metallothionein, which binds copper and can reduce its absorption over time. Evaluated across whole-day totals rather than single foods.",
                         benchmark = "8 : 1 to 15 : 1 (whole day)",
                         guidance = zGuidance,
-                        source = "NIH Office of Dietary Supplements / EFSA"
+                        source = "NIH Office of Dietary Supplements / EFSA",
+                        scale = RatioScale(
+                            markerFraction = (ratio.toFloat() / 24f).coerceIn(0.03f, 0.97f),
+                            segments = listOf(0.333f to RatioTone.NEUTRAL, 0.292f to RatioTone.GOOD, 0.375f to RatioTone.WARN),
+                            ticks = listOf("0", "8:1", "15:1", "24+")
+                        )
                     )
                 )
             }
