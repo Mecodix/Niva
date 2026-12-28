@@ -78,6 +78,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -299,317 +300,435 @@ fun MoreHubScreen(
             state = moreListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
                 top = statusTop + 14.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 108.dp
             )
         ) {
-            // 1. ZERO-VOID EDITORIAL BENTO (No wasted "More" header!)
-            item(key = "more_bento") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Full-Width Horizontal Trends Hero Tile (96dp — eyebrow pinned crisply to top!)
-                    BentoTile(
-                        modifier = Modifier.fillMaxWidth().height(96.dp),
-                        onClick = {
+            // 1. OPEN-CANVAS EDITORIAL TRENDS HERO (Zero boxed cards — matches Log & Food Detail)
+            item(key = "more_trends_hero") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             vm.openSubRoute(SubRoute.TRENDS)
                         }
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = "NUTRITION TRENDS",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.2.sp,
+                            color = p.inkDim
+                        )
                         Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 13.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 14.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "NUTRITION TRENDS",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.5.sp,
-                                    letterSpacing = 1.0.sp,
-                                    color = p.inkDim
-                                )
-                                Column {
+                            Text(
+                                text = "7-day view",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.5.sp,
+                                color = p.inkDim
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Open Nutrition Trends",
+                                tint = p.inkDim.copy(alpha = 0.75f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (ui.trendsSummary.daysLogged > 0) {
+                                Row(verticalAlignment = Alignment.Bottom) {
                                     Text(
-                                        text = if (ui.trendsSummary.daysLogged > 0) "${String.format(Locale.US, "%,d", ui.trendsSummary.avgKcal)} kcal avg" else "7-Day Insights",
-                                        style = TextStyle(fontFamily = NivaFonts.Signature, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 23.sp, fontFeatureSettings = "tnum", color = p.ink),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = String.format(Locale.US, "%,d", ui.trendsSummary.avgKcal),
+                                        style = TextStyle(
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 34.sp,
+                                            lineHeight = 34.sp,
+                                            letterSpacing = (-1.1).sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = p.ink
+                                        ),
+                                        maxLines = 1
                                     )
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (ui.trendsSummary.daysLogged > 0) "${ui.trendsSummary.daysLogged} of 7 days logged" else "Averages and shortfalls",
+                                        text = "kcal avg",
                                         fontFamily = NivaFonts.Manrope,
-                                        fontSize = 12.5.sp,
-                                        color = p.inkDim
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.5.sp,
+                                        color = p.inkDim,
+                                        modifier = Modifier.padding(bottom = 4.dp)
                                     )
                                 }
+                            } else {
+                                Text(
+                                    text = "7-Day Insights",
+                                    style = TextStyle(
+                                        fontFamily = NivaFonts.Signature,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 23.sp,
+                                        lineHeight = 26.sp,
+                                        color = p.ink
+                                    ),
+                                    maxLines = 1
+                                )
                             }
+                            Text(
+                                text = if (ui.trendsSummary.daysLogged > 0) {
+                                    "${ui.trendsSummary.daysLogged} of 7 days logged"
+                                } else {
+                                    "Averages and nutrient shortfalls"
+                                },
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 12.5.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkDim
+                                )
+                            )
+                        }
 
-                            // Track-backed 7-Day Mini Bars (subtle capsule tracks for all 7 days, vivid fill for logged days)
-                            val pts = ui.trendsSummary.points.takeLast(7)
-                            val anyLogged = ui.trendsSummary.daysLogged > 0
-                            val maxK = maxOf(targets.kcalTarget, pts.maxOfOrNull { it.kcal } ?: targets.kcalTarget).coerceAtLeast(500)
-                            val ghost = listOf(0.28f, 0.52f, 0.40f, 0.72f, 0.58f, 0.36f, 0.78f)
-                            Canvas(modifier = Modifier.width(108.dp).height(48.dp)) {
-                                val count = 7
-                                val slot = size.width / count
-                                val bw = 6.5.dp.toPx()
-                                val rad = CornerRadius(3.25.dp.toPx(), 3.25.dp.toPx())
-                                val trackCol = p.tonal2
-                                for (i in 0 until count) {
-                                    val pt = pts.getOrNull(i)
-                                    val left = i * slot + (slot - bw) / 2f
-                                    // Full-height subtle vertical track capsule
-                                    drawRoundRect(trackCol, Offset(left, 0f), Size(bw, size.height), rad)
-                                    if (pt != null && pt.hasData) {
-                                        val h = size.height * (pt.kcal.toFloat() / maxK.toFloat()).coerceIn(0.24f, 1f)
-                                        val col = if (i == count - 1) p.acc else p.good.copy(alpha = 0.85f)
-                                        drawRoundRect(col, Offset(left, size.height - h), Size(bw, h), rad)
-                                    } else if (!anyLogged) {
-                                        val h = size.height * ghost[i]
-                                        drawRoundRect(p.track.copy(alpha = 0.45f), Offset(left, size.height - h), Size(bw, h), rad)
-                                    }
+                        // Floating 7-Day Capsule Bars directly on open canvas
+                        val pts = ui.trendsSummary.points.takeLast(7)
+                        val anyLogged = ui.trendsSummary.daysLogged > 0
+                        val maxK = maxOf(targets.kcalTarget, pts.maxOfOrNull { it.kcal } ?: targets.kcalTarget).coerceAtLeast(500)
+                        val ghost = listOf(0.28f, 0.52f, 0.40f, 0.72f, 0.58f, 0.36f, 0.78f)
+                        Canvas(modifier = Modifier.width(104.dp).height(46.dp)) {
+                            val count = 7
+                            val slot = size.width / count
+                            val bw = 6.dp.toPx()
+                            val rad = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                            val trackCol = p.tonal1
+                            for (i in 0 until count) {
+                                val pt = pts.getOrNull(i)
+                                val left = i * slot + (slot - bw) / 2f
+                                drawRoundRect(trackCol, Offset(left, 0f), Size(bw, size.height), rad)
+                                if (pt != null && pt.hasData) {
+                                    val h = size.height * (pt.kcal.toFloat() / maxK.toFloat()).coerceIn(0.24f, 1f)
+                                    val col = if (i == count - 1) p.acc else p.good.copy(alpha = 0.85f)
+                                    drawRoundRect(col, Offset(left, size.height - h), Size(bw, h), rad)
+                                } else if (!anyLogged) {
+                                    val h = size.height * ghost[i]
+                                    drawRoundRect(p.track.copy(alpha = 0.45f), Offset(left, size.height - h), Size(bw, h), rad)
                                 }
                             }
                         }
                     }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    thickness = 0.75.dp,
+                    color = p.sep
+                )
+            }
 
-                    // Consistent 2-Column Compact Tiles (96dp — identical grammar, zero empty voids!)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BentoTile(
-                            modifier = Modifier.weight(1f).height(96.dp),
-                            onClick = {
+            // 2. OPEN-CANVAS 2-COLUMN LIBRARY STRIP (Recipes | Custom Foods — hairline split, zero duplicate icons)
+            item(key = "more_library_strip") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Left: Recipes
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.openSubRoute(SubRoute.RECIPES)
                             }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(14.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.MenuBook, null, tint = p.acc, modifier = Modifier.size(18.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(p.tonal2)
-                                            .border(0.75.dp, p.hairline, CircleShape)
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                vm.openNewRecipeDirectly()
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Rounded.Add, contentDescription = "New recipe", tint = p.ink, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("Recipes", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink)
-                                    Text(
-                                        text = "$recipeCount saved",
-                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, fontFeatureSettings = "tnum", color = p.inkDim)
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "Recipes",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = p.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$recipeCount saved",
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkDim
+                                ),
+                                maxLines = 1
+                            )
                         }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(p.tonal1)
+                                .border(0.75.dp, p.hairline, CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.openNewRecipeDirectly()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "New recipe",
+                                tint = p.inkSub,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
 
-                        BentoTile(
-                            modifier = Modifier.weight(1f).height(96.dp),
-                            onClick = {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp)
+                            .width(0.75.dp)
+                            .height(34.dp)
+                            .background(p.sep)
+                    )
+
+                    // Right: Custom Foods
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.clearCustomEditSeed()
                                 vm.openSubRoute(SubRoute.CUSTOM)
                             }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(14.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.AddCircleOutline, null, tint = p.acc, modifier = Modifier.size(18.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(p.tonal2)
-                                            .border(0.75.dp, p.hairline, CircleShape)
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                vm.openNewCustomFoodDirectly()
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Rounded.Add, contentDescription = "New custom food", tint = p.ink, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("Custom Foods", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink)
-                                    Text(
-                                        text = "$customOnlyCount saved",
-                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, fontFeatureSettings = "tnum", color = p.inkDim)
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "Custom Foods",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = p.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$customOnlyCount saved",
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkDim
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(p.tonal1)
+                                .border(0.75.dp, p.hairline, CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.openNewCustomFoodDirectly()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "New custom food",
+                                tint = p.inkSub,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(22.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    thickness = 0.75.dp,
+                    color = p.sep
+                )
             }
 
-            // 2. GROUPED BORDERLESS SETTINGS SURFACE (Calm elevated card with inset hairlines)
+            // 3. OPEN-CANVAS SETTINGS LEDGER (Edge-to-edge rows with subtle inset hairlines — zero outer box)
             item(key = "more_utils") {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
                     Text(
                         text = "SETTINGS",
                         fontFamily = NivaFonts.Manrope,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.5.sp,
-                        letterSpacing = 0.9.sp,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.2.sp,
                         color = p.inkDim,
-                        modifier = Modifier.padding(start = 6.dp)
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp)
                     )
-                    val groupShape = RoundedCornerShape(24.dp)
-                    Column(
+                    SlimUtilityRow(
+                        title = "Daily Targets",
+                        value = "${String.format(Locale.US, "%,d", targets.kcalTarget)} kcal, ${targets.proteinG.roundToInt()}g P",
+                        icon = Icons.Rounded.Tune,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.openSubRoute(SubRoute.PROFILE)
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = p.sep.copy(alpha = 0.75f))
+                    SlimUtilityRow(
+                        title = "Appearance",
+                        value = "$modeName, $accentName",
+                        icon = Icons.Rounded.Palette,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.toggleAppearanceSheet(true)
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = p.sep.copy(alpha = 0.75f))
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(groupShape)
-                            .background(p.tonal1)
-                            .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, groupShape) else Modifier)
+                            .heightIn(min = 58.dp)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.toggleHideZeros()
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SlimUtilityRow(
-                            title = "Daily Targets",
-                            value = "${String.format(Locale.US, "%,d", targets.kcalTarget)} kcal, ${targets.proteinG.roundToInt()}g P",
-                            icon = Icons.Rounded.Tune,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.openSubRoute(SubRoute.PROFILE)
-                            }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
-                        SlimUtilityRow(
-                            title = "Appearance",
-                            value = "$modeName, $accentName",
-                            icon = Icons.Rounded.Palette,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.toggleAppearanceSheet(true)
-                            }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(58.dp)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.toggleHideZeros()
-                                }
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(Icons.Rounded.VisibilityOff, null, tint = p.inkDim, modifier = Modifier.size(17.dp))
-                                Column {
-                                    Text(
-                                        text = "Hide Zero Nutrients",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = p.ink
-                                    )
-                                    Text(
-                                        text = "Only show present nutrients",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontSize = 12.sp,
-                                        color = p.inkDim
-                                    )
-                                }
+                            Icon(Icons.Rounded.VisibilityOff, null, tint = p.inkDim, modifier = Modifier.size(18.dp))
+                            Column {
+                                Text(
+                                    text = "Hide Zero Nutrients",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.5.sp,
+                                    color = p.ink
+                                )
+                                Text(
+                                    text = "Only show present nutrients",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 12.sp,
+                                    color = p.inkDim
+                                )
                             }
-                            NivaToggle(
-                                checked = ui.hideZeros,
-                                onCheckedChange = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.toggleHideZeros()
-                                }
-                            )
                         }
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
-                        SlimUtilityRow(
-                            title = "Backup & Sync",
-                            value = when {
-                                ui.isSavingLocalBackup || ui.isSyncingDrive -> "Saving…"
-                                !ui.localBackupFolderUri.isNullOrBlank() && !ui.localBackupLastSaved.isNullOrBlank() -> "Folder, ${ui.localBackupLastSaved}"
-                                !ui.localBackupFolderUri.isNullOrBlank() -> ui.localBackupFolderName ?: "Auto-Folder"
-                                ui.driveAutoBackupEnabled && !ui.driveLastSynced.isNullOrBlank() -> "Drive, ${ui.driveLastSynced}"
-                                ui.driveAutoBackupEnabled -> "Drive Auto"
-                                else -> "Set up"
-                            },
-                            icon = Icons.Rounded.Sync,
-                            onClick = {
+                        NivaToggle(
+                            checked = ui.hideZeros,
+                            onCheckedChange = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showBackupModal = true
-                            }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
-                        SlimUtilityRow(
-                            title = "Databases",
-                            value = "${String.format(Locale.US, "%,d", offlineTotal)} foods, v${ui.rulesVersion}",
-                            icon = Icons.Rounded.MenuBook,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showDbModal = true
-                            }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = p.sep)
-                        val installedVersion = remember(hubContext) {
-                            runCatching {
-                                hubContext.packageManager.getPackageInfo(hubContext.packageName, 0).versionName ?: "1.0.0"
-                            }.getOrDefault("1.0.0")
-                        }
-                        SlimUtilityRow(
-                            title = "App Updates",
-                            value = when {
-                                ui.isCheckingAppUpdate -> "Checking…"
-                                ui.appUpdateInfo != null -> "v${ui.appUpdateInfo.latestVersion} available"
-                                else -> "v$installedVersion"
-                            },
-                            icon = Icons.Rounded.CheckCircleOutline,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.openAppUpdateDialog()
+                                vm.toggleHideZeros()
                             }
                         )
                     }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = p.sep.copy(alpha = 0.75f))
+                    val backupActive = (!ui.localBackupFolderUri.isNullOrBlank() && !ui.localBackupLastSaved.isNullOrBlank()) ||
+                        (ui.driveAutoBackupEnabled && !ui.driveLastSynced.isNullOrBlank())
+                    SlimUtilityRow(
+                        title = "Backup & Sync",
+                        value = when {
+                            ui.isSavingLocalBackup || ui.isSyncingDrive -> "Syncing…"
+                            !ui.localBackupFolderUri.isNullOrBlank() && !ui.localBackupLastSaved.isNullOrBlank() -> "Folder, ${ui.localBackupLastSaved}"
+                            !ui.localBackupFolderUri.isNullOrBlank() -> ui.localBackupFolderName ?: "Auto-Folder"
+                            ui.driveAutoBackupEnabled && !ui.driveLastSynced.isNullOrBlank() -> "Drive, ${ui.driveLastSynced}"
+                            ui.driveAutoBackupEnabled -> "Drive Auto"
+                            else -> "Set up"
+                        },
+                        valueColor = if (backupActive) p.good else p.inkDim,
+                        icon = Icons.Rounded.Sync,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showBackupModal = true
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = p.sep.copy(alpha = 0.75f))
+                    SlimUtilityRow(
+                        title = "Databases",
+                        value = "${String.format(Locale.US, "%,d", offlineTotal)} foods, v${ui.rulesVersion}",
+                        icon = Icons.Rounded.MenuBook,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showDbModal = true
+                        }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = p.sep.copy(alpha = 0.75f))
+                    val installedVersion = remember(hubContext) {
+                        runCatching {
+                            hubContext.packageManager.getPackageInfo(hubContext.packageName, 0).versionName ?: "1.0.0"
+                        }.getOrDefault("1.0.0")
+                    }
+                    SlimUtilityRow(
+                        title = "App Updates",
+                        value = when {
+                            ui.isCheckingAppUpdate -> "Checking…"
+                            ui.appUpdateInfo != null -> "v${ui.appUpdateInfo.latestVersion} available"
+                            else -> "v$installedVersion"
+                        },
+                        valueColor = if (ui.appUpdateInfo != null) p.acc else p.inkDim,
+                        icon = Icons.Rounded.CheckCircleOutline,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.openAppUpdateDialog()
+                        }
+                    )
                 }
             }
         }
 
-        TopScrollFade(
-            modifier = Modifier.align(Alignment.TopCenter),
-            height = statusTop + 28.dp,
-            visible = moreScrolled
-        )
+        // Permanent opaque status-bar shield + soft scroll fade
+        Column(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(p.bg)
+                    .statusBarsPadding()
+            )
+            TopScrollFade(
+                height = 22.dp,
+                visible = moreScrolled
+            )
+        }
     }
 
     // Safety Dialog: Existing backup found (sleek custom Niva card, tight spacing)
@@ -1308,15 +1427,16 @@ private fun SlimUtilityRow(
     title: String,
     value: String,
     icon: ImageVector? = null,
+    valueColor: Color? = null,
     onClick: () -> Unit
 ) {
     val p = LocalNivaPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 54.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1326,13 +1446,13 @@ private fun SlimUtilityRow(
             modifier = Modifier.padding(end = 12.dp)
         ) {
             if (icon != null) {
-                Icon(icon, null, tint = p.inkDim, modifier = Modifier.size(17.dp))
+                Icon(icon, null, tint = p.inkDim, modifier = Modifier.size(18.dp))
             }
             Text(
                 text = title,
                 fontFamily = NivaFonts.Manrope,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 color = p.ink,
                 maxLines = 1
             )
@@ -1344,12 +1464,12 @@ private fun SlimUtilityRow(
         ) {
             Text(
                 text = value,
-                style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = p.inkDim),
+                style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 13.sp, fontFeatureSettings = "tnum", color = valueColor ?: p.inkDim),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            Icon(Icons.Rounded.ChevronRight, null, tint = p.inkDim, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.ChevronRight, null, tint = p.inkDim.copy(alpha = 0.7f), modifier = Modifier.size(17.dp))
         }
     }
 }
