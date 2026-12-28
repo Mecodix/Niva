@@ -70,7 +70,9 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import org.json.JSONObject
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -743,6 +745,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
     }
 
     val savedRecipes = remember(ui.customFoods) { ui.customFoods.filter { it.code.startsWith("REC_") } }
+    var pendingDeleteRecipe by remember { mutableStateOf<FoodItem?>(null) }
     var showEditor by remember { mutableStateOf(ui.openRecipeEditorOnEnter) }
     LaunchedEffect(ui.openRecipeEditorOnEnter) {
         if (ui.openRecipeEditorOnEnter) {
@@ -1030,7 +1033,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                             Icon(Icons.Rounded.Edit, "Edit recipe", tint = p.inkSub, modifier = Modifier.size(16.dp))
                                         }
                                         Box(
-                                            modifier = Modifier.size(30.dp).clip(CircleShape).clickable { vm.deleteCustomFood(item.code) },
+                                            modifier = Modifier.size(30.dp).clip(CircleShape).clickable { pendingDeleteRecipe = item },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Rounded.DeleteOutline, "Delete", tint = p.inkDim, modifier = Modifier.size(18.dp))
@@ -1169,11 +1172,10 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(p.tonal1)
-                                    .border(1.dp, p.hairline, RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 16.dp),
+                                    .padding(horizontal = 14.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 if (recipeName.isEmpty()) {
@@ -1266,8 +1268,30 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                                     Text(food.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(2.dp))
-                                    val metaItems = if (isRawItem) listOf("$kc kcal", "${pr}g P", "Raw %TR") else listOf("$kc kcal", "${pr}g P")
-                                    FoodMetaText(items = metaItems)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        FoodMetaText(items = listOf("$kc kcal", "${pr}g P"))
+                                        if (isRawItem) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(p.warn.copy(alpha = 0.12f))
+                                                    .padding(horizontal = 4.5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = "RAW",
+                                                    fontFamily = NivaFonts.Manrope,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 9.5.sp,
+                                                    letterSpacing = 0.7.sp,
+                                                    color = p.warn,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                                 CompactQuantityPill(
                                     grams = grams,
@@ -1449,5 +1473,46 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
             }
         }
         }
+    }
+
+    pendingDeleteRecipe?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRecipe = null },
+            containerColor = p.tonal1,
+            titleContentColor = p.ink,
+            textContentColor = p.inkSub,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Delete recipe?",
+                    fontFamily = NivaFonts.Signature,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "\"${target.name}\" will be removed from your saved recipes.",
+                    fontFamily = NivaFonts.Manrope,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.deleteCustomFood(target.code)
+                        pendingDeleteRecipe = null
+                    }
+                ) {
+                    Text("Delete", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRecipe = null }) {
+                    Text("Cancel", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, color = p.inkSub)
+                }
+            }
+        )
     }
 }

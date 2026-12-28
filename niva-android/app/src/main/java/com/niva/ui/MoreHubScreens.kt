@@ -112,6 +112,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MenuBook
@@ -1547,6 +1548,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
     val editorListState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
     val customOnly = remember(ui.customFoods) { ui.customFoods.filter { !it.code.startsWith("REC_") } }
+    var pendingDeleteFood by remember { mutableStateOf<FoodItem?>(null) }
 
     LaunchedEffect(listState.isScrollInProgress, editorListState.isScrollInProgress) {
         if (listState.isScrollInProgress || editorListState.isScrollInProgress) focusManager.clearFocus()
@@ -1763,6 +1765,45 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         }
                     }
                 } else {
+                    item(key = "cf_meal_slot") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "LOG TO",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                letterSpacing = 0.8.sp,
+                                color = p.inkDim
+                            )
+                            MealSlot.values().forEach { slot ->
+                                val selected = ui.activeMealSlot == slot
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) p.acc.copy(alpha = 0.16f) else Color.Transparent)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            vm.setActiveMealSlot(slot)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = slot.label,
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 12.sp,
+                                        color = if (selected) p.acc else p.inkSub
+                                    )
+                                }
+                            }
+                        }
+                    }
                     itemsIndexed(customOnly, key = { _, item -> "cf_${item.code}" }) { idx, item ->
                         val serv = item.defaultGrams ?: 100
                         val kc = (IfctMath.scaledValue(item, "enerc", serv) / 4.184).roundToInt()
@@ -1770,26 +1811,39 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { populateFromFood(item, asEdit = true) }
+                                .clickable { vm.openFoodInExplore(item.code, serv) }
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                                     Text(item.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Spacer(Modifier.height(2.dp))
+                                    Spacer(Modifier.height(3.dp))
                                     FoodMetaText(
                                         items = listOf("$kc kcal", "${pr}g P", IfctMath.formatQuantity(item, serv))
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    NivaChip(onClick = { vm.addToThali(item.code, serv) }, modifier = Modifier.height(30.dp)) {
+                                    NivaChip(
+                                        backgroundColor = p.tonal1,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            vm.addToThali(item.code, serv)
+                                        },
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
                                         Text("+ Log", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = p.acc, modifier = Modifier.padding(horizontal = 10.dp))
                                     }
                                     Box(
-                                        modifier = Modifier.size(30.dp).clip(CircleShape).clickable { vm.deleteCustomFood(item.code) },
+                                        modifier = Modifier.size(30.dp).clip(CircleShape).clickable { populateFromFood(item, asEdit = true) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Edit, "Edit custom food", tint = p.inkSub, modifier = Modifier.size(16.dp))
+                                    }
+                                    Box(
+                                        modifier = Modifier.size(30.dp).clip(CircleShape).clickable { pendingDeleteFood = item },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Rounded.DeleteOutline, "Delete", tint = p.inkDim, modifier = Modifier.size(18.dp))
@@ -1797,7 +1851,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 }
                             }
                             if (idx < customOnly.lastIndex) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.6.dp, color = p.sep)
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
                             }
                         }
                     }
@@ -2157,60 +2211,142 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp)
                 ) {
                     val canSave = name.isNotBlank()
-                    NivaChip(
-                        active = canSave,
-                        backgroundColor = if (canSave) p.acc else p.tonal2,
-                        onClick = {
-                            if (canSave) {
-                                val servG = if (isTablet) 100 else (serving.toIntOrNull() ?: 100).coerceIn(1, 1000)
-                                val scaleTo100 = 100.0 / servG.toDouble()
-                                val pVal = prot.toDoubleOrNull() ?: 0.0
-                                val cVal = carb.toDoubleOrNull() ?: 0.0
-                                val fVal = fat.toDoubleOrNull() ?: 0.0
-                                val fibVal = fib.toDoubleOrNull() ?: 0.0
-                                val kcVal = kcal.toDoubleOrNull() ?: (pVal * 4.0 + cVal * 4.0 + fVal * 9.0)
+                    fun commitSave(logNow: Boolean) {
+                        if (!canSave) return
+                        val servG = if (isTablet) 100 else (serving.toIntOrNull() ?: 100).coerceIn(1, 1000)
+                        val scaleTo100 = 100.0 / servG.toDouble()
+                        val pVal = prot.toDoubleOrNull()
+                        val cVal = carb.toDoubleOrNull()
+                        val fVal = fat.toDoubleOrNull()
+                        val fibVal = fib.toDoubleOrNull()
+                        val kcVal = kcal.toDoubleOrNull() ?: ((pVal ?: 0.0) * 4.0 + (cVal ?: 0.0) * 4.0 + (fVal ?: 0.0) * 9.0)
 
-                                val map100 = HashMap<String, Double>(seedBaseValues)
-                                if (kcVal > 0) map100["enerc"] = kcVal * 4.184 * scaleTo100 else map100.remove("enerc")
-                                if (pVal > 0) map100["protcnt"] = pVal * scaleTo100 else map100.remove("protcnt")
-                                if (cVal > 0) map100["choavldf"] = cVal * scaleTo100 else map100.remove("choavldf")
-                                if (fVal > 0) map100["fatce"] = fVal * scaleTo100 else map100.remove("fatce")
-                                if (fibVal > 0) map100["fibtg"] = fibVal * scaleTo100 else map100.remove("fibtg")
+                        val map100 = HashMap<String, Double>(seedBaseValues)
+                        if (kcVal > 0.0 || kcal.isNotBlank()) map100["enerc"] = kcVal * 4.184 * scaleTo100 else map100.remove("enerc")
+                        if (pVal != null) map100["protcnt"] = pVal * scaleTo100 else map100.remove("protcnt")
+                        if (cVal != null) map100["choavldf"] = cVal * scaleTo100 else map100.remove("choavldf")
+                        if (fVal != null) map100["fatce"] = fVal * scaleTo100 else map100.remove("fatce")
+                        if (fibVal != null) map100["fibtg"] = fibVal * scaleTo100 else map100.remove("fibtg")
 
-                                for ((_, specs) in CUSTOM_NUTRIENT_GROUPS) {
-                                    for (spec in specs) {
-                                        val v = nutInputs[spec.code]?.toDoubleOrNull() ?: 0.0
-                                        if (v > 0.0) map100[spec.code] = v * spec.toGramsMult * scaleTo100
-                                        else map100.remove(spec.code)
-                                    }
+                        for ((_, specs) in CUSTOM_NUTRIENT_GROUPS) {
+                            for (spec in specs) {
+                                val rawStr = nutInputs[spec.code]?.trim().orEmpty()
+                                val v = rawStr.toDoubleOrNull()
+                                if (rawStr.isNotEmpty() && v != null && v >= 0.0) {
+                                    map100[spec.code] = v * spec.toGramsMult * scaleTo100
+                                } else {
+                                    map100.remove(spec.code)
                                 }
-
-                                vm.saveFullCustomFood(
-                                    existingCode = editingCode,
-                                    name = name,
-                                    servingGrams = servG,
-                                    isTablet = isTablet,
-                                    dietTags = dietTag,
-                                    valuesPer100 = map100,
-                                    addToThaliNow = editingCode == null
-                                )
-                                resetForm()
-                                showEditor = false
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text(
-                            text = if (editingCode != null) "Save Changes" else "Save & Add to Log",
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.5.sp,
-                            color = if (canSave) p.accInk else p.inkDim
+                        }
+
+                        vm.saveFullCustomFood(
+                            existingCode = editingCode,
+                            name = name,
+                            servingGrams = servG,
+                            isTablet = isTablet,
+                            dietTags = dietTag,
+                            valuesPer100 = map100,
+                            addToThaliNow = logNow
                         )
+                        resetForm()
+                        showEditor = false
+                    }
+
+                    if (editingCode != null) {
+                        NivaChip(
+                            active = canSave,
+                            backgroundColor = if (canSave) p.acc else p.tonal2,
+                            onClick = { commitSave(logNow = false) },
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Text(
+                                text = "Save Changes",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.5.sp,
+                                color = if (canSave) p.accInk else p.inkDim
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            NivaChip(
+                                active = false,
+                                backgroundColor = p.tonal1,
+                                onClick = { commitSave(logNow = false) },
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text(
+                                    text = "Save",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = if (canSave) p.ink else p.inkDim
+                                )
+                            }
+                            NivaChip(
+                                active = canSave,
+                                backgroundColor = if (canSave) p.acc else p.tonal2,
+                                onClick = { commitSave(logNow = true) },
+                                modifier = Modifier.weight(1.35f).height(48.dp)
+                            ) {
+                                Text(
+                                    text = "Save & Log",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp,
+                                    color = if (canSave) p.accInk else p.inkDim
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+        }
+
+        pendingDeleteFood?.let { target ->
+            AlertDialog(
+                onDismissRequest = { pendingDeleteFood = null },
+                containerColor = p.tonal1,
+                titleContentColor = p.ink,
+                textContentColor = p.inkSub,
+                shape = RoundedCornerShape(24.dp),
+                title = {
+                    Text(
+                        text = "Delete custom food?",
+                        fontFamily = NivaFonts.Signature,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp
+                    )
+                },
+                text = {
+                    Text(
+                        text = ""${target.name}" will be removed from your saved custom foods.",
+                        fontFamily = NivaFonts.Manrope,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            vm.deleteCustomFood(target.code)
+                            pendingDeleteFood = null
+                        }
+                    ) {
+                        Text("Delete", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.danger)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteFood = null }) {
+                        Text("Cancel", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, color = p.inkSub)
+                    }
+                }
+            )
         }
     }
 }
