@@ -2325,7 +2325,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                 },
                 text = {
                     Text(
-                        text = ""${target.name}" will be removed from your saved custom foods.",
+                        text = "\"${target.name}\" will be removed from your saved custom foods.",
                         fontFamily = NivaFonts.Manrope,
                         fontSize = 13.5.sp,
                         lineHeight = 19.sp
