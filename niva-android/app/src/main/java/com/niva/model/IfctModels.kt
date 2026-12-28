@@ -1749,8 +1749,49 @@ object IfctMath {
             }
         }
 
-        // 4. Phytate : Zinc Molar Ratio & Miller Trivariate Absorbed Zinc
+        // 4A. Phytate : Iron Molar Ratio (Single-Food only — per-meal Vit C pairing is handled in computeMealMicroNote)
         val phyt = getVal("phytac")
+        val fe = getVal("fe")
+        if (!isWholeDay && phyt > 0.0 && fe >= 0.0005) {
+            val phyFeMolar = (phyt / MW_PHYTATE) / (fe / MW_IRON)
+            val pfVal = fmtRatio(phyFeMolar)
+            val (pfSub, pfTone, pfGuidance) = when {
+                phyFeMolar < 1.0 -> Triple(
+                    "Good uptake",
+                    RatioTone.GOOD,
+                    "Minimal phytate interference — non-heme iron in this food is well available."
+                )
+                phyFeMolar <= 6.0 -> Triple(
+                    "Pair with Vit C",
+                    RatioTone.NEUTRAL,
+                    "Moderate phytate binding. Pairing with Vitamin C (lemon, amla, bell pepper, guava) in the same meal noticeably boosts iron absorption."
+                )
+                else -> Triple(
+                    "High inhibition",
+                    RatioTone.WARN,
+                    "Strong phytate inhibition of non-heme iron. Pair with 25–50 mg Vitamin C in the same meal (2:1–4:1 Vit C:Fe molar ratio), or soak, sprout, or ferment."
+                )
+            }
+            ratios.add(
+                RatioCardData(
+                    label = "Phytate : Iron",
+                    value = pfVal,
+                    subtitle = pfSub,
+                    tone = pfTone,
+                    detail = "Phytic acid strongly binds non-heme iron inside the same meal. Because iron and phytate interact directly in the gut, timing Vitamin C with this meal is what matters.",
+                    benchmark = "< 1 : 1 optimal (pair Vit C if > 1 : 1)",
+                    guidance = pfGuidance,
+                    source = "Hurrell & Egli (AJCN, 2010) / EFSA",
+                    scale = RatioScale(
+                        markerFraction = (phyFeMolar.toFloat() / 12f).coerceIn(0.03f, 0.97f),
+                        segments = listOf(0.15f to RatioTone.GOOD, 0.35f to RatioTone.NEUTRAL, 0.50f to RatioTone.WARN),
+                        ticks = listOf("0", "1:1", "6:1", "12+")
+                    )
+                )
+            )
+        }
+
+        // 4B. Phytate : Zinc Molar Ratio & Miller Trivariate Absorbed Zinc
         val zn = getVal("zn")
         if (phyt > 0.0 && zn > 0.0) {
             val phyZnMolar = (phyt / MW_PHYTATE) / (zn / MW_ZINC)
@@ -1836,7 +1877,7 @@ object IfctMath {
         }
 
         // 6. Omega-6 : Omega-3 Ratio
-        val pufaMeaningful = isWholeDay || (o6 + o3) >= 1.0
+        val pufaMeaningful = isWholeDay || (o6 + o3) >= 3.0
         if (pufaMeaningful && o3 > 0.0 && o6 > 0.0) {
             val ratio = o6 / o3
             val (oNote, oTone, oGuidance) = when {
@@ -1895,7 +1936,7 @@ object IfctMath {
 
         // 7. Potassium : Sodium Ratio
         val k = getVal("k"); val na = getVal("na")
-        val kNaMeaningful = isWholeDay || k >= 0.20 || na >= 0.20
+        val kNaMeaningful = isWholeDay
         if (kNaMeaningful && k > 0.0 && na > 0.0) {
             val ratio = k / na
             val (kNote, kTone, kGuidance) = when {
@@ -1952,76 +1993,20 @@ object IfctMath {
             )
         }
 
-        // 8. Whole-Day Mineral Balance Ratios (Full Day only)
+        // 8. Whole-Day High-Zinc Guard (Zinc : Copper) — only surfaced when zinc is genuinely high (>= 20 mg/day & > 15:1)
         if (isWholeDay) {
-            val ca = getVal("ca"); val mg = getVal("mg")
-            if (ca > 0.0 && mg > 0.0) {
-                val ratio = ca / mg
-                val (cNote, cTone, cGuidance) = when {
-                    ratio in 1.5..2.5 -> Triple(
-                        "Balanced",
-                        RatioTone.GOOD,
-                        "Right in the sweet spot matching adult calcium and magnesium RDAs across the day."
-                    )
-                    ratio > 2.5 -> Triple(
-                        "Ca-heavy",
-                        RatioTone.NEUTRAL,
-                        "Calcium is proportionally higher than magnesium today. Check if your magnesium RDA is met — pumpkin seeds, almonds, spinach, and whole grains boost magnesium."
-                    )
-                    else -> Triple(
-                        "Mg-heavy",
-                        RatioTone.NEUTRAL,
-                        "Common on whole-plant diets with low dairy. Only worth adjusting if your total calcium is below RDA (add dairy, ragi, sesame/til, or fortified tofu)."
-                    )
-                }
-                ratios.add(
-                    RatioCardData(
-                        label = "Calcium : Magnesium",
-                        value = fmtRatio(ratio),
-                        subtitle = cNote,
-                        tone = cTone,
-                        detail = "Calcium and magnesium work as physiological partners in muscle contraction, nerve signaling, and bone turnover. This ratio matters across a full day, not inside a single food.",
-                        benchmark = "1.5 : 1 to 2.5 : 1 (whole day)",
-                        guidance = cGuidance,
-                        source = "NIH Office of Dietary Supplements / ICMR-NIN",
-                        scale = RatioScale(
-                            markerFraction = (ratio.toFloat() / 4f).coerceIn(0.03f, 0.97f),
-                            segments = listOf(0.375f to RatioTone.NEUTRAL, 0.25f to RatioTone.GOOD, 0.375f to RatioTone.NEUTRAL),
-                            ticks = listOf("0", "1.5:1", "2.5:1", "4:1+")
-                        )
-                    )
-                )
-            }
-
             val cu = getVal("cu")
-            if (zn > 0.0 && cu > 0.0) {
+            if (zn >= 0.020 && cu > 0.0 && (zn / cu) > 15.0) {
                 val ratio = zn / cu
-                val (zNote, zTone, zGuidance) = when {
-                    ratio in 8.0..15.0 -> Triple(
-                        "Ideal",
-                        RatioTone.GOOD,
-                        "Well-balanced whole-day ratio — neither mineral is likely to crowd out the other's absorption."
-                    )
-                    ratio > 15.0 -> Triple(
-                        "Zn-heavy",
-                        RatioTone.WARN,
-                        "Zinc is high relative to copper today. Mainly a concern if taking zinc supplements (>40 mg/day chronically); whole-food sources like nuts, legumes, and seeds supply copper."
-                    )
-                    else -> Triple(
-                        "Cu-rich",
-                        RatioTone.NEUTRAL,
-                        "Normal on legume-, nut-, and whole-grain-rich diets. Simply ensure your total daily zinc intake meets your RDA."
-                    )
-                }
                 ratios.add(
                     RatioCardData(
                         label = "Zinc : Copper",
                         value = fmtRatio(ratio),
-                        subtitle = zNote,
-                        tone = zTone,
-                        detail = "High zinc intake stimulates intestinal metallothionein, which binds copper and can reduce its absorption over time. Evaluated across whole-day totals rather than single foods.",
+                        subtitle = "Zn-heavy",
+                        tone = RatioTone.WARN,
+                        detail = "Chronically high zinc intake stimulates intestinal metallothionein, which binds copper and can reduce copper absorption over time.",
                         benchmark = "8 : 1 to 15 : 1 (whole day)",
-                        guidance = zGuidance,
+                        guidance = "Daily zinc is elevated relative to copper. Mainly watch out if taking zinc supplements (>40 mg/day chronically); nuts, seeds, legumes, and dark chocolate supply copper.",
                         source = "NIH Office of Dietary Supplements / EFSA",
                         scale = RatioScale(
                             markerFraction = (ratio.toFloat() / 24f).coerceIn(0.03f, 0.97f),
