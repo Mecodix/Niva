@@ -1718,15 +1718,34 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 is DriveResult.Success -> {
                     val existingRaw = result.data
                     val summary = if (!existingRaw.isNullOrBlank()) summarizeBackupJson(existingRaw) else null
-                    if (summary != null) {
-                        pendingDriveToken = accessToken
-                        pendingDriveBackupJson = existingRaw
-                        _ui.update {
-                            it.copy(
-                                isSyncingDrive = false,
-                                pendingExistingBackupSummary = summary,
-                                pendingExistingBackupSource = "Google Drive"
-                            )
+                    if (summary != null && !existingRaw.isNullOrBlank()) {
+                        if (!hasLocalUserData()) {
+                            val ok = importFullBackupJson(existingRaw)
+                            val stamp = formatSyncTimestamp()
+                            if (ok) {
+                                repo.saveDriveLastSynced(stamp)
+                                repo.saveDriveAutoBackupEnabled(true)
+                            }
+                            _ui.update {
+                                it.copy(
+                                    isSyncingDrive = false,
+                                    driveAutoBackupEnabled = if (ok) true else it.driveAutoBackupEnabled,
+                                    driveLastSynced = if (ok) stamp else it.driveLastSynced,
+                                    loggedDaysCount = repo.countLoggedDays(),
+                                    snackMessage = if (ok) "Restored backup from Google Drive" else "Existing Drive backup was invalid",
+                                    snackHasUndo = false
+                                )
+                            }
+                        } else {
+                            pendingDriveToken = accessToken
+                            pendingDriveBackupJson = existingRaw
+                            _ui.update {
+                                it.copy(
+                                    isSyncingDrive = false,
+                                    pendingExistingBackupSummary = summary,
+                                    pendingExistingBackupSource = "Google Drive"
+                                )
+                            }
                         }
                     } else {
                         _ui.update { it.copy(isSyncingDrive = false) }
@@ -1782,6 +1801,44 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun hasLocalUserData(): Boolean =
+        repo.countLoggedDays() > 0 || _ui.value.thali.isNotEmpty() || _ui.value.customFoods.isNotEmpty()
+
+    fun deleteDriveBackup(accessToken: String) {
+        if (_ui.value.isSyncingDrive) return
+        _ui.update { it.copy(isSyncingDrive = true) }
+        viewModelScope.launch {
+            try {
+                when (val result = GoogleDriveBackupService.deleteBackup(accessToken)) {
+                    is DriveResult.Error -> {
+                        _ui.update {
+                            it.copy(
+                                isSyncingDrive = false,
+                                snackMessage = result.message,
+                                snackHasUndo = false
+                            )
+                        }
+                    }
+                    is DriveResult.Success -> {
+                        repo.saveDriveLastSynced(null)
+                        _ui.update {
+                            it.copy(
+                                isSyncingDrive = false,
+                                driveLastSynced = null,
+                                snackMessage = if (result.data) "Deleted Google Drive backup" else "No backup found on Google Drive",
+                                snackHasUndo = false
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _ui.update { it.copy(isSyncingDrive = false, snackMessage = "Couldn't delete Drive backup", snackHasUndo = false) }
+            }
+        }
+    }
+
     // --- Local Folder Auto-Backup (SAF, Zero-OAuth) ---
     private var pendingExistingBackupJson: String? = null
     private var pendingLocalBackupUri: String? = null
@@ -1803,15 +1860,34 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             if (!existingRaw.isNullOrBlank()) {
                 val summary = summarizeBackupJson(existingRaw)
                 if (summary != null) {
-                    pendingExistingBackupJson = existingRaw
-                    pendingLocalBackupUri = uriStr
-                    pendingLocalBackupName = folderName
-                    _ui.update {
-                        it.copy(
-                            isSavingLocalBackup = false,
-                            pendingExistingBackupSummary = summary,
-                            pendingExistingBackupSource = folderName
-                        )
+                    if (!hasLocalUserData()) {
+                        repo.saveLocalBackupFolderUri(uriStr)
+                        repo.saveLocalBackupFolderName(folderName)
+                        val ok = importFullBackupJson(existingRaw)
+                        val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
+                        if (ok) repo.saveLocalBackupLastSaved(stamp)
+                        _ui.update {
+                            it.copy(
+                                localBackupFolderUri = uriStr,
+                                localBackupFolderName = folderName,
+                                localBackupLastSaved = if (ok) stamp else it.localBackupLastSaved,
+                                isSavingLocalBackup = false,
+                                loggedDaysCount = repo.countLoggedDays(),
+                                snackMessage = if (ok) "Restored backup from $folderName" else "Existing backup was invalid",
+                                snackHasUndo = false
+                            )
+                        }
+                    } else {
+                        pendingExistingBackupJson = existingRaw
+                        pendingLocalBackupUri = uriStr
+                        pendingLocalBackupName = folderName
+                        _ui.update {
+                            it.copy(
+                                isSavingLocalBackup = false,
+                                pendingExistingBackupSummary = summary,
+                                pendingExistingBackupSource = folderName
+                            )
+                        }
                     }
                     return@launch
                 }
@@ -1940,6 +2016,30 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         snackHasUndo = false
                     )
                 }
+            }
+        }
+    }
+
+    fun deleteLocalFolderBackup() {
+        val uriStr = _ui.value.localBackupFolderUri ?: return
+        if (_ui.value.isSavingLocalBackup) return
+        _ui.update { it.copy(isSavingLocalBackup = true) }
+        viewModelScope.launch {
+            val deleted = try {
+                LocalFolderBackupService.deleteBackup(getApplication<Application>(), Uri.parse(uriStr))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            repo.saveLocalBackupLastSaved(null)
+            _ui.update {
+                it.copy(
+                    isSavingLocalBackup = false,
+                    localBackupLastSaved = null,
+                    snackMessage = if (deleted) "Deleted local backup file" else "No backup file found in that folder",
+                    snackHasUndo = false
+                )
             }
         }
     }

@@ -1243,14 +1243,14 @@ private fun RubberySwipeToDeleteRow(
     var isCommitting by remember(entryKey) { mutableStateOf(false) }
     val latestOnDismiss by rememberUpdatedState(onDismissConfirmed)
 
-    val minArmPx = with(density) { 156.dp.toPx() }
-    val maxArmPx = with(density) { 220.dp.toPx() }
+    val minArmPx = with(density) { 110.dp.toPx() }
+    val maxArmPx = with(density) { 154.dp.toPx() }
     val fallbackWidthPx = with(density) { 320.dp.toPx() }
     val effectiveWidthPx = rowWidthPx.coerceAtLeast(fallbackWidthPx)
-    val armThresholdPx = (effectiveWidthPx * 0.48f)
+    val armThresholdPx = (effectiveWidthPx * 0.34f)
         .coerceIn(minArmPx, maxArmPx)
-        .coerceAtMost(effectiveWidthPx * 0.56f)
-    val armedVisualPx = armThresholdPx * 0.66f
+        .coerceAtMost(effectiveWidthPx * 0.44f)
+    val armedVisualPx = armThresholdPx * 0.86f
 
     val progress = (-offsetX.value / armedVisualPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
     val iconScale by animateFloatAsState(
@@ -1322,10 +1322,10 @@ private fun RubberySwipeToDeleteRow(
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             val curWidth = rowWidthPx.coerceAtLeast(fallbackWidthPx)
-                            val curArmThreshold = (curWidth * 0.48f)
+                            val curArmThreshold = (curWidth * 0.34f)
                                 .coerceIn(minArmPx, maxArmPx)
-                                .coerceAtMost(curWidth * 0.56f)
-                            val curArmedVisual = curArmThreshold * 0.66f
+                                .coerceAtMost(curWidth * 0.44f)
+                            val curArmedVisual = curArmThreshold * 0.86f
                             val nextRaw = (rawDragPx + dragAmount).coerceAtMost(0f)
                             if (nextRaw < 0f || rawDragPx < 0f) {
                                 change.consume()
@@ -1336,18 +1336,16 @@ private fun RubberySwipeToDeleteRow(
                                 0f
                             } else if (absRaw <= curArmThreshold) {
                                 val t = absRaw / curArmThreshold
-                                curArmedVisual * (t * (1.16f - 0.16f * t))
+                                curArmedVisual * (t * (1.10f - 0.10f * t))
                             } else {
                                 val extra = absRaw - curArmThreshold
-                                (curArmedVisual + extra * 0.24f).coerceAtMost(curWidth * 0.62f)
+                                (curArmedVisual + extra * 0.40f).coerceAtMost(curWidth * 0.66f)
                             }
                             val nowArmed = absRaw >= curArmThreshold
                             if (nowArmed != wasArmed) {
                                 wasArmed = nowArmed
                                 isArmed = nowArmed
-                                haptic.performHapticFeedback(
-                                    if (nowArmed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
-                                )
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                             scope.launch { offsetX.snapTo(-visualDist) }
                         },
@@ -1357,7 +1355,7 @@ private fun RubberySwipeToDeleteRow(
                             scope.launch {
                                 offsetX.animateTo(
                                     0f,
-                                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f)
+                                    animationSpec = spring(dampingRatio = 0.64f, stiffness = 240f)
                                 )
                             }
                         },
@@ -1371,7 +1369,7 @@ private fun RubberySwipeToDeleteRow(
                                 scope.launch {
                                     offsetX.animateTo(
                                         -curWidth,
-                                        animationSpec = tween(165, easing = FastOutSlowInEasing)
+                                        animationSpec = tween(200, easing = NivaEasing)
                                     )
                                     latestOnDismiss()
                                 }
@@ -1381,7 +1379,7 @@ private fun RubberySwipeToDeleteRow(
                                 scope.launch {
                                     offsetX.animateTo(
                                         0f,
-                                        animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f)
+                                        animationSpec = spring(dampingRatio = 0.64f, stiffness = 240f)
                                     )
                                 }
                             }

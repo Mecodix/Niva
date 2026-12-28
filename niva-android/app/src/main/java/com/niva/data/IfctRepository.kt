@@ -330,7 +330,7 @@ class IfctRepository(private val context: Context) {
     fun loadDriveAutoBackupEnabled(): Boolean = prefs.getBoolean("drive_auto_backup_v1", false)
     fun saveDriveAutoBackupEnabled(enabled: Boolean) = prefs.edit().putBoolean("drive_auto_backup_v1", enabled).apply()
     fun loadDriveLastSynced(): String? = prefs.getString("drive_last_synced_v1", null)
-    fun saveDriveLastSynced(label: String) = prefs.edit().putString("drive_last_synced_v1", label).apply()
+    fun saveDriveLastSynced(label: String?) = prefs.edit().putString("drive_last_synced_v1", label).apply()
 
     fun loadLocalBackupFolderUri(): String? = prefs.getString("local_backup_uri_v1", null)
     fun saveLocalBackupFolderUri(uri: String?) = prefs.edit().putString("local_backup_uri_v1", uri).apply()

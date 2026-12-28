@@ -160,4 +160,26 @@ object GoogleDriveBackupService {
             conn.disconnect()
         }
     }
+
+    suspend fun deleteBackup(accessToken: String): DriveResult<Boolean> = withContext(Dispatchers.IO) {
+        val fileId = when (val find = findBackupFileId(accessToken)) {
+            is DriveResult.Error -> return@withContext find
+            is DriveResult.Success -> find.data ?: return@withContext DriveResult.Success(false)
+        }
+        val url = "https://www.googleapis.com/drive/v3/files/$fileId"
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "DELETE"
+            connectTimeout = 10000
+            readTimeout = 14000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+        }
+        try {
+            val code = conn.responseCode
+            if (code in 200..299 || code == 404) DriveResult.Success(true) else errorForHttp(code)
+        } catch (_: IOException) {
+            DriveResult.Error(null, "Couldn't reach Google Drive")
+        } finally {
+            conn.disconnect()
+        }
+    }
 }

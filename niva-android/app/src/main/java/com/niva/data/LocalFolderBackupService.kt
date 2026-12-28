@@ -143,4 +143,18 @@ object LocalFolderBackupService {
             tmpUri?.let { runCatching { readTextOrNull(context, it) }.getOrNull() }?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }
+
+    suspend fun deleteBackup(context: Context, treeUri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+            var deletedAny = false
+            listOf(BACKUP_FILENAME, TMP_FILENAME, BAK_FILENAME).forEach { name ->
+                val uri = findDocUriOrThrow(context, treeUri, name)
+                if (uri != null && runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)) {
+                    deletedAny = true
+                }
+            }
+            deletedAny
+        }.getOrDefault(false)
+    }
 }
