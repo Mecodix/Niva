@@ -181,8 +181,10 @@ data class NivaUiState(
 
     // Precomputed Thali aggregates
     val thaliTotals: Map<String, Double> = emptyMap(),
+    val thaliReportedNutrients: Set<String> = emptySet(),
     val thaliRatios: List<RatioCardData> = emptyList(),
     val microsMetCount: Int = 0,
+    val microsTrackedCount: Int = IfctConstants.CORE_MICROS.size,
     val microScorePct: Int = 0,
     val topDeficits: List<Pair<String, Int>> = emptyList(),
     val gapSuggestions: List<GapSuggestion> = emptyList(),
@@ -361,28 +363,38 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     private fun recomputeThaliMetrics(state: NivaUiState): NivaUiState {
         val db = state.db ?: return state
         val totals = HashMap<String, Double>()
+        val reported = HashSet<String>(64)
         for (entry in state.thali) {
             val food = state.foodsByCode[entry.code] ?: continue
             val mult = entry.grams / 100.0
             for ((k, v) in food.values) {
+                reported.add(k)
                 totals[k] = (totals[k] ?: 0.0) + v * mult
             }
             // Fallback energy for oils where raw enerc is missing
             if ((food.values["enerc"] ?: 0.0) <= 0.0) {
                 val eff = IfctMath.effectiveEnergyKjPer100(food)
-                if (eff > 0.0) totals["enerc"] = (totals["enerc"] ?: 0.0) + eff * mult
+                if (eff > 0.0) {
+                    reported.add("enerc")
+                    totals["enerc"] = (totals["enerc"] ?: 0.0) + eff * mult
+                }
             }
         }
 
+        val trackedCodes = if (state.thali.isEmpty()) {
+            IfctConstants.CORE_MICROS
+        } else {
+            IfctConstants.CORE_MICROS.filter { it in reported }.ifEmpty { IfctConstants.CORE_MICROS }
+        }
         var met = 0
         var cappedSum = 0.0
-        for (c in IfctConstants.CORE_MICROS) {
+        for (c in trackedCodes) {
             val rda = IfctMath.getRdaInfo(c, totals[c] ?: 0.0, db.nutrientsByCode[c], state.profileKey, true, trpVal = totals["trp"] ?: 0.0)
             val pctVal = rda?.pct ?: 0.0
             if (pctVal.roundToInt() >= 100) met++
             cappedSum += (pctVal / 100.0).coerceIn(0.0, 1.0)
         }
-        val microScore = ((cappedSum / IfctConstants.CORE_MICROS.size.coerceAtLeast(1)) * 100.0).roundToInt().coerceIn(0, 100)
+        val microScore = ((cappedSum / trackedCodes.size.coerceAtLeast(1)) * 100.0).roundToInt().coerceIn(0, 100)
 
         val nonZero = db.nutrients.count {
             it.code !in IfctConstants.HIDDEN_AGGREGATE_CODES && (totals[it.code] ?: 0.0) > 0.0
@@ -398,7 +410,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             profileKey = state.profileKey,
             dietFilter = state.gapDiet,
             calBudget = state.gapCalBudget,
-            skippedCodes = state.skippedGapCodes
+            skippedCodes = state.skippedGapCodes,
+            reportedNutrients = if (state.thali.isEmpty()) null else reported
         )
         val nudges = IfctMath.computeBioNudges(totals, db.nutrientsByCode, state.profileKey, state.useKcal, entries = state.thali, foodsByCode = state.foodsByCode)
         val prevPreview = if (state.thali.isEmpty()) {
@@ -407,8 +420,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
         return state.copy(
             thaliTotals = totals,
+            thaliReportedNutrients = reported,
             thaliRatios = ratios,
             microsMetCount = met,
+            microsTrackedCount = trackedCodes.size,
             microScorePct = microScore,
             topDeficits = deficits,
             gapSuggestions = suggestions,
@@ -532,6 +547,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
         val points = ArrayList<DailyTrendPoint>(history.size)
         val sumNutrients = HashMap<String, Double>()
+        val windowReported = HashSet<String>(64)
         var loggedDays = 0
         var sumKcal = 0.0
         var sumProt = 0.0
@@ -553,6 +569,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 val f = s.foodsByCode[e.code] ?: continue
                 val mult = e.grams / 100.0
                 for ((k, v) in f.values) {
+                    windowReported.add(k)
                     dayTotals[k] = (dayTotals[k] ?: 0.0) + v * mult
                 }
                 if ((f.values["enerc"] ?: 0.0) <= 0.0) {
@@ -586,7 +603,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val shortfalls = ArrayList<Triple<String, String, Int>>()
         val wins = ArrayList<Triple<String, String, Int>>()
         for (c in IfctConstants.CORE_MICROS) {
-            if (c == "na") continue
+            if (c == "na" || c !in windowReported) continue
             val avgVal = (sumNutrients[c] ?: 0.0) / loggedDays.toDouble()
             val avgTrp = (sumNutrients["trp"] ?: 0.0) / loggedDays.toDouble()
             val rda = IfctMath.getRdaInfo(c, avgVal, db.nutrientsByCode[c], s.profileKey, true, trpVal = avgTrp)

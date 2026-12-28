@@ -158,7 +158,7 @@ fun ThaliDetailScreen(
     val pPct = if (macroCal > 0) ((protG * 4.0 / macroCal) * 100.0).roundToInt() else 0
     val cPct = if (macroCal > 0) ((carbG * 4.0 / macroCal) * 100.0).roundToInt() else 0
     val fPct = if (macroCal > 0) (100 - pPct - cPct).coerceAtLeast(0) else 0
-    val totalMicros = IfctConstants.CORE_MICROS.size
+    val totalMicros = ui.microsTrackedCount
     val microPct = ui.microScorePct
     val bowlFill = (totalKcal.toFloat() / kcalTarget.toFloat()).coerceIn(0f, 1f)
     val goalReached = microPct >= 75 || totalKcal >= kcalTarget || protG >= targets.proteinG
@@ -185,7 +185,7 @@ fun ThaliDetailScreen(
             Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 SubRouteHeader(
                     title = "Full Day",
-                    subtitle = if (isScrolled) "${String.format(Locale.US, "%,d", totalKcal)} kcal, ${ui.microsMetCount}/${IfctConstants.CORE_MICROS.size} micros" else null,
+                    subtitle = if (isScrolled) "${String.format(Locale.US, "%,d", totalKcal)} kcal, ${ui.microsMetCount}/$totalMicros micros" else null,
                     onBack = { vm.navigateBack() }
                 )
             }
@@ -444,6 +444,7 @@ fun ThaliDetailScreen(
         edgeToEdgeNutrientAccordions(
             db = db,
             getValue = { ui.thaliTotals[it] ?: 0.0 },
+            reportedCodes = ui.thaliReportedNutrients,
             openChapters = ui.openDetailChapters,
             hideZeros = ui.hideZeros,
             profileKey = ui.profileKey,
@@ -702,6 +703,7 @@ fun ExploreScreen(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val dietLabel = remember(food.tags) { IfctMath.getDietLabel(food.tags).uppercase(Locale.US) }
+    val prepLabel = remember(food.code, food.name, food.tags) { IfctConstants.foodPrepState(food) }
     val dietDotColor = when {
         dietLabel.contains("NON") || dietLabel.contains("MEAT") -> p.mFat
         dietLabel.contains("FISH") -> p.mCarb
@@ -808,6 +810,25 @@ fun ExploreScreen(
                             color = dietDotColor,
                             maxLines = 1
                         )
+                    }
+                    if (prepLabel != null) {
+                        val prepColor = if (prepLabel == "RAW") p.warn else p.inkSub
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(prepColor.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        ) {
+                            Text(
+                                text = prepLabel,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.9.sp,
+                                color = prepColor,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -1023,6 +1044,7 @@ fun ExploreScreen(
                     EdgeToEdgeNutrientAccordionsColumn(
                         db = db,
                         getValue = { IfctMath.scaledValue(food, it, ui.grams) },
+                        reportedCodes = food.values.keys,
                         openChapters = ui.openChapters,
                         hideZeros = ui.hideZeros,
                         profileKey = ui.profileKey,
@@ -1656,6 +1678,7 @@ fun RatioHorizontalStrip(ratios: List<RatioCardData>, horizontalPadding: Dp = 0.
 private fun EdgeToEdgeNutrientAccordionsColumn(
     db: IfctDatabase,
     getValue: (String) -> Double,
+    reportedCodes: Set<String>? = null,
     openChapters: Set<String>,
     hideZeros: Boolean,
     profileKey: String,
@@ -1743,7 +1766,8 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
                                 indentDepth = adjustedDepth,
                                 onClick = null,
                                 trpVal = getValue("trp"),
-                                isPartialBreakdown = isPartialVitA
+                                isPartialBreakdown = isPartialVitA,
+                                isReported = reportedCodes == null || meta.code in reportedCodes
                             )
                         }
                         if (isLast) {
@@ -1763,6 +1787,7 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
 fun LazyListScope.edgeToEdgeNutrientAccordions(
     db: IfctDatabase,
     getValue: (String) -> Double,
+    reportedCodes: Set<String>? = null,
     openChapters: Set<String>,
     hideZeros: Boolean,
     profileKey: String,
@@ -1860,7 +1885,8 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
                             indentDepth = adjustedDepth,
                             onClick = null,
                             trpVal = getValue("trp"),
-                            isPartialBreakdown = isPartialVitA
+                            isPartialBreakdown = isPartialVitA,
+                            isReported = reportedCodes == null || meta.code in reportedCodes
                         )
                     }
                     if (expandedContent != null) {
@@ -1896,12 +1922,13 @@ fun NutrientMetricRow(
     onClick: (() -> Unit)?,
     trpVal: Double = 0.0,
     isPartialBreakdown: Boolean = false,
-    showRdaSuffix: Boolean = true
+    showRdaSuffix: Boolean = true,
+    isReported: Boolean = true
 ) {
     val p = LocalNivaPalette.current
     val displayName = IfctMath.commonNutrientName(meta.code, meta.name)
     val chemSub = IfctMath.chemicalNutrientSub(meta.code)
-    val isUnassayed = (meta.code == "vitb12" || meta.code == "choln") && rawVal <= 0.0
+    val isUnassayed = (!isReported || meta.code == "choln") && rawVal <= 0.0
     val fmt = IfctMath.formatNutrient(meta.code, rawVal, meta, useKcal)
     val rda = if (isUnassayed) null else IfctMath.getRdaInfo(meta.code, rawVal, meta, profileKey, useKcal, trpVal = trpVal)
     val pct = rda?.pct
@@ -1988,7 +2015,7 @@ fun NutrientMetricRow(
                 val annotatedAmount = buildAnnotatedString {
                     if (isUnassayed) {
                         withStyle(SpanStyle(fontFamily = NivaFonts.Manrope, color = p.inkDim, fontWeight = FontWeight.Normal)) {
-                            append("Unassayed")
+                            append("Not reported")
                         }
                     } else {
                         withStyle(SpanStyle(color = p.inkSub, fontWeight = FontWeight.SemiBold)) {

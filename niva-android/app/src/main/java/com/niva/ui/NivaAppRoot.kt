@@ -137,6 +137,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.niva.model.FoodItem
+import com.niva.model.IfctConstants
 import com.niva.model.IfctMath
 import com.niva.model.MealSlot
 import com.niva.ui.theme.DotGridBackground
@@ -1328,7 +1329,8 @@ private fun SearchFoodList(
                                 val sProt = String.format(Locale.US, "%.1f", protPer100 * servG / 100.0)
                                 val srcL = IfctMath.databaseBadgeLabel(food)
                                 val qtyL = IfctMath.formatQuantity(food, servG)
-                                arrayOf(sKcal.toString(), sProt, srcL, qtyL)
+                                val prepL = IfctConstants.foodPrepState(food) ?: ""
+                                arrayOf(sKcal.toString(), sProt, srcL, qtyL, prepL)
                             }
 
                             SearchFoodRow(
@@ -1337,6 +1339,7 @@ private fun SearchFoodList(
                                 servProt = rowMeta[1],
                                 srcLabel = rowMeta[2],
                                 qtyLabel = rowMeta[3],
+                                prepLabel = rowMeta[4].ifEmpty { null },
                                 isLogged = loggedEntry != null,
                                 showDivider = idx < activeList.lastIndex,
                                 rowPadH = rowPadH,
@@ -1532,6 +1535,7 @@ private fun SearchFoodRow(
     servProt: String,
     srcLabel: String,
     qtyLabel: String,
+    prepLabel: String? = null,
     isLogged: Boolean,
     showDivider: Boolean,
     rowPadH: Dp,
@@ -1595,6 +1599,25 @@ private fun SearchFoodRow(
                         color = p.inkDim.copy(alpha = 0.65f),
                         maxLines = 1
                     )
+                    if (prepLabel != null) {
+                        val prepColor = if (prepLabel == "RAW") p.warn else p.inkDim
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(prepColor.copy(alpha = 0.12f))
+                                .padding(horizontal = 4.5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = prepLabel,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.7.sp,
+                                color = prepColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
             val pillBg by animateColorAsState(

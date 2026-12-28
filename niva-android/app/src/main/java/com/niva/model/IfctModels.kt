@@ -367,9 +367,37 @@ object IfctConstants {
     }
 
     val CORE_MICROS = listOf(
-        "vita", "thia", "ribf", "nia", "pantac", "vitb6c", "biot", "folsum", "vitc", "vitd", "vite", "vitk",
+        "vita", "thia", "ribf", "nia", "pantac", "vitb6c", "biot", "folsum", "vitb12", "vitc", "vitd", "vite", "vitk",
         "ca", "mg", "p", "k", "cr", "cu", "fe", "mn", "mo", "se", "zn"
     )
+    private val RAW_PREP_GROUPS = setOf(
+        "cereals", "millets", "grain legumes", "pulses", "legumes",
+        "vegetables", "roots", "tubers", "poultry", "meat", "fish", "marine", "seafood", "egg"
+    )
+    private val COOKED_PREP_REGEX = Regex(
+        "\\b(cooked|boiled|steamed|roasted|fried|baked|grilled|sauteed|braised|poached|scrambled|stewed|curry|dal|sabzi|khichdi|pulao|biryani|roti|chapati|paratha|idli|dosa|upma|poha|halwa|kheer|sambar|rasam|chutney|raita|omelette|omelet|bhurji|tikka|tandoori|pakora|samosa|puri|poori|naan|kulcha|bhature|uttapam|vada)\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val RAW_PREP_REGEX = Regex(
+        "\\b(raw|uncooked|dry|dried)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Returns "RAW", "COOKED", or null when prep state is clear and useful (prevents 3x raw-vs-cooked logging errors). */
+    fun foodPrepState(food: FoodItem): String? {
+        val src = food.source.lowercase()
+        if (src == "off" || src == "dsld" || src == "custom" || src == "recipe") return null
+        val name = food.name
+        if (COOKED_PREP_REGEX.containsMatchIn(name)) return "COOKED"
+        if (RAW_PREP_REGEX.containsMatchIn(name)) return "RAW"
+        if (src == "indb") return "COOKED"
+        if (src == "ifct") {
+            val grp = food.group.lowercase()
+            if (RAW_PREP_GROUPS.any { grp.contains(it) }) return "RAW"
+        }
+        return null
+    }
+
 
     val EAA_CODES = listOf("his", "ile", "leu", "lys", "met", "phe", "thr", "trp", "val")
 
@@ -1972,13 +2000,15 @@ object IfctMath {
         profileKey: String,
         dietFilter: String,
         calBudget: Int,
-        skippedCodes: Set<String> = emptySet()
+        skippedCodes: Set<String> = emptySet(),
+        reportedNutrients: Set<String>? = null
     ): Pair<List<Pair<String, Int>>, List<GapSuggestion>> {
         val targetByCode = HashMap<String, Double>(32)
         val remainingDeficit = HashMap<String, Double>(32)
 
         for (c in IfctConstants.CORE_MICROS) {
             if (c == "na") continue
+            if (reportedNutrients != null && c !in reportedNutrients) continue
             val rda = getRdaInfo(c, totals[c] ?: 0.0, nutrientsByCode[c], profileKey, true, trpVal = totals["trp"] ?: 0.0)
             val target = rda?.rawTarget ?: continue
             if (target <= 0.0) continue

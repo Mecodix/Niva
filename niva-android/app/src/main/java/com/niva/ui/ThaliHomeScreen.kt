@@ -165,7 +165,7 @@ fun ThaliHomeScreen(
     val pPct = if (macroCal > 0) ((protG * 4.0 / macroCal) * 100.0).roundToInt() else 0
     val cPct = if (macroCal > 0) ((carbG * 4.0 / macroCal) * 100.0).roundToInt() else 0
     val fPct = if (macroCal > 0) (100 - pPct - cPct).coerceAtLeast(0) else 0
-    val totalMicros = IfctConstants.CORE_MICROS.size
+    val totalMicros = ui.microsTrackedCount
     val microPct = ui.microScorePct
     val animMicroCount: Int by animateIntAsState(ui.microsMetCount, spring(dampingRatio = 1f, stiffness = 420f), label = "animMicroC")
     val animMicroPct: Int by animateIntAsState(microPct, spring(dampingRatio = 1f, stiffness = 420f), label = "animMicroPct")
