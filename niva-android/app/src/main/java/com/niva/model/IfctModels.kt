@@ -396,14 +396,14 @@ object IfctConstants {
 
     /** Returns "RAW", "COOKED", or null when prep state is clear and useful (prevents 3x raw-vs-cooked logging errors). */
     fun foodPrepState(food: FoodItem): String? {
-        val src = food.source.lowercase()
-        if (src == "off" || src == "dsld" || src == "custom" || src == "recipe") return null
+        val code = food.code
+        if (code.startsWith("OFF_") || code.startsWith("DSLD_") || code.startsWith("CUST_") || code.startsWith("REC_")) return null
         val name = food.name
         if (COOKED_PREP_REGEX.containsMatchIn(name)) return "COOKED"
         if (RAW_PREP_REGEX.containsMatchIn(name)) return "RAW"
-        if (src == "indb") return "COOKED"
-        if (src == "ifct") {
-            val grp = food.group.lowercase()
+        if (code.startsWith("INDB_")) return "COOKED"
+        if (!code.startsWith("USDA_")) {
+            val grp = food.groupName.lowercase(Locale.US)
             if (RAW_PREP_GROUPS.any { grp.contains(it) }) return "RAW"
         }
         return null

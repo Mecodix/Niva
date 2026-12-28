@@ -3054,8 +3054,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     }
                                 }
                                 Text(
-                                    text = protNotes.joinToString("
-"),
+                                    text = protNotes.joinToString("\n"),
                                     fontFamily = NivaFonts.Manrope,
                                     fontSize = 12.sp,
                                     lineHeight = 16.5.sp,
