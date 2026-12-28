@@ -1765,45 +1765,6 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         }
                     }
                 } else {
-                    item(key = "cf_meal_slot") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "LOG TO",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.8.sp,
-                                color = p.inkDim
-                            )
-                            MealSlot.values().forEach { slot ->
-                                val selected = ui.activeMealSlot == slot
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) p.acc.copy(alpha = 0.16f) else Color.Transparent)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.setActiveMealSlot(slot)
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = slot.label,
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 12.sp,
-                                        color = if (selected) p.acc else p.inkSub
-                                    )
-                                }
-                            }
-                        }
-                    }
                     itemsIndexed(customOnly, key = { _, item -> "cf_${item.code}" }) { idx, item ->
                         val serv = item.defaultGrams ?: 100
                         val kc = (IfctMath.scaledValue(item, "enerc", serv) / 4.184).roundToInt()
@@ -1826,24 +1787,14 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    NivaChip(
-                                        backgroundColor = p.tonal1,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            vm.addToThali(item.code, serv)
-                                        },
-                                        modifier = Modifier.height(30.dp)
-                                    ) {
-                                        Text("+ Log", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = p.acc, modifier = Modifier.padding(horizontal = 10.dp))
-                                    }
                                     Box(
-                                        modifier = Modifier.size(30.dp).clip(CircleShape).clickable { populateFromFood(item, asEdit = true) },
+                                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable { populateFromFood(item, asEdit = true) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Rounded.Edit, "Edit custom food", tint = p.inkSub, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Rounded.Edit, "Edit custom food", tint = p.inkSub, modifier = Modifier.size(17.dp))
                                     }
                                     Box(
-                                        modifier = Modifier.size(30.dp).clip(CircleShape).clickable { pendingDeleteFood = item },
+                                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable { pendingDeleteFood = item },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Rounded.DeleteOutline, "Delete", tint = p.inkDim, modifier = Modifier.size(18.dp))
@@ -2253,55 +2204,19 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         showEditor = false
                     }
 
-                    if (editingCode != null) {
-                        NivaChip(
-                            active = canSave,
-                            backgroundColor = if (canSave) p.acc else p.tonal2,
-                            onClick = { commitSave(logNow = false) },
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) {
-                            Text(
-                                text = "Save Changes",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.5.sp,
-                                color = if (canSave) p.accInk else p.inkDim
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            NivaChip(
-                                active = false,
-                                backgroundColor = p.tonal1,
-                                onClick = { commitSave(logNow = false) },
-                                modifier = Modifier.weight(1f).height(48.dp)
-                            ) {
-                                Text(
-                                    text = "Save",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = if (canSave) p.ink else p.inkDim
-                                )
-                            }
-                            NivaChip(
-                                active = canSave,
-                                backgroundColor = if (canSave) p.acc else p.tonal2,
-                                onClick = { commitSave(logNow = true) },
-                                modifier = Modifier.weight(1.35f).height(48.dp)
-                            ) {
-                                Text(
-                                    text = "Save & Log",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 14.sp,
-                                    color = if (canSave) p.accInk else p.inkDim
-                                )
-                            }
-                        }
+                    NivaChip(
+                        active = canSave,
+                        backgroundColor = if (canSave) p.acc else p.tonal2,
+                        onClick = { commitSave(logNow = false) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text(
+                            text = if (editingCode != null) "Save Changes" else "Save",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.5.sp,
+                            color = if (canSave) p.accInk else p.inkDim
+                        )
                     }
                 }
             }
