@@ -183,6 +183,7 @@ data class NivaUiState(
     val thaliTotals: Map<String, Double> = emptyMap(),
     val thaliReportedNutrients: Set<String> = emptySet(),
     val thaliRatios: List<RatioCardData> = emptyList(),
+    val activeInsight: Pair<RatioCardData, String>? = null,
     val microsMetCount: Int = 0,
     val microsTrackedCount: Int = IfctConstants.CORE_MICROS.size,
     val microScorePct: Int = 0,
@@ -777,8 +778,20 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (persistedCustom != null) scheduleAutoDriveSync()
     }
 
+    fun openInsightDetail(insight: RatioCardData, contextTitle: String) {
+        _ui.update { it.copy(activeInsight = insight to contextTitle) }
+    }
+
+    fun closeInsightDetail() {
+        _ui.update { it.copy(activeInsight = null) }
+    }
+
     fun navigateBack(): Boolean {
         val cur = _ui.value
+        if (cur.activeInsight != null) {
+            _ui.update { it.copy(activeInsight = null) }
+            return true
+        }
         if (cur.recipePickerMode) {
             _ui.update { it.copy(recipePickerMode = false) }
             return true

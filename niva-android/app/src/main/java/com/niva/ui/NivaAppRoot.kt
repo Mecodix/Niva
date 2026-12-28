@@ -139,6 +139,7 @@ import androidx.compose.ui.zIndex
 import com.niva.model.FoodItem
 import com.niva.model.IfctConstants
 import com.niva.model.IfctMath
+import com.niva.model.RatioCardData
 import com.niva.model.MealSlot
 import com.niva.ui.theme.DotGridBackground
 import com.niva.ui.theme.FoodMetaText
@@ -170,6 +171,10 @@ fun NivaAppRoot(
     val haptic = LocalHapticFeedback.current
 
     var lastSubRoute by remember { mutableStateOf(SubRoute.THALI_DETAIL) }
+    var lastInsight by remember { mutableStateOf<Pair<RatioCardData, String>?>(null) }
+    LaunchedEffect(ui.activeInsight) {
+        if (ui.activeInsight != null) lastInsight = ui.activeInsight
+    }
     var showBarcodeScanner by remember { mutableStateOf(false) }
     val launchBarcodeScan: () -> Unit = {
         focusManager.clearFocus()
@@ -198,7 +203,7 @@ fun NivaAppRoot(
         }
     }
 
-    val canNavigateBack = showBarcodeScanner || ui.recipePickerMode || ui.showAppearanceSheet || ui.subRoute != SubRoute.NONE || ui.selectedCode.isNotEmpty() || ui.activeTab != NivaTab.THALI
+    val canNavigateBack = showBarcodeScanner || ui.activeInsight != null || ui.recipePickerMode || ui.showAppearanceSheet || ui.subRoute != SubRoute.NONE || ui.selectedCode.isNotEmpty() || ui.activeTab != NivaTab.THALI
     BackHandler(enabled = canNavigateBack) {
         focusManager.clearFocus()
         if (showBarcodeScanner) {
@@ -420,6 +425,33 @@ fun NivaAppRoot(
                                     vm.selectTab(tab)
                                 }
                             )
+                        }
+                    }
+
+                    // LAYER 1C: Full-Screen Nutrition Insight Detail — zIndex(18f) ABOVE Food Detail (16f) & SubRoutes (15f)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = ui.activeInsight != null,
+                        enter = slideInHorizontally(spring(dampingRatio = 1.0f, stiffness = 420f)) { it },
+                        exit = slideOutHorizontally(spring(dampingRatio = 1.0f, stiffness = 480f)) { it },
+                        modifier = Modifier.fillMaxSize().zIndex(18f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(p.bg)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {}
+                        ) {
+                            val pairToRender = ui.activeInsight ?: lastInsight
+                            if (pairToRender != null) {
+                                InsightDetailScreen(
+                                    insight = pairToRender.first,
+                                    contextTitle = pairToRender.second,
+                                    onBack = { vm.closeInsightDetail() }
+                                )
+                            }
                         }
                     }
 
