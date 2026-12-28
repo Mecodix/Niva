@@ -399,7 +399,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val nonZero = db.nutrients.count {
             it.code !in IfctConstants.HIDDEN_AGGREGATE_CODES && (totals[it.code] ?: 0.0) > 0.0
         }
-        val ratios = IfctMath.computeRatios(db.nutrientsByCode, state.profileKey, state.useKcal) { totals[it] ?: 0.0 }
+        val ratios = IfctMath.computeRatios(db.nutrientsByCode, state.profileKey, state.useKcal, isWholeDay = true) { totals[it] ?: 0.0 }
 
         val thaliCodes = state.thali.map { it.code }.toSet()
         val (deficits, suggestions) = IfctMath.computeGapSuggestions(

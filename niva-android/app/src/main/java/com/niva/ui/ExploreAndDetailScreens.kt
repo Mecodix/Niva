@@ -107,6 +107,7 @@ import com.niva.model.IfctDatabase
 import com.niva.model.IfctMath
 import com.niva.model.NutrientMeta
 import com.niva.model.RatioCardData
+import com.niva.model.RatioTone
 import com.niva.ui.theme.FoodMetaText
 import com.niva.ui.theme.NivaBowlArc
 import com.niva.ui.theme.NivaChip
@@ -677,7 +678,7 @@ fun ExploreScreen(
     }
 
     val ratios = remember(food.code, ui.grams, ui.profileKey, ui.bodyProfile, ui.rulesVersion, ui.useKcal) {
-        IfctMath.computeRatios(db.nutrientsByCode, ui.profileKey, ui.useKcal) {
+        IfctMath.computeRatios(db.nutrientsByCode, ui.profileKey, ui.useKcal, isWholeDay = false) {
             IfctMath.scaledValue(food, it, ui.grams)
         }
     }
@@ -1374,6 +1375,7 @@ private fun FoodInsightsGrid(
 ) {
     val p = LocalNivaPalette.current
     if (ratios.isEmpty()) return
+    var selectedLabel by remember(ratios) { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1381,28 +1383,60 @@ private fun FoodInsightsGrid(
     ) {
         HorizontalDivider(thickness = 0.6.dp, color = p.sep)
         Spacer(Modifier.height(14.dp))
-        Text(
-            text = "NUTRITION INSIGHTS",
-            fontFamily = NivaFonts.Manrope,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            letterSpacing = 1.2.sp,
-            color = p.inkDim
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "NUTRITION INSIGHTS",
+                fontFamily = NivaFonts.Manrope,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 1.2.sp,
+                color = p.inkDim
+            )
+            if (ratios.any { it.detail.isNotEmpty() }) {
+                Text(
+                    text = if (selectedLabel != null) "Tap to close" else "Tap for details",
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    color = p.inkDim.copy(alpha = 0.7f)
+                )
+            }
+        }
         Spacer(Modifier.height(12.dp))
         val rows = ratios.chunked(2)
         rows.forEachIndexed { rowIdx, pair ->
+            val selectedInRow = pair.firstOrNull { it.label == selectedLabel && it.detail.isNotEmpty() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
                 pair.forEachIndexed { colIdx, r ->
+                    val isSelected = selectedLabel == r.label && r.detail.isNotEmpty()
+                    val subColor = when (r.tone) {
+                        RatioTone.GOOD -> p.good
+                        RatioTone.WARN -> p.warn
+                        RatioTone.NEUTRAL -> p.inkSub
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .then(
+                                if (r.detail.isNotEmpty()) {
+                                    Modifier.clickable {
+                                        selectedLabel = if (selectedLabel == r.label) null else r.label
+                                    }
+                                } else Modifier
+                            )
                             .padding(
                                 start = if (colIdx == 1) 14.dp else 0.dp,
-                                end = if (colIdx == 0 && pair.size == 2) 14.dp else 0.dp
+                                end = if (colIdx == 0 && pair.size == 2) 14.dp else 0.dp,
+                                top = 2.dp,
+                                bottom = 2.dp
                             )
                     ) {
                         Text(
@@ -1411,7 +1445,7 @@ private fun FoodInsightsGrid(
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.5.sp,
                             letterSpacing = 0.7.sp,
-                            color = p.inkDim,
+                            color = if (isSelected) p.acc else p.inkDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1432,9 +1466,9 @@ private fun FoodInsightsGrid(
                         Text(
                             text = r.subtitle,
                             fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
-                            color = p.inkSub,
+                            color = subColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1451,6 +1485,32 @@ private fun FoodInsightsGrid(
                 }
                 if (pair.size == 1) {
                     Spacer(Modifier.weight(1f))
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selectedInRow != null,
+                enter = fadeIn(tween(150)) + expandVertically(tween(180, easing = NivaEasing)),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(140, easing = FastOutSlowInEasing))
+            ) {
+                if (selectedInRow != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(p.tonal1.copy(alpha = 0.75f))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = selectedInRow.detail,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.5.sp,
+                            color = p.inkSub
+                        )
+                    }
                 }
             }
             if (rowIdx < rows.lastIndex) {
@@ -1602,69 +1662,116 @@ fun SubRouteHeader(
 fun RatioHorizontalStrip(ratios: List<RatioCardData>, horizontalPadding: Dp = 0.dp) {
     val p = LocalNivaPalette.current
     if (ratios.isEmpty()) return
-    Box(modifier = Modifier.fillMaxWidth()) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding + 16.dp, top = 18.dp, bottom = 18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        itemsIndexed(ratios, key = { _, r -> r.label }) { idx, r ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(
+    var selectedLabel by remember(ratios) { mutableStateOf<String?>(null) }
+    val selectedRatio = ratios.firstOrNull { it.label == selectedLabel && it.detail.isNotEmpty() }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding + 16.dp, top = 16.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                itemsIndexed(ratios, key = { _, r -> r.label }) { idx, r ->
+                    val isSelected = selectedLabel == r.label && r.detail.isNotEmpty()
+                    val subColor = when (r.tone) {
+                        RatioTone.GOOD -> p.good
+                        RatioTone.WARN -> p.warn
+                        RatioTone.NEUTRAL -> p.inkSub
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(min = 124.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .then(
+                                    if (r.detail.isNotEmpty()) {
+                                        Modifier.clickable {
+                                            selectedLabel = if (selectedLabel == r.label) null else r.label
+                                        }
+                                    } else Modifier
+                                )
+                                .padding(end = if (idx < ratios.lastIndex) 16.dp else 0.dp, top = 2.dp, bottom = 2.dp)
+                        ) {
+                            Text(
+                                text = r.label.uppercase(Locale.US),
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.6.sp,
+                                color = if (isSelected) p.acc else p.inkDim,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = r.value,
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.ink
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = r.subtitle,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                color = subColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        if (idx < ratios.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 16.dp)
+                                    .width(0.75.dp)
+                                    .height(38.dp)
+                                    .background(p.sep)
+                            )
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(28.dp)
+                    .height(78.dp)
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = selectedRatio != null,
+            enter = fadeIn(tween(150)) + expandVertically(tween(180, easing = NivaEasing)),
+            exit = fadeOut(tween(100)) + shrinkVertically(tween(140, easing = FastOutSlowInEasing))
+        ) {
+            if (selectedRatio != null) {
+                Box(
                     modifier = Modifier
-                        .widthIn(min = 124.dp)
-                        .padding(end = if (idx < ratios.lastIndex) 16.dp else 0.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding)
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(p.tonal1.copy(alpha = 0.75f))
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        text = r.label.uppercase(Locale.US),
+                        text = selectedRatio.detail,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.5.sp,
-                        letterSpacing = 0.6.sp,
-                        color = p.inkDim,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = r.value,
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp,
-                        color = p.ink,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = r.subtitle,
-                        fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                         fontSize = 12.5.sp,
-                        color = p.inkSub,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                if (idx < ratios.lastIndex) {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 16.dp)
-                            .width(0.75.dp)
-                            .height(38.dp)
-                            .background(p.sep)
+                        lineHeight = 17.5.sp,
+                        color = p.inkSub
                     )
                 }
             }
         }
-    }
-    Box(
-        modifier = Modifier
-            .align(Alignment.CenterEnd)
-            .width(28.dp)
-            .height(78.dp)
-            .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
-    )
     }
 }
 

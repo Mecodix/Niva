@@ -71,7 +71,15 @@ data class RdaInfo(
 )
 
 @Immutable
-data class RatioCardData(val label: String, val value: String, val subtitle: String)
+enum class RatioTone { GOOD, WARN, NEUTRAL }
+
+data class RatioCardData(
+    val label: String,
+    val value: String,
+    val subtitle: String,
+    val tone: RatioTone = RatioTone.NEUTRAL,
+    val detail: String = ""
+)
 
 @Immutable
 data class RegionalName(val language: String, val name: String)
@@ -1522,74 +1530,260 @@ object IfctMath {
         nutrientsByCode: Map<String, NutrientMeta>,
         profileKey: String,
         useKcal: Boolean,
+        isWholeDay: Boolean = true,
         getVal: (String) -> Double
     ): List<RatioCardData> {
+        fun fmtRatio(r: Double): String =
+            if (r >= 10.0) "${r.roundToInt()} : 1" else "${String.format(Locale.US, "%.1f", r)} : 1"
+
+        val ratios = mutableListOf<RatioCardData>()
         val totalProt = getVal("protcnt")
+        val availCarb = getVal("choavldf")
+        val fiber = getVal("fibtg")
+        val totalCarb = availCarb + fiber
+        val fat = getVal("fatce")
+        val enercKj = getVal("enerc")
+        val kcal = if (enercKj > 0.0) enercKj / 4.184 else (totalProt * 4.0 + availCarb * 4.0 + fat * 9.0)
+
+        // 1. Protein Quality (FAO/WHO Amino Acid Score) — only when meaningful protein & EAA data exist
         val aas = computeFaoAminoAcidScore(getVal)
-        val eaaVal = if (aas != null) "${aas.first}%" else "—"
-        val eaaSub = when {
-            aas != null && aas.first >= 100 -> "Complete (FAO)"
-            aas != null && aas.first >= 75 -> "Good, Low ${aas.third}"
-            aas != null -> "Limiting: ${aas.third}"
-            totalProt > 0.5 -> "EAA data N/A"
-            else -> "No protein"
+        val minProtForAas = if (isWholeDay) 5.0 else 2.0
+        if (totalProt >= minProtForAas && aas != null) {
+            val eaaVal = "${aas.first}%"
+            val (eaaSub, eaaTone, eaaDetail) = when {
+                aas.first >= 100 -> Triple(
+                    "Complete (FAO)",
+                    RatioTone.GOOD,
+                    "Meets all 9 essential amino acid targets per gram of protein (FAO/WHO adult reference)."
+                )
+                aas.first >= 75 -> Triple(
+                    "Good, low ${aas.third}",
+                    RatioTone.NEUTRAL,
+                    "Solid essential amino acid profile; ${aas.third} is the lowest amino acid. Pair with complementary protein sources."
+                )
+                else -> Triple(
+                    "Limiting: ${aas.third}",
+                    RatioTone.WARN,
+                    "${aas.third} limits full protein utilization here. Combine with other protein sources across the day to balance it."
+                )
+            }
+            ratios.add(RatioCardData("Protein Quality (AAS)", eaaVal, eaaSub, eaaTone, eaaDetail))
         }
 
-        val o6 = getVal("facn6").takeIf { it > 0 } ?: getVal("f18d2cn6")
-        val o3 = getVal("facn3").takeIf { it > 0 } ?: getVal("f18d3n3")
-        val oVal = if (o3 > 0 && o6 > 0) (if (o6 / o3 >= 10) (o6 / o3).roundToInt().toString() else String.format(Locale.US, "%.1f", o6 / o3)) + " : 1" else if (o3 > 0) "ω-3 Rich" else "—"
-        val oNote = if (o3 > 0 && o6 > 0) when { o6 / o3 <= 4 -> "Optimal"; o6 / o3 <= 10 -> "Moderate"; else -> "High ω-6" } else if (o3 > 0) "Anti-inflammatory" else "Fatty acid N/A"
+        // 2. Single-Food Protein Density (only on Food Detail when kcal & protein are meaningful)
+        if (!isWholeDay && kcal >= 20.0 && totalProt >= 2.0) {
+            val protPer100Kcal = (totalProt / kcal) * 100.0
+            val protKcalPct = ((totalProt * 4.0) / kcal * 100.0).roundToInt().coerceIn(1, 100)
+            val pPer100Str = String.format(Locale.US, "%.1f", protPer100Kcal)
+            val (pdSub, pdTone) = when {
+                protKcalPct >= 30 -> "High (${pPer100Str}g / 100 kcal)" to RatioTone.GOOD
+                protKcalPct >= 15 -> "Solid (${pPer100Str}g / 100 kcal)" to RatioTone.NEUTRAL
+                else -> "Light (${pPer100Str}g / 100 kcal)" to RatioTone.NEUTRAL
+            }
+            ratios.add(
+                RatioCardData(
+                    label = "Protein Density",
+                    value = "$protKcalPct% kcal",
+                    subtitle = pdSub,
+                    tone = pdTone,
+                    detail = "Share of this food's calories from protein ($pPer100Str g per 100 kcal). 25–30%+ is high protein density."
+                )
+            )
+        }
 
-        val k = getVal("k"); val na = getVal("na")
-        val kVal = if (k > 0 && na > 0) (if (k / na >= 10) (k / na).roundToInt().toString() else String.format(Locale.US, "%.1f", k / na)) + " : 1" else if (k > 0) "No Na" else "—"
-        val kNote = if (k > 0 && na > 0) (if (k / na >= 2) "Heart-friendly" else "Target ≥2:1") else if (k > 0) "Low sodium" else "—"
+        // 3. Carb : Fiber Ratio (AHA whole-food quality benchmark)
+        val minCarbForRatio = if (isWholeDay) 15.0 else 5.0
+        if (totalCarb >= minCarbForRatio) {
+            if (fiber > 0.1) {
+                val cfRatio = totalCarb / fiber
+                val (cfSub, cfTone) = when {
+                    cfRatio <= 5.0 -> "Fiber-rich" to RatioTone.GOOD
+                    cfRatio <= 10.0 -> "Whole-food range" to RatioTone.GOOD
+                    cfRatio <= 15.0 -> "Moderate fiber" to RatioTone.NEUTRAL
+                    else -> "Low fiber" to RatioTone.WARN
+                }
+                ratios.add(
+                    RatioCardData(
+                        label = "Carb : Fiber",
+                        value = fmtRatio(cfRatio),
+                        subtitle = cfSub,
+                        tone = cfTone,
+                        detail = "Total carbs per gram of dietary fiber. Aim for ≤10:1 for whole foods (≤5:1 is very fiber-rich)."
+                    )
+                )
+            } else if (!isWholeDay && availCarb >= 10.0) {
+                ratios.add(
+                    RatioCardData(
+                        label = "Carb : Fiber",
+                        value = "No fiber",
+                        subtitle = "Refined carbs",
+                        tone = RatioTone.WARN,
+                        detail = "Contains ${availCarb.roundToInt()} g available carbs with negligible dietary fiber."
+                    )
+                )
+            }
+        }
 
-        val ca = getVal("ca"); val mg = getVal("mg")
-        val cVal = if (ca > 0 && mg > 0) (if (ca / mg >= 10) (ca / mg).roundToInt().toString() else String.format(Locale.US, "%.1f", ca / mg)) + " : 1" else "—"
-        val cNote = if (ca > 0 && mg > 0) when { ca / mg in 1.0..2.5 -> "Balanced"; ca / mg > 2.5 -> "Ca-heavy"; else -> "Mg-heavy" } else "—"
-
-        val zn = getVal("zn"); val cu = getVal("cu")
-        val zVal = if (zn > 0 && cu > 0) (if (zn / cu >= 10) (zn / cu).roundToInt().toString() else String.format(Locale.US, "%.1f", zn / cu)) + " : 1" else "—"
-        val zNote = if (zn > 0 && cu > 0) when { zn / cu in 8.0..15.0 -> "Ideal"; zn / cu > 15 -> "Zn-heavy"; else -> "Cu-rich" } else "—"
-
-        val ratios = mutableListOf(
-            RatioCardData("Protein Quality (AAS)", eaaVal, eaaSub)
-        )
-
-        // Live Miller Trivariate Absorbed Zinc + EFSA/WHO Phytate:Zinc Molar Ratio (surfaced early)
+        // 4. Live Miller Trivariate Absorbed Zinc + EFSA/WHO Phytate:Zinc Molar Ratio
         val phyt = getVal("phytac")
+        val zn = getVal("zn")
         if (phyt > 0.0 && zn > 0.0) {
             val phyZnMolar = (phyt / MW_PHYTATE) / (zn / MW_ZINC)
-            val pzVal = if (phyZnMolar >= 10.0) "${phyZnMolar.roundToInt()} : 1" else "${String.format(Locale.US, "%.1f", phyZnMolar)} : 1"
+            val pzVal = fmtRatio(phyZnMolar)
             val tazMg = computeAbsorbedZincMg(zn, phyt)
             val znMg = zn * 1000.0
             val absPct = if (znMg > 0.0) ((tazMg / znMg) * 100.0).roundToInt().coerceIn(1, 99) else 0
+            val pzTone = when {
+                phyZnMolar < IfctConstants.activeRules.phyZnModerate -> RatioTone.GOOD
+                phyZnMolar <= IfctConstants.activeRules.phyZnLow -> RatioTone.NEUTRAL
+                else -> RatioTone.WARN
+            }
             val pzNote = if (znMg >= 0.5) {
                 "~${String.format(Locale.US, "%.1f", tazMg)} mg absorbed ($absPct%)"
             } else when {
                 phyZnMolar < IfctConstants.activeRules.phyZnModerate -> "High Zn absorption"
-                phyZnMolar <= IfctConstants.activeRules.phyZnLow -> "Moderate (30%)"
-                else -> "Low Zn bioavailability"
+                phyZnMolar <= IfctConstants.activeRules.phyZnLow -> "Moderate (~30%)"
+                else -> "Low Zn absorption"
             }
-            ratios.add(RatioCardData("Phytate : Zinc", pzVal, pzNote))
+            ratios.add(
+                RatioCardData(
+                    label = "Phytate : Zinc",
+                    value = pzVal,
+                    subtitle = pzNote,
+                    tone = pzTone,
+                    detail = "EFSA/IZiNCG phytate-to-zinc molar ratio. <5:1 = high absorption, 5–15:1 = moderate, >15:1 = low. Soaking, sprouting, or fermenting lowers phytate."
+                )
+            )
         }
 
-        // Direct Long-Chain Omega-3 (EPA + DHA) vs Plant ALA (ICMR-NIN 2024)
+        // 5. Direct Long-Chain Omega-3 (EPA + DHA)
+        val o6 = getVal("facn6").takeIf { it > 0.0 } ?: getVal("f18d2cn6")
+        val o3 = getVal("facn3").takeIf { it > 0.0 } ?: getVal("f18d3n3")
         val epaDhaMg = (getVal("f20d5n3") + getVal("f22d6n3")) * 1000.0
-        if (epaDhaMg > 0.0 || o3 > 0.0) {
-            val edVal = if (epaDhaMg >= 1.0) "${epaDhaMg.roundToInt()} mg" else "0 mg"
-            val edNote = when {
-                epaDhaMg >= 250.0 -> "Direct ω-3 met"
-                epaDhaMg >= 1.0 -> "Target ≥250 mg"
-                else -> "Plant ALA only"
+        val showEpaDha = if (isWholeDay) (epaDhaMg >= 1.0 || o3 > 0.0) else (epaDhaMg >= 10.0)
+        if (showEpaDha) {
+            val edVal = if (epaDhaMg >= 1.0) "${String.format(Locale.US, "%,d", epaDhaMg.roundToInt())} mg" else "0 mg"
+            val (edNote, edTone, edDetail) = when {
+                epaDhaMg >= 250.0 -> Triple(
+                    "Direct ω-3 met",
+                    RatioTone.GOOD,
+                    "Meets the ICMR-NIN / WHO daily target of ≥250 mg preformed marine omega-3 (EPA + DHA)."
+                )
+                epaDhaMg >= 1.0 -> Triple(
+                    "Target ≥250 mg",
+                    RatioTone.NEUTRAL,
+                    "Provides direct EPA + DHA. Daily ICMR-NIN / WHO target is ≥250 mg/day."
+                )
+                else -> Triple(
+                    "Plant ALA only",
+                    RatioTone.WARN,
+                    "No preformed EPA/DHA logged today; plant ALA converts to EPA/DHA at low efficiency (~1–8%)."
+                )
             }
-            ratios.add(RatioCardData("Direct EPA + DHA", edVal, edNote))
+            ratios.add(RatioCardData("Direct EPA + DHA", edVal, edNote, edTone, edDetail))
         }
 
-        ratios.add(RatioCardData("Omega-6 : Omega-3", oVal, oNote))
-        ratios.add(RatioCardData("Potassium : Sodium", kVal, kNote))
-        ratios.add(RatioCardData("Calcium : Magnesium", cVal, cNote))
-        ratios.add(RatioCardData("Zinc : Copper", zVal, zNote))
+        // 6. Omega-6 : Omega-3 — on single foods only if meaningful PUFA (>= 1 g) is present
+        val pufaMeaningful = isWholeDay || (o6 + o3) >= 1.0
+        if (pufaMeaningful && o3 > 0.0 && o6 > 0.0) {
+            val ratio = o6 / o3
+            val (oNote, oTone) = when {
+                ratio <= 4.0 -> "Optimal" to RatioTone.GOOD
+                ratio <= 10.0 -> "Moderate" to RatioTone.NEUTRAL
+                else -> "High ω-6" to RatioTone.WARN
+            }
+            ratios.add(
+                RatioCardData(
+                    label = "Omega-6 : Omega-3",
+                    value = fmtRatio(ratio),
+                    subtitle = oNote,
+                    tone = oTone,
+                    detail = "Balance of omega-6 to omega-3 fatty acids. Aim for ≤4:1 across your full day; ≤10:1 is moderate."
+                )
+            )
+        } else if (pufaMeaningful && o3 >= 0.1) {
+            ratios.add(
+                RatioCardData(
+                    label = "Omega-6 : Omega-3",
+                    value = "ω-3 Rich",
+                    subtitle = "Anti-inflammatory",
+                    tone = RatioTone.GOOD,
+                    detail = "Provides omega-3 fatty acids with minimal omega-6."
+                )
+            )
+        }
+
+        // 7. Potassium : Sodium — on single foods only if K or Na >= 200 mg (0.20 g)
+        val k = getVal("k"); val na = getVal("na")
+        val kNaMeaningful = isWholeDay || k >= 0.20 || na >= 0.20
+        if (kNaMeaningful && k > 0.0 && na > 0.0) {
+            val ratio = k / na
+            val (kNote, kTone) = when {
+                ratio >= 2.0 -> "Heart-friendly" to RatioTone.GOOD
+                ratio >= 1.0 -> "Target ≥2:1" to RatioTone.NEUTRAL
+                else -> "Sodium-heavy" to RatioTone.WARN
+            }
+            ratios.add(
+                RatioCardData(
+                    label = "Potassium : Sodium",
+                    value = fmtRatio(ratio),
+                    subtitle = kNote,
+                    tone = kTone,
+                    detail = "Potassium helps offset sodium's effect on blood pressure. WHO/cardiovascular target is ≥2:1 across the day."
+                )
+            )
+        } else if (kNaMeaningful && k >= 0.20 && na <= 0.0) {
+            ratios.add(
+                RatioCardData(
+                    label = "Potassium : Sodium",
+                    value = "No Na",
+                    subtitle = "Heart-friendly",
+                    tone = RatioTone.GOOD,
+                    detail = "Rich in potassium with virtually no sodium."
+                )
+            )
+        }
+
+        // 8. Whole-Day Mineral Balance Ratios (Calcium : Magnesium & Zinc : Copper) — Full Day only
+        if (isWholeDay) {
+            val ca = getVal("ca"); val mg = getVal("mg")
+            if (ca > 0.0 && mg > 0.0) {
+                val ratio = ca / mg
+                val (cNote, cTone) = when {
+                    ratio in 1.0..2.5 -> "Balanced" to RatioTone.GOOD
+                    ratio > 2.5 -> "Ca-heavy" to RatioTone.NEUTRAL
+                    else -> "Mg-heavy" to RatioTone.NEUTRAL
+                }
+                ratios.add(
+                    RatioCardData(
+                        label = "Calcium : Magnesium",
+                        value = fmtRatio(ratio),
+                        subtitle = cNote,
+                        tone = cTone,
+                        detail = "Whole-day calcium-to-magnesium balance. A healthy daily intake typically falls around 1:1 to 2.5:1."
+                    )
+                )
+            }
+
+            val cu = getVal("cu")
+            if (zn > 0.0 && cu > 0.0) {
+                val ratio = zn / cu
+                val (zNote, zTone) = when {
+                    ratio in 8.0..15.0 -> "Ideal" to RatioTone.GOOD
+                    ratio > 15.0 -> "Zn-heavy" to RatioTone.WARN
+                    else -> "Cu-rich" to RatioTone.NEUTRAL
+                }
+                ratios.add(
+                    RatioCardData(
+                        label = "Zinc : Copper",
+                        value = fmtRatio(ratio),
+                        subtitle = zNote,
+                        tone = zTone,
+                        detail = "Zinc and copper compete for absorption. Ideal whole-day balance is roughly 8:1 to 15:1."
+                    )
+                )
+            }
+        }
 
         return ratios
     }
