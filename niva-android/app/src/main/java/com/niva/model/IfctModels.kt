@@ -73,12 +73,16 @@ data class RdaInfo(
 @Immutable
 enum class RatioTone { GOOD, WARN, NEUTRAL }
 
+@Immutable
 data class RatioCardData(
     val label: String,
     val value: String,
     val subtitle: String,
     val tone: RatioTone = RatioTone.NEUTRAL,
-    val detail: String = ""
+    val detail: String = "",
+    val benchmark: String = "",
+    val guidance: String = "",
+    val source: String = ""
 )
 
 @Immutable
@@ -1583,40 +1587,70 @@ object IfctMath {
         val enercKj = getVal("enerc")
         val kcal = if (enercKj > 0.0) enercKj / 4.184 else (totalProt * 4.0 + availCarb * 4.0 + fat * 9.0)
 
-        // 1. Protein Quality (FAO/WHO Amino Acid Score) — only when meaningful protein & EAA data exist
+        // 1. Protein Quality (FAO/WHO Adult Amino Acid Score)
         val aas = computeFaoAminoAcidScore(getVal)
         val minProtForAas = if (isWholeDay) 5.0 else 2.0
         if (totalProt >= minProtForAas && aas != null) {
             val eaaVal = "${aas.first}%"
-            val (eaaSub, eaaTone, eaaDetail) = when {
+            val lim = aas.third
+            val (eaaSub, eaaTone, eaaGuidance) = when {
                 aas.first >= 100 -> Triple(
                     "Complete (FAO)",
                     RatioTone.GOOD,
-                    "Meets all 9 essential amino acid targets per gram of protein (FAO/WHO adult reference)."
+                    "Supplies all 9 essential amino acids at or above the adult reference ratio. No complementary pairing needed."
                 )
-                aas.first >= 75 -> Triple(
-                    "Good, low ${aas.third}",
-                    RatioTone.NEUTRAL,
-                    "Solid essential amino acid profile; ${aas.third} is the lowest amino acid. Pair with complementary protein sources."
-                )
-                else -> Triple(
-                    "Limiting: ${aas.third}",
-                    RatioTone.WARN,
-                    "${aas.third} limits full protein utilization here. Combine with other protein sources across the day to balance it."
-                )
+                aas.first >= 75 -> {
+                    val pairTip = when {
+                        lim.contains("Lys", ignoreCase = true) -> "Pair with lysine-rich foods such as lentils, soy, dairy, eggs, or meat across the day."
+                        lim.contains("Met", ignoreCase = true) || lim.contains("Cys", ignoreCase = true) -> "Pair with grains, rice, seeds, eggs, or dairy to top up sulfur amino acids."
+                        else -> "Combine with a second protein source across your meals to round out $lim."
+                    }
+                    Triple("Good, low $lim", RatioTone.NEUTRAL, pairTip)
+                }
+                else -> {
+                    val pairTip = when {
+                        lim.contains("Lys", ignoreCase = true) -> "Typical of cereal grains. Pair with legumes (dal, chickpeas, soy), dairy, or eggs to complete the profile."
+                        lim.contains("Met", ignoreCase = true) || lim.contains("Cys", ignoreCase = true) -> "Typical of legumes. Pair with rice, roti, oats, or sesame/pumpkin seeds to balance sulfur amino acids."
+                        else -> "$lim is the bottleneck here. Combining diverse protein sources over the day easily compensates."
+                    }
+                    Triple("Limiting: $lim", RatioTone.WARN, pairTip)
+                }
             }
-            ratios.add(RatioCardData("Protein Quality (AAS)", eaaVal, eaaSub, eaaTone, eaaDetail))
+            ratios.add(
+                RatioCardData(
+                    label = "Protein Quality (AAS)",
+                    value = eaaVal,
+                    subtitle = eaaSub,
+                    tone = eaaTone,
+                    detail = "Compares the lowest of the 9 essential amino acids (per gram of protein) against the FAO/WHO adult requirement pattern. Note: AAS is a chemical score and does not adjust for raw plant digestibility (DIAAS).",
+                    benchmark = "≥ 100% complete",
+                    guidance = eaaGuidance,
+                    source = "FAO/WHO/UNU Expert Consultation (2013)"
+                )
+            )
         }
 
-        // 2. Single-Food Protein Density (only on Food Detail when kcal & protein are meaningful)
+        // 2. Single-Food Protein Density
         if (!isWholeDay && kcal >= 20.0 && totalProt >= 2.0) {
             val protPer100Kcal = (totalProt / kcal) * 100.0
             val protKcalPct = ((totalProt * 4.0) / kcal * 100.0).roundToInt().coerceIn(1, 100)
             val pPer100Str = String.format(Locale.US, "%.1f", protPer100Kcal)
-            val (pdSub, pdTone) = when {
-                protKcalPct >= 30 -> "High (${pPer100Str}g / 100 kcal)" to RatioTone.GOOD
-                protKcalPct >= 15 -> "Solid (${pPer100Str}g / 100 kcal)" to RatioTone.NEUTRAL
-                else -> "Light (${pPer100Str}g / 100 kcal)" to RatioTone.NEUTRAL
+            val (pdSub, pdTone, pdGuidance) = when {
+                protKcalPct >= 30 -> Triple(
+                    "High (${pPer100Str}g / 100 kcal)",
+                    RatioTone.GOOD,
+                    "Efficient protein anchor — helps you hit daily protein targets without pushing total calories up."
+                )
+                protKcalPct >= 15 -> Triple(
+                    "Solid (${pPer100Str}g / 100 kcal)",
+                    RatioTone.NEUTRAL,
+                    "Meaningful protein contributor alongside its carbs or fats. Works well as part of a balanced meal."
+                )
+                else -> Triple(
+                    "Light (${pPer100Str}g / 100 kcal)",
+                    RatioTone.NEUTRAL,
+                    "Primarily an energy source (carbs or fat). Pair with a dedicated protein food if building a high-protein meal."
+                )
             }
             ratios.add(
                 RatioCardData(
@@ -1624,21 +1658,40 @@ object IfctMath {
                     value = "$protKcalPct% kcal",
                     subtitle = pdSub,
                     tone = pdTone,
-                    detail = "Share of this food's calories from protein ($pPer100Str g per 100 kcal). 25–30%+ is high protein density."
+                    detail = "Measures the share of this food's calories coming from protein ($pPer100Str g protein per 100 kcal). Higher density makes meeting daily protein easier within a calorie budget.",
+                    benchmark = "≥ 25% kcal (≥ 6g / 100 kcal)",
+                    guidance = pdGuidance,
+                    source = "Clinical Dietetics / Sports Nutrition Reference"
                 )
             )
         }
 
-        // 3. Carb : Fiber Ratio (AHA whole-food quality benchmark)
+        // 3. Carb : Fiber Ratio (Mozaffarian / AHA whole-food benchmark)
         val minCarbForRatio = if (isWholeDay) 15.0 else 5.0
         if (totalCarb >= minCarbForRatio) {
             if (fiber > 0.1) {
                 val cfRatio = totalCarb / fiber
-                val (cfSub, cfTone) = when {
-                    cfRatio <= 5.0 -> "Fiber-rich" to RatioTone.GOOD
-                    cfRatio <= 10.0 -> "Whole-food range" to RatioTone.GOOD
-                    cfRatio <= 15.0 -> "Moderate fiber" to RatioTone.NEUTRAL
-                    else -> "Low fiber" to RatioTone.WARN
+                val (cfSub, cfTone, cfGuidance) = when {
+                    cfRatio <= 5.0 -> Triple(
+                        "Fiber-rich",
+                        RatioTone.GOOD,
+                        "Very high fiber per gram of carbohydrate — supports slower glycemic response, satiety, and gut microbiome diversity."
+                    )
+                    cfRatio <= 10.0 -> Triple(
+                        "Whole-food range",
+                        RatioTone.GOOD,
+                        "Meets the American Heart Association ≤10:1 whole-grain criterion for minimally processed carbohydrate foods."
+                    )
+                    cfRatio <= 15.0 -> Triple(
+                        "Moderate fiber",
+                        RatioTone.NEUTRAL,
+                        "Moderate fiber density. Pairing with vegetables, legumes, or seeds helps slow glucose absorption."
+                    )
+                    else -> Triple(
+                        "Low fiber",
+                        RatioTone.WARN,
+                        "Mostly refined or low-fiber carbohydrate. Pair with fiber-rich vegetables, dal, or protein to blunt glucose spikes."
+                    )
                 }
                 ratios.add(
                     RatioCardData(
@@ -1646,7 +1699,10 @@ object IfctMath {
                         value = fmtRatio(cfRatio),
                         subtitle = cfSub,
                         tone = cfTone,
-                        detail = "Total carbs per gram of dietary fiber. Aim for ≤10:1 for whole foods (≤5:1 is very fiber-rich)."
+                        detail = "Divides total carbohydrates (available carbs + fiber) by dietary fiber. A lower ratio indicates less-refined carbohydrates with a gentler blood-sugar impact.",
+                        benchmark = "≤ 10 : 1 whole food (≤ 5 : 1 rich)",
+                        guidance = cfGuidance,
+                        source = "Mozaffarian et al. (2013) / American Heart Association"
                     )
                 )
             } else if (!isWholeDay && availCarb >= 10.0) {
@@ -1656,13 +1712,16 @@ object IfctMath {
                         value = "No fiber",
                         subtitle = "Refined carbs",
                         tone = RatioTone.WARN,
-                        detail = "Contains ${availCarb.roundToInt()} g available carbs with negligible dietary fiber."
+                        detail = "Supplies ${availCarb.roundToInt()} g of available carbohydrates with virtually no dietary fiber to slow digestion.",
+                        benchmark = "≤ 10 : 1 whole food",
+                        guidance = "Best paired with protein, healthy fat, or high-fiber vegetables — or swapped for a whole-grain alternative when not fueling a workout.",
+                        source = "Mozaffarian et al. (2013) / American Heart Association"
                     )
                 )
             }
         }
 
-        // 4. Live Miller Trivariate Absorbed Zinc + EFSA/WHO Phytate:Zinc Molar Ratio
+        // 4. Phytate : Zinc Molar Ratio & Miller Trivariate Absorbed Zinc
         val phyt = getVal("phytac")
         val zn = getVal("zn")
         if (phyt > 0.0 && zn > 0.0) {
@@ -1671,10 +1730,13 @@ object IfctMath {
             val tazMg = computeAbsorbedZincMg(zn, phyt)
             val znMg = zn * 1000.0
             val absPct = if (znMg > 0.0) ((tazMg / znMg) * 100.0).roundToInt().coerceIn(1, 99) else 0
-            val pzTone = when {
-                phyZnMolar < IfctConstants.activeRules.phyZnModerate -> RatioTone.GOOD
-                phyZnMolar <= IfctConstants.activeRules.phyZnLow -> RatioTone.NEUTRAL
-                else -> RatioTone.WARN
+            val (pzTone, pzGuidance) = when {
+                phyZnMolar < IfctConstants.activeRules.phyZnModerate -> RatioTone.GOOD to
+                    "Low phytate interference — your body can absorb a high fraction of this zinc."
+                phyZnMolar <= IfctConstants.activeRules.phyZnLow -> RatioTone.NEUTRAL to
+                    "Moderate phytate binding (~30% fractional uptake). Normal for mixed plant diets; soaking or fermenting grains/legumes improves uptake further."
+                else -> RatioTone.WARN to
+                    "High phytate binds zinc in the gut (~15% uptake). Soaking, sprouting, fermenting (idli/dosa/sourdough), or including animal protein noticeably raises zinc absorption."
             }
             val pzNote = if (znMg >= 0.5) {
                 "~${String.format(Locale.US, "%.1f", tazMg)} mg absorbed ($absPct%)"
@@ -1689,7 +1751,10 @@ object IfctMath {
                     value = pzVal,
                     subtitle = pzNote,
                     tone = pzTone,
-                    detail = "EFSA/IZiNCG phytate-to-zinc molar ratio. <5:1 = high absorption, 5–15:1 = moderate, >15:1 = low. Soaking, sprouting, or fermenting lowers phytate."
+                    detail = "Phytic acid in whole grains, legumes, and seeds binds zinc into insoluble complexes. Absorbed zinc is estimated using the Miller/Hambidge trivariate saturation model.",
+                    benchmark = "< 5 : 1 high, 5–15 : 1 moderate",
+                    guidance = pzGuidance,
+                    source = "EFSA (2014) / IZiNCG / Miller et al. (2007)"
                 )
             )
         }
@@ -1701,34 +1766,57 @@ object IfctMath {
         val showEpaDha = if (isWholeDay) (epaDhaMg >= 1.0 || o3 > 0.0) else (epaDhaMg >= 10.0)
         if (showEpaDha) {
             val edVal = if (epaDhaMg >= 1.0) "${String.format(Locale.US, "%,d", epaDhaMg.roundToInt())} mg" else "0 mg"
-            val (edNote, edTone, edDetail) = when {
+            val (edNote, edTone, edGuidance) = when {
                 epaDhaMg >= 250.0 -> Triple(
                     "Direct ω-3 met",
                     RatioTone.GOOD,
-                    "Meets the ICMR-NIN / WHO daily target of ≥250 mg preformed marine omega-3 (EPA + DHA)."
+                    "Meets the established ≥250 mg/day preformed EPA + DHA recommendation for cardiovascular and brain health."
                 )
                 epaDhaMg >= 1.0 -> Triple(
                     "Target ≥250 mg",
                     RatioTone.NEUTRAL,
-                    "Provides direct EPA + DHA. Daily ICMR-NIN / WHO target is ≥250 mg/day."
+                    "Contributes preformed marine omega-3. Two servings of oily fish per week (or a daily fish/microalgae oil supplement) easily averages ≥250 mg/day."
                 )
                 else -> Triple(
                     "Plant ALA only",
                     RatioTone.WARN,
-                    "No preformed EPA/DHA logged today; plant ALA converts to EPA/DHA at low efficiency (~1–8%)."
+                    "Today's omega-3 came only from plant ALA (flax, chia, walnuts, soy). If you don't eat oily fish 2×/week, consider a microalgae DHA/EPA supplement."
                 )
             }
-            ratios.add(RatioCardData("Direct EPA + DHA", edVal, edNote, edTone, edDetail))
+            ratios.add(
+                RatioCardData(
+                    label = "Direct EPA + DHA",
+                    value = edVal,
+                    subtitle = edNote,
+                    tone = edTone,
+                    detail = "Preformed long-chain omega-3 fatty acids used directly by the heart, retina, and brain. Human conversion of plant ALA to EPA (~5–8%) and DHA (<1–4%) is limited.",
+                    benchmark = "≥ 250 mg / day",
+                    guidance = edGuidance,
+                    source = "FAO/WHO (2010) / EFSA (2010) / ICMR-NIN (2024)"
+                )
+            )
         }
 
-        // 6. Omega-6 : Omega-3 — on single foods only if meaningful PUFA (>= 1 g) is present
+        // 6. Omega-6 : Omega-3 Ratio
         val pufaMeaningful = isWholeDay || (o6 + o3) >= 1.0
         if (pufaMeaningful && o3 > 0.0 && o6 > 0.0) {
             val ratio = o6 / o3
-            val (oNote, oTone) = when {
-                ratio <= 4.0 -> "Optimal" to RatioTone.GOOD
-                ratio <= 10.0 -> "Moderate" to RatioTone.NEUTRAL
-                else -> "High ω-6" to RatioTone.WARN
+            val (oNote, oTone, oGuidance) = when {
+                ratio <= 4.0 -> Triple(
+                    "Optimal",
+                    RatioTone.GOOD,
+                    "Strong omega-3 balance that supports efficient ALA conversion without excess competition from omega-6."
+                )
+                ratio <= 10.0 -> Triple(
+                    "Moderate",
+                    RatioTone.NEUTRAL,
+                    "Within the ICMR-NIN recommended 5:1–10:1 window. Adding flaxseed, chia, walnuts, mustard oil, or fatty fish pulls it closer to ≤4:1."
+                )
+                else -> Triple(
+                    "High ω-6",
+                    RatioTone.WARN,
+                    "Omega-6 is far higher than omega-3 here. Focus on boosting omega-3 intake (flax, chia, walnuts, oily fish) and moderating refined seed oils like sunflower or corn oil."
+                )
             }
             ratios.add(
                 RatioCardData(
@@ -1736,7 +1824,10 @@ object IfctMath {
                     value = fmtRatio(ratio),
                     subtitle = oNote,
                     tone = oTone,
-                    detail = "Balance of omega-6 to omega-3 fatty acids. Aim for ≤4:1 across your full day; ≤10:1 is moderate."
+                    detail = "Omega-6 (linoleic acid) and omega-3 (ALA) compete for the same delta-6 desaturase enzyme. Rather than eliminating omega-6, the clinical goal is keeping enough omega-3 in the overall diet.",
+                    benchmark = "≤ 4 : 1 optimal (5–10 : 1 acceptable)",
+                    guidance = oGuidance,
+                    source = "ICMR-NIN (2024) / Simopoulos / AHA"
                 )
             )
         } else if (pufaMeaningful && o3 >= 0.1) {
@@ -1744,22 +1835,37 @@ object IfctMath {
                 RatioCardData(
                     label = "Omega-6 : Omega-3",
                     value = "ω-3 Rich",
-                    subtitle = "Anti-inflammatory",
+                    subtitle = "High ω-3 share",
                     tone = RatioTone.GOOD,
-                    detail = "Provides omega-3 fatty acids with minimal omega-6."
+                    detail = "Provides omega-3 fatty acids with minimal competing omega-6.",
+                    benchmark = "≤ 4 : 1 optimal",
+                    guidance = "Helps balance omega-6 from other meals across the day.",
+                    source = "ICMR-NIN (2024) / FAO/WHO"
                 )
             )
         }
 
-        // 7. Potassium : Sodium — on single foods only if K or Na >= 200 mg (0.20 g)
+        // 7. Potassium : Sodium Ratio
         val k = getVal("k"); val na = getVal("na")
         val kNaMeaningful = isWholeDay || k >= 0.20 || na >= 0.20
         if (kNaMeaningful && k > 0.0 && na > 0.0) {
             val ratio = k / na
-            val (kNote, kTone) = when {
-                ratio >= 2.0 -> "Heart-friendly" to RatioTone.GOOD
-                ratio >= 1.0 -> "Target ≥2:1" to RatioTone.NEUTRAL
-                else -> "Sodium-heavy" to RatioTone.WARN
+            val (kNote, kTone, kGuidance) = when {
+                ratio >= 2.0 -> Triple(
+                    "Heart-friendly",
+                    RatioTone.GOOD,
+                    "Meets the cardiovascular target — high potassium relative to sodium supports healthy blood pressure and vascular function."
+                )
+                ratio >= 1.0 -> Triple(
+                    "Target ≥2:1",
+                    RatioTone.NEUTRAL,
+                    "Close to 1:1. Adding potassium-rich whole foods (dal, spinach, banana, potato, curd) or trimming extra salt moves it above 2:1."
+                )
+                else -> Triple(
+                    "Sodium-heavy",
+                    RatioTone.WARN,
+                    "Sodium outweighs potassium here. Balance the rest of the day with potassium-rich vegetables, legumes, and fruits — and watch added table salt."
+                )
             }
             ratios.add(
                 RatioCardData(
@@ -1767,7 +1873,10 @@ object IfctMath {
                     value = fmtRatio(ratio),
                     subtitle = kNote,
                     tone = kTone,
-                    detail = "Potassium helps offset sodium's effect on blood pressure. WHO/cardiovascular target is ≥2:1 across the day."
+                    detail = "Potassium relaxes blood vessel walls and promotes urinary sodium excretion. Epidemiological studies show the K:Na ratio predicts blood pressure risk even more strongly than sodium alone.",
+                    benchmark = "≥ 2 : 1 by weight (WHO ≈ 1.75 : 1)",
+                    guidance = kGuidance,
+                    source = "WHO Sodium & Potassium Guidelines (2012)"
                 )
             )
         } else if (kNaMeaningful && k >= 0.20 && na <= 0.0) {
@@ -1777,20 +1886,35 @@ object IfctMath {
                     value = "No Na",
                     subtitle = "Heart-friendly",
                     tone = RatioTone.GOOD,
-                    detail = "Rich in potassium with virtually no sodium."
+                    detail = "Supplies meaningful potassium with negligible intrinsic sodium.",
+                    benchmark = "≥ 2 : 1 by weight",
+                    guidance = "Helps offset higher-sodium items eaten elsewhere in the day (keep in mind table salt added during cooking).",
+                    source = "WHO Sodium & Potassium Guidelines (2012)"
                 )
             )
         }
 
-        // 8. Whole-Day Mineral Balance Ratios (Calcium : Magnesium & Zinc : Copper) — Full Day only
+        // 8. Whole-Day Mineral Balance Ratios (Full Day only)
         if (isWholeDay) {
             val ca = getVal("ca"); val mg = getVal("mg")
             if (ca > 0.0 && mg > 0.0) {
                 val ratio = ca / mg
-                val (cNote, cTone) = when {
-                    ratio in 1.0..2.5 -> "Balanced" to RatioTone.GOOD
-                    ratio > 2.5 -> "Ca-heavy" to RatioTone.NEUTRAL
-                    else -> "Mg-heavy" to RatioTone.NEUTRAL
+                val (cNote, cTone, cGuidance) = when {
+                    ratio in 1.5..2.5 -> Triple(
+                        "Balanced",
+                        RatioTone.GOOD,
+                        "Right in the sweet spot matching adult calcium and magnesium RDAs across the day."
+                    )
+                    ratio > 2.5 -> Triple(
+                        "Ca-heavy",
+                        RatioTone.NEUTRAL,
+                        "Calcium is proportionally higher than magnesium today. Check if your magnesium RDA is met — pumpkin seeds, almonds, spinach, and whole grains boost magnesium."
+                    )
+                    else -> Triple(
+                        "Mg-heavy",
+                        RatioTone.NEUTRAL,
+                        "Common on whole-plant diets with low dairy. Only worth adjusting if your total calcium is below RDA (add dairy, ragi, sesame/til, or fortified tofu)."
+                    )
                 }
                 ratios.add(
                     RatioCardData(
@@ -1798,7 +1922,10 @@ object IfctMath {
                         value = fmtRatio(ratio),
                         subtitle = cNote,
                         tone = cTone,
-                        detail = "Whole-day calcium-to-magnesium balance. A healthy daily intake typically falls around 1:1 to 2.5:1."
+                        detail = "Calcium and magnesium work as physiological partners in muscle contraction, nerve signaling, and bone turnover. This ratio matters across a full day, not inside a single food.",
+                        benchmark = "1.5 : 1 to 2.5 : 1 (whole day)",
+                        guidance = cGuidance,
+                        source = "NIH Office of Dietary Supplements / ICMR-NIN"
                     )
                 )
             }
@@ -1806,10 +1933,22 @@ object IfctMath {
             val cu = getVal("cu")
             if (zn > 0.0 && cu > 0.0) {
                 val ratio = zn / cu
-                val (zNote, zTone) = when {
-                    ratio in 8.0..15.0 -> "Ideal" to RatioTone.GOOD
-                    ratio > 15.0 -> "Zn-heavy" to RatioTone.WARN
-                    else -> "Cu-rich" to RatioTone.NEUTRAL
+                val (zNote, zTone, zGuidance) = when {
+                    ratio in 8.0..15.0 -> Triple(
+                        "Ideal",
+                        RatioTone.GOOD,
+                        "Well-balanced whole-day ratio — neither mineral is likely to crowd out the other's absorption."
+                    )
+                    ratio > 15.0 -> Triple(
+                        "Zn-heavy",
+                        RatioTone.WARN,
+                        "Zinc is high relative to copper today. Mainly a concern if taking zinc supplements (>40 mg/day chronically); whole-food sources like nuts, legumes, and seeds supply copper."
+                    )
+                    else -> Triple(
+                        "Cu-rich",
+                        RatioTone.NEUTRAL,
+                        "Normal on legume-, nut-, and whole-grain-rich diets. Simply ensure your total daily zinc intake meets your RDA."
+                    )
                 }
                 ratios.add(
                     RatioCardData(
@@ -1817,7 +1956,10 @@ object IfctMath {
                         value = fmtRatio(ratio),
                         subtitle = zNote,
                         tone = zTone,
-                        detail = "Zinc and copper compete for absorption. Ideal whole-day balance is roughly 8:1 to 15:1."
+                        detail = "High zinc intake stimulates intestinal metallothionein, which binds copper and can reduce its absorption over time. Evaluated across whole-day totals rather than single foods.",
+                        benchmark = "8 : 1 to 15 : 1 (whole day)",
+                        guidance = zGuidance,
+                        source = "NIH Office of Dietary Supplements / EFSA"
                     )
                 )
             }

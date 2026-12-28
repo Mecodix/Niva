@@ -1374,8 +1374,10 @@ private fun FoodInsightsGrid(
     horizontalPadding: Dp = 20.dp
 ) {
     val p = LocalNivaPalette.current
+    val haptic = LocalHapticFeedback.current
     if (ratios.isEmpty()) return
-    var selectedLabel by remember(ratios) { mutableStateOf<String?>(null) }
+    var activeInsight by remember(ratios) { mutableStateOf<RatioCardData?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1398,24 +1400,22 @@ private fun FoodInsightsGrid(
             )
             if (ratios.any { it.detail.isNotEmpty() }) {
                 Text(
-                    text = if (selectedLabel != null) "Tap to close" else "Tap for details",
+                    text = "Tap any metric",
                     fontFamily = NivaFonts.Manrope,
                     fontWeight = FontWeight.Medium,
                     fontSize = 11.sp,
-                    color = p.inkDim.copy(alpha = 0.7f)
+                    color = p.inkDim.copy(alpha = 0.65f)
                 )
             }
         }
         Spacer(Modifier.height(12.dp))
         val rows = ratios.chunked(2)
         rows.forEachIndexed { rowIdx, pair ->
-            val selectedInRow = pair.firstOrNull { it.label == selectedLabel && it.detail.isNotEmpty() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
                 pair.forEachIndexed { colIdx, r ->
-                    val isSelected = selectedLabel == r.label && r.detail.isNotEmpty()
                     val subColor = when (r.tone) {
                         RatioTone.GOOD -> p.good
                         RatioTone.WARN -> p.warn
@@ -1424,31 +1424,46 @@ private fun FoodInsightsGrid(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .then(
                                 if (r.detail.isNotEmpty()) {
                                     Modifier.clickable {
-                                        selectedLabel = if (selectedLabel == r.label) null else r.label
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        activeInsight = r
                                     }
                                 } else Modifier
                             )
                             .padding(
                                 start = if (colIdx == 1) 14.dp else 0.dp,
                                 end = if (colIdx == 0 && pair.size == 2) 14.dp else 0.dp,
-                                top = 2.dp,
-                                bottom = 2.dp
+                                top = 3.dp,
+                                bottom = 3.dp
                             )
                     ) {
-                        Text(
-                            text = r.label.uppercase(Locale.US),
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.5.sp,
-                            letterSpacing = 0.7.sp,
-                            color = if (isSelected) p.acc else p.inkDim,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = r.label.uppercase(Locale.US),
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.5.sp,
+                                letterSpacing = 0.7.sp,
+                                color = p.inkDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (r.detail.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = p.inkDim.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = r.value,
@@ -1487,32 +1502,6 @@ private fun FoodInsightsGrid(
                     Spacer(Modifier.weight(1f))
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = selectedInRow != null,
-                enter = fadeIn(tween(150)) + expandVertically(tween(180, easing = NivaEasing)),
-                exit = fadeOut(tween(100)) + shrinkVertically(tween(140, easing = FastOutSlowInEasing))
-            ) {
-                if (selectedInRow != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(p.tonal1.copy(alpha = 0.75f))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text(
-                            text = selectedInRow.detail,
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.5.sp,
-                            color = p.inkSub
-                        )
-                    }
-                }
-            }
             if (rowIdx < rows.lastIndex) {
                 Spacer(Modifier.height(14.dp))
                 HorizontalDivider(thickness = 0.6.dp, color = p.sep.copy(alpha = 0.6f))
@@ -1520,6 +1509,14 @@ private fun FoodInsightsGrid(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    activeInsight?.let { insight ->
+        NutrientInsightDetailSheet(
+            insight = insight,
+            scopeLabel = "FOOD QUALITY",
+            onDismiss = { activeInsight = null }
+        )
     }
 }
 
@@ -1661,36 +1658,40 @@ fun SubRouteHeader(
 @Composable
 fun RatioHorizontalStrip(ratios: List<RatioCardData>, horizontalPadding: Dp = 0.dp) {
     val p = LocalNivaPalette.current
+    val haptic = LocalHapticFeedback.current
     if (ratios.isEmpty()) return
-    var selectedLabel by remember(ratios) { mutableStateOf<String?>(null) }
-    val selectedRatio = ratios.firstOrNull { it.label == selectedLabel && it.detail.isNotEmpty() }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding + 16.dp, top = 16.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                itemsIndexed(ratios, key = { _, r -> r.label }) { idx, r ->
-                    val isSelected = selectedLabel == r.label && r.detail.isNotEmpty()
-                    val subColor = when (r.tone) {
-                        RatioTone.GOOD -> p.good
-                        RatioTone.WARN -> p.warn
-                        RatioTone.NEUTRAL -> p.inkSub
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(
-                            modifier = Modifier
-                                .widthIn(min = 124.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .then(
-                                    if (r.detail.isNotEmpty()) {
-                                        Modifier.clickable {
-                                            selectedLabel = if (selectedLabel == r.label) null else r.label
-                                        }
-                                    } else Modifier
-                                )
-                                .padding(end = if (idx < ratios.lastIndex) 16.dp else 0.dp, top = 2.dp, bottom = 2.dp)
+    var activeInsight by remember(ratios) { mutableStateOf<RatioCardData?>(null) }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding + 16.dp, top = 16.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            itemsIndexed(ratios, key = { _, r -> r.label }) { idx, r ->
+                val subColor = when (r.tone) {
+                    RatioTone.GOOD -> p.good
+                    RatioTone.WARN -> p.warn
+                    RatioTone.NEUTRAL -> p.inkSub
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(min = 124.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (r.detail.isNotEmpty()) {
+                                    Modifier.clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        activeInsight = r
+                                    }
+                                } else Modifier
+                            )
+                            .padding(end = if (idx < ratios.lastIndex) 16.dp else 0.dp, top = 3.dp, bottom = 3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = r.label.uppercase(Locale.US),
@@ -1698,78 +1699,282 @@ fun RatioHorizontalStrip(ratios: List<RatioCardData>, horizontalPadding: Dp = 0.
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 letterSpacing = 0.6.sp,
-                                color = if (isSelected) p.acc else p.inkDim,
+                                color = p.inkDim,
                                 maxLines = 1,
                                 softWrap = false
                             )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = r.value,
-                                style = TextStyle(
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 16.sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = p.ink
-                                ),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = r.subtitle,
+                            if (r.detail.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = p.inkDim.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = r.value,
+                            style = TextStyle(
                                 fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                color = subColor,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        if (idx < ratios.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 16.dp)
-                                    .width(0.75.dp)
-                                    .height(38.dp)
-                                    .background(p.sep)
-                            )
-                        }
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp,
+                                fontFeatureSettings = "tnum",
+                                color = p.ink
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = r.subtitle,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            color = subColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    if (idx < ratios.lastIndex) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 16.dp)
+                                .width(0.75.dp)
+                                .height(38.dp)
+                                .background(p.sep)
+                        )
                     }
                 }
             }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(28.dp)
+                .height(78.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+        )
+    }
+
+    activeInsight?.let { insight ->
+        NutrientInsightDetailSheet(
+            insight = insight,
+            scopeLabel = "WHOLE-DAY BALANCE",
+            onDismiss = { activeInsight = null }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NutrientInsightDetailSheet(
+    insight: RatioCardData,
+    scopeLabel: String,
+    onDismiss: () -> Unit
+) {
+    val p = LocalNivaPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val toneColor = when (insight.tone) {
+        RatioTone.GOOD -> p.good
+        RatioTone.WARN -> p.warn
+        RatioTone.NEUTRAL -> p.inkSub
+    }
+    val pillBg = when (insight.tone) {
+        RatioTone.GOOD -> p.good.copy(alpha = 0.14f)
+        RatioTone.WARN -> p.warn.copy(alpha = 0.14f)
+        RatioTone.NEUTRAL -> p.tonal2
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        contentColor = p.ink,
+        scrimColor = Color.Black.copy(alpha = 0.62f),
+        shape = RoundedCornerShape(0.dp),
+        dragHandle = null,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(p.tonal1)
+                .border(1.dp, p.hairline, RoundedCornerShape(28.dp))
+                .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 22.dp)
+        ) {
+            // Drag pill
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(28.dp)
-                    .height(78.dp)
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, p.bg)))
+                    .align(Alignment.CenterHorizontally)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(p.inkDim.copy(alpha = 0.28f))
             )
-        }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = selectedRatio != null,
-            enter = fadeIn(tween(150)) + expandVertically(tween(180, easing = NivaEasing)),
-            exit = fadeOut(tween(100)) + shrinkVertically(tween(140, easing = FastOutSlowInEasing))
-        ) {
-            if (selectedRatio != null) {
+            Spacer(Modifier.height(14.dp))
+
+            // Eyebrow + Done
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = scopeLabel,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.2.sp,
+                    color = p.inkDim
+                )
+                Text(
+                    text = "Done",
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = p.acc,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            // Editorial Title
+            Text(
+                text = insight.label,
+                fontFamily = NivaFonts.Signature,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 23.sp,
+                lineHeight = 28.sp,
+                color = p.ink
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            // Live Reading + Semantic Status Pill
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = insight.value,
+                    style = TextStyle(
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp,
+                        letterSpacing = (-0.6).sp,
+                        fontFeatureSettings = "tnum",
+                        color = p.ink
+                    )
+                )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = horizontalPadding)
-                        .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(p.tonal1.copy(alpha = 0.75f))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(pillBg)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = selectedRatio.detail,
+                        text = insight.subtitle,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.5.sp,
-                        color = p.inkSub
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = toneColor,
+                        maxLines = 1
                     )
                 }
+            }
+
+            if (insight.benchmark.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = p.sep)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ESTABLISHED TARGET",
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.5.sp,
+                        letterSpacing = 0.9.sp,
+                        color = p.inkDim
+                    )
+                    Text(
+                        text = insight.benchmark,
+                        style = TextStyle(
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            fontFeatureSettings = "tnum",
+                            color = p.ink
+                        )
+                    )
+                }
+            }
+
+            if (insight.detail.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = p.sep)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "WHY IT MATTERS",
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.9.sp,
+                    color = p.inkDim
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = insight.detail,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = p.inkSub
+                )
+            }
+
+            if (insight.guidance.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "PRACTICAL TAKEAWAY",
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.9.sp,
+                    color = p.inkDim
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = insight.guidance,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = p.ink
+                )
+            }
+
+            if (insight.source.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(thickness = 0.6.dp, color = p.sep.copy(alpha = 0.7f))
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Reference: ${insight.source}",
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 11.5.sp,
+                    color = p.inkDim
+                )
             }
         }
     }
