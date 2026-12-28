@@ -275,7 +275,8 @@ class IfctRepository(private val context: Context) {
                 proteinTier = o.optString("proteinTier", "active"),
                 paceKgPerWeek = o.optDouble("paceKgPerWeek", 0.25).coerceIn(0.15, 0.8),
                 customKcal = if (o.has("customKcal") && !o.isNull("customKcal")) o.optInt("customKcal") else null,
-                customProteinG = if (o.has("customProteinG") && !o.isNull("customProteinG")) o.optInt("customProteinG") else null
+                customProteinG = if (o.has("customProteinG") && !o.isNull("customProteinG")) o.optInt("customProteinG") else null,
+                bodyFatPct = if (o.has("bodyFatPct") && !o.isNull("bodyFatPct")) o.optDouble("bodyFatPct").takeIf { it.isFinite() && it in 4.0..60.0 } else null
             )
         } catch (_: Exception) {
             UserBodyProfile()
@@ -295,6 +296,7 @@ class IfctRepository(private val context: Context) {
             .put("paceKgPerWeek", bp.paceKgPerWeek)
         if (bp.customKcal != null) o.put("customKcal", bp.customKcal) else o.put("customKcal", JSONObject.NULL)
         if (bp.customProteinG != null) o.put("customProteinG", bp.customProteinG) else o.put("customProteinG", JSONObject.NULL)
+        if (bp.bodyFatPct != null) o.put("bodyFatPct", bp.bodyFatPct) else o.put("bodyFatPct", JSONObject.NULL)
         prefs.edit().putString("body_profile_v4", o.toString()).apply()
     }
 
@@ -474,6 +476,12 @@ class IfctRepository(private val context: Context) {
             out.put("customProteinG", o.optInt("customProteinG").coerceIn(35, 300))
         } else {
             out.put("customProteinG", JSONObject.NULL)
+        }
+        if (o.has("bodyFatPct") && !o.isNull("bodyFatPct")) {
+            val bf = o.optDouble("bodyFatPct")
+            if (bf.isFinite() && bf in 4.0..60.0) out.put("bodyFatPct", bf) else out.put("bodyFatPct", JSONObject.NULL)
+        } else {
+            out.put("bodyFatPct", JSONObject.NULL)
         }
         return out
     }

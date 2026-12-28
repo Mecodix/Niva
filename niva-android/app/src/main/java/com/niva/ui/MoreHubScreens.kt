@@ -2489,6 +2489,10 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
         val s = if (bp.weightKg % 1.0 == 0.0) bp.weightKg.toInt().toString() else String.format(Locale.US, "%.1f", bp.weightKg)
         mutableStateOf(s)
     }
+    var bodyFatText by remember {
+        val s = bp.bodyFatPct?.let { if (it % 1.0 == 0.0) it.toInt().toString() else String.format(Locale.US, "%.1f", it) } ?: ""
+        mutableStateOf(s)
+    }
     var customKcalText by remember { mutableStateOf(bp.customKcal?.toString() ?: "") }
     var customProtText by remember { mutableStateOf(bp.customProteinG?.toString() ?: "") }
 
@@ -2497,6 +2501,9 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
         if (bp.heightCm != heightText.toIntOrNull()) heightText = bp.heightCm.toString()
         if (bp.weightKg != weightText.toDoubleOrNull()) {
             weightText = if (bp.weightKg % 1.0 == 0.0) bp.weightKg.toInt().toString() else String.format(Locale.US, "%.1f", bp.weightKg)
+        }
+        if (bp.bodyFatPct != null && bp.bodyFatPct != bodyFatText.toDoubleOrNull()) {
+            bodyFatText = if (bp.bodyFatPct % 1.0 == 0.0) bp.bodyFatPct.toInt().toString() else String.format(Locale.US, "%.1f", bp.bodyFatPct)
         }
         if (bp.customKcal != null && bp.customKcal != customKcalText.toIntOrNull()) {
             customKcalText = bp.customKcal.toString()
@@ -2693,7 +2700,34 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                             }
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Fiber target ${targets.fiberG.roundToInt()}g / day",
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = p.inkDim
+                                )
+                            )
+                            if (bp.usePersonal) {
+                                Text(
+                                    text = if (targets.usedKatchMcArdle) "Katch-McArdle BMR" else "Mifflin-St Jeor BMR",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp,
+                                    color = if (targets.usedKatchMcArdle) p.acc else p.inkDim.copy(alpha = 0.75f)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
                         HorizontalDivider(thickness = 0.75.dp, color = p.sep)
                         Spacer(Modifier.height(18.dp))
 
@@ -2774,16 +2808,47 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 )
                             }
 
+                            // Optional Body Fat % (unlocks Katch-McArdle BMR & lean-calibrated protein)
+                            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                CompactNumPill(
+                                    label = "Body Fat % (Optional)",
+                                    value = bodyFatText,
+                                    placeholder = "Auto",
+                                    unit = "%",
+                                    onChange = { raw ->
+                                        val f = sanitizeDecimalInput(raw).take(4)
+                                        bodyFatText = f
+                                        vm.updateBodyProfile {
+                                            it.copy(bodyFatPct = f.toDoubleOrNull()?.takeIf { v -> v in 4.0..60.0 })
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                val bfHint = if (bp.bodyFatPct != null) {
+                                    val lbm = bp.weightKg * (1.0 - bp.bodyFatPct / 100.0)
+                                    "Using Katch-McArdle BMR (${String.format(Locale.US, "%.1f", lbm)} kg lean mass)"
+                                } else {
+                                    "Leave blank for Mifflin-St Jeor, or enter BF% for Katch-McArdle"
+                                }
+                                Text(
+                                    text = bfHint,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 11.5.sp,
+                                    color = if (bp.bodyFatPct != null) p.acc else p.inkDim,
+                                    modifier = Modifier.padding(start = 14.dp)
+                                )
+                            }
+
                             // Activity Level (drives TDEE directly)
                             run {
                                 val activities = listOf(
-                                    Triple("sedentary", "Sedentary", "Desk job, minimal exercise"),
-                                    Triple("light", "Light", "1–3 workouts / week"),
-                                    Triple("moderate", "Moderate", "3–5 workouts / week"),
-                                    Triple("active", "Active", "6–7 hard sessions / week"),
+                                    Triple("sedentary", "Sedentary", "Desk job, <4k steps / day"),
+                                    Triple("light", "Light", "1–3 workouts / wk or 5–7k steps"),
+                                    Triple("moderate", "Moderate", "3–5 workouts / wk or 8–10k steps"),
+                                    Triple("active", "Active", "6–7 hard sessions / wk"),
                                     Triple("very_active", "Very Active", "Physical job + daily training")
                                 )
-                                val pals = listOf("1.40×", "1.55×", "1.72×", "1.90×", "2.10×")
+                                val pals = listOf("1.20×", "1.38×", "1.55×", "1.73×", "1.90×")
                                 val curIdx = activities.indexOfFirst { it.first == bp.activity }.let { if (it >= 0) it else 2 }
                                 var actMenuOpen by remember { mutableStateOf(false) }
                                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2981,10 +3046,19 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         vm.updateBodyProfile { it.copy(proteinTier = protTiers[idx].first) }
                                     }
                                 )
+                                val protNotes = buildList {
+                                    add(protTiers[ptIdx].third)
+                                    if (targets.deficitProteinBoostApplied) add("+0.2 g/kg deficit lean-mass protection active")
+                                    if (targets.usedAdjustedWeight && bp.customProteinG == null) {
+                                        add("Scaled to adjusted weight (${String.format(Locale.US, "%.1f", targets.weightKg)} kg)")
+                                    }
+                                }
                                 Text(
-                                    text = protTiers[ptIdx].third,
+                                    text = protNotes.joinToString("
+"),
                                     fontFamily = NivaFonts.Manrope,
                                     fontSize = 12.sp,
+                                    lineHeight = 16.5.sp,
                                     color = p.inkDim,
                                     modifier = Modifier.padding(start = 14.dp)
                                 )

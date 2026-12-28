@@ -163,7 +163,8 @@ data class UserBodyProfile(
     val proteinTier: String = "active",
     val paceKgPerWeek: Double = 0.25,// "baseline" | "active" | "muscle" | "cut"
     val customKcal: Int? = null,
-    val customProteinG: Int? = null
+    val customProteinG: Int? = null,
+    val bodyFatPct: Double? = null
 )
 
 @Immutable
@@ -179,6 +180,8 @@ data class ResolvedTargets(
     val bmi: Double,
     val proteinPerKgUsed: Double,
     val usedAdjustedWeight: Boolean,
+    val usedKatchMcArdle: Boolean = false,
+    val deficitProteinBoostApplied: Boolean = false,
     val baseProfileKey: String,
     val summaryLabel: String
 )
@@ -1244,17 +1247,24 @@ object IfctMath {
         val h = body.heightCm.coerceIn(120, 230)
         val age = body.age.coerceIn(15, 90)
         val isFem = body.sex == "female"
+        val validBf = body.bodyFatPct?.takeIf { it.isFinite() && it in 4.0..60.0 }
 
-        val baseBmr = 10.0 * w + 6.25 * h - 5.0 * age + (if (isFem) -161.0 else 5.0)
+        // Katch-McArdle when Body Fat % is supplied; Mifflin-St Jeor otherwise
+        val lbmKg = validBf?.let { w * (1.0 - it / 100.0) }
+        val baseBmr = if (lbmKg != null) {
+            370.0 + 21.6 * lbmKg
+        } else {
+            10.0 * w + 6.25 * h - 5.0 * age + (if (isFem) -161.0 else 5.0)
+        }
         val bmr = baseBmr.roundToInt().coerceAtLeast(1000)
 
-        // FAO/WHO/UNU (2004) & ICMR-NIN (2020) Doubly-Labeled-Water validated PALs
+        // Calibrated Mifflin-St Jeor / Katch-McArdle activity multipliers (avoids +200-350 kcal sedentary inflation)
         val pal = when (body.activity) {
-            "sedentary" -> 1.40
-            "light" -> 1.55
-            "moderate" -> 1.72
-            "active" -> 1.90
-            "very_active" -> 2.10
+            "sedentary" -> 1.20
+            "light" -> 1.375
+            "moderate" -> 1.55
+            "active" -> 1.725
+            "very_active" -> 1.90
             else -> 1.55
         }
         val tdee = (baseBmr * pal).roundToInt()
@@ -1281,12 +1291,25 @@ object IfctMath {
 
         val hMeters = h / 100.0
         val bmi = w / (hMeters * hMeters)
-        // NEMO / ASPEN Nutritional Adjusted Body Weight starting at BMI >= 25 (protects overweight/South Asian scaling)
-        val useAdj = bmi >= 25.0
-        val refW = if (useAdj) {
-            val w25 = 25.0 * hMeters * hMeters
-            w25 + 0.25 * (w - w25)
-        } else w
+        // Lean-calibrated reference weight when BF% is high; otherwise ASPEN Adjusted Body Weight at BMI >= 25
+        val refW: Double
+        val useAdj: Boolean
+        if (validBf != null && lbmKg != null) {
+            val highBf = (isFem && validBf > 32.0) || (!isFem && validBf > 25.0)
+            if (highBf) {
+                refW = (lbmKg / (if (isFem) 0.72 else 0.80)).coerceAtMost(w)
+                useAdj = refW < w - 0.5
+            } else {
+                refW = w
+                useAdj = false
+            }
+        } else {
+            useAdj = bmi >= 25.0
+            refW = if (useAdj) {
+                val w25 = 25.0 * hMeters * hMeters
+                w25 + 0.25 * (w - w25)
+            } else w
+        }
 
         val baseProtPerKg = when (body.proteinTier) {
             "baseline" -> IfctConstants.activeRules.proteinPerKg
@@ -1296,7 +1319,8 @@ object IfctMath {
             else -> 1.2
         }
         // Evidence-based +0.2 g/kg lean-mass protection during an energy deficit (Helms / Hector & Phillips)
-        val protPerKg = if (body.goal == "lose" && (body.proteinTier == "active" || body.proteinTier == "muscle")) {
+        val deficitBoost = body.goal == "lose" && (body.proteinTier == "active" || body.proteinTier == "muscle")
+        val protPerKg = if (deficitBoost) {
             (baseProtPerKg + 0.20).coerceAtMost(2.2)
         } else baseProtPerKg
         val finalProt = (body.customProteinG?.toDouble() ?: (refW * protPerKg)).coerceIn(35.0, 300.0)
@@ -1342,6 +1366,8 @@ object IfctMath {
             bmi = bmi,
             proteinPerKgUsed = protPerKg,
             usedAdjustedWeight = useAdj,
+            usedKatchMcArdle = lbmKg != null,
+            deficitProteinBoostApplied = deficitBoost && body.customProteinG == null,
             baseProfileKey = baseProfileKey,
             summaryLabel = summary
         )
@@ -1418,6 +1444,18 @@ object IfctMath {
         }
         if (target == null && meta?.rdaMale != null) {
             target = if (meta.rdaMale < 0.0) abs(meta.rdaMale) * t.weightKg else meta.rdaMale
+        }
+        // Evidence-based age-adjusted micronutrient RDAs when Personal profile is active
+        val bp = IfctConstants.activeBodyProfile
+        if (bp.usePersonal && target != null) {
+            val isFem = bp.sex == "female"
+            target = when (code) {
+                "fe" -> if (isFem && bp.age >= 51) 0.008 else target
+                "ca" -> if ((isFem && bp.age >= 51) || (!isFem && bp.age >= 71)) maxOf(target, 1.2) else target
+                "vitd" -> if (bp.age >= 71) maxOf(target, 0.000020) else target
+                "vitb6c" -> if (bp.age >= 51) maxOf(target, if (isFem) 0.0015 else 0.0017) else target
+                else -> target
+            }
         }
         // Vitamin A UL applies ONLY to preformed Retinol (retol); Folate & Niacin ULs apply ONLY to synthetic/supplemental forms (never natural whole foods)!
         val ul = if (code in IfctConstants.WHOLE_FOOD_UL_EXEMPT) {
