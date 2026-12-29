@@ -71,13 +71,25 @@ data class DailyTrendPoint(
     val fatG: Double,
     val fiberG: Double,
     val microsMet: Int,
-    val hasData: Boolean
+    val hasData: Boolean,
+    val isPartial: Boolean = false
+)
+
+@Immutable
+data class TrendExcessItem(
+    val code: String,
+    val name: String,
+    val avgLabel: String,
+    val limitLabel: String,
+    val isSevere: Boolean = false
 )
 
 @Immutable
 data class TrendsSummary(
     val windowDays: Int = 7,
     val daysLogged: Int = 0,
+    val completeDays: Int = 0,
+    val excludedPartialDays: Int = 0,
     val avgKcal: Int = 0,
     val avgProtG: Double = 0.0,
     val avgCarbG: Double = 0.0,
@@ -86,7 +98,8 @@ data class TrendsSummary(
     val avgMicrosMet: Int = 0,
     val points: List<DailyTrendPoint> = emptyList(),
     val chronicShortfalls: List<Triple<String, String, Int>> = emptyList(),
-    val consistentWins: List<Triple<String, String, Int>> = emptyList()
+    val consistentWins: List<Triple<String, String, Int>> = emptyList(),
+    val chronicExcess: List<TrendExcessItem> = emptyList()
 )
 
 @Immutable
@@ -126,6 +139,7 @@ data class NivaUiState(
     val recipePickerMode: Boolean = false,
     val pendingRecipeIngredient: FoodItem? = null,
     val searchDietFilter: String = "all",
+    val searchNutrientFilter: String? = null,
     val searchSource: String = "all",
     val cachedOnlineFoods: List<FoodItem> = emptyList(),
     val onlineResults: List<FoodItem> = emptyList(),
@@ -542,29 +556,29 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildTrendsSummary(s: NivaUiState, windowDays: Int): TrendsSummary {
         val db = s.db ?: return TrendsSummary(windowDays = windowDays)
         val endDate = try { LocalDate.parse(s.selectedDateIso) } catch (_: Exception) { LocalDate.now() }
+        val today = LocalDate.now()
+        val targets = IfctMath.effectiveTargets(s.profileKey, s.bodyProfile)
         val history = repo.loadHistoryRange(endDate, windowDays)
         val dayFmt = DateTimeFormatter.ofPattern("EEE", Locale.US)
         val numFmt = DateTimeFormatter.ofPattern("d MMM", Locale.US)
 
+        data class DayAggregate(
+            val point: DailyTrendPoint,
+            val totals: Map<String, Double>,
+            val isPartial: Boolean
+        )
+
+        val dayAggs = ArrayList<DayAggregate>(history.size)
         val points = ArrayList<DailyTrendPoint>(history.size)
-        val sumNutrients = HashMap<String, Double>()
         val windowReported = HashSet<String>(64)
-        var loggedDays = 0
-        var sumKcal = 0.0
-        var sumProt = 0.0
-        var sumCarb = 0.0
-        var sumFat = 0.0
-        var sumFib = 0.0
-        var sumMicrosMet = 0
 
         for ((date, entries) in history) {
             val validEntries = entries.filter { s.foodsByCode.containsKey(it.code) }
             val label = if (windowDays <= 7) date.format(dayFmt) else date.format(numFmt)
             if (validEntries.isEmpty()) {
-                points.add(DailyTrendPoint(date.toString(), label, 0, 0.0, 0.0, 0.0, 0.0, 0, false))
+                points.add(DailyTrendPoint(date.toString(), label, 0, 0.0, 0.0, 0.0, 0.0, 0, false, false))
                 continue
             }
-            loggedDays++
             val dayTotals = HashMap<String, Double>()
             for (e in validEntries) {
                 val f = s.foodsByCode[e.code] ?: continue
@@ -587,29 +601,114 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             for (c in IfctConstants.CORE_MICROS) {
                 val rda = IfctMath.getRdaInfo(c, dayTotals[c] ?: 0.0, db.nutrientsByCode[c], s.profileKey, true, trpVal = dayTotals["trp"] ?: 0.0)
                 if ((rda?.pct ?: 0.0).roundToInt() >= 100) met++
-                sumNutrients[c] = (sumNutrients[c] ?: 0.0) + (dayTotals[c] ?: 0.0)
             }
-            sumNutrients["trp"] = (sumNutrients["trp"] ?: 0.0) + (dayTotals["trp"] ?: 0.0)
-            sumKcal += kcal
-            sumProt += prot
-            sumCarb += carb
-            sumFat += fat
-            sumFib += fib
-            sumMicrosMet += met
-            points.add(DailyTrendPoint(date.toString(), label, kcal, prot, carb, fat, fib, met, true))
+            // Exclude in-progress today (<65% kcal target) or tiny partial logs (<35% kcal target) from averages
+            val partialThreshold = if (date == today) (targets.kcalTarget * 0.65).roundToInt() else (targets.kcalTarget * 0.35).roundToInt()
+            val isPartial = kcal < partialThreshold.coerceAtLeast(350)
+            val pt = DailyTrendPoint(date.toString(), label, kcal, prot, carb, fat, fib, met, true, isPartial)
+            points.add(pt)
+            dayAggs.add(DayAggregate(pt, dayTotals, isPartial))
         }
 
+        val loggedDays = dayAggs.size
         if (loggedDays == 0) return TrendsSummary(windowDays = windowDays, points = points)
 
+        val completeAggs = dayAggs.filter { !it.isPartial }
+        val activeAggs = if (completeAggs.isNotEmpty()) completeAggs else dayAggs
+        val denom = activeAggs.size.toDouble()
+        val excludedPartial = if (completeAggs.isNotEmpty()) loggedDays - completeAggs.size else 0
+
+        val sumNutrients = HashMap<String, Double>()
+        var sumKcal = 0.0
+        var sumProt = 0.0
+        var sumCarb = 0.0
+        var sumFat = 0.0
+        var sumFib = 0.0
+        var sumMicrosMet = 0
+        for (agg in activeAggs) {
+            sumKcal += agg.point.kcal
+            sumProt += agg.point.proteinG
+            sumCarb += agg.point.carbsG
+            sumFat += agg.point.fatG
+            sumFib += agg.point.fiberG
+            sumMicrosMet += agg.point.microsMet
+            for (c in IfctConstants.CORE_MICROS) {
+                sumNutrients[c] = (sumNutrients[c] ?: 0.0) + (agg.totals[c] ?: 0.0)
+            }
+            for (extra in listOf("trp", "na", "fasat", "retol")) {
+                sumNutrients[extra] = (sumNutrients[extra] ?: 0.0) + (agg.totals[extra] ?: 0.0)
+            }
+        }
+
+        val avgKcalInt = (sumKcal / denom).roundToInt()
         val shortfalls = ArrayList<Triple<String, String, Int>>()
         val wins = ArrayList<Triple<String, String, Int>>()
+        val excesses = ArrayList<TrendExcessItem>()
+
+        // 1. Chronic Excess Watchlist (WHO / AHA / IOM UL)
+        val avgNaG = (sumNutrients["na"] ?: 0.0) / denom
+        if ("na" in windowReported && avgNaG > 2.0) {
+            val mg = (avgNaG * 1000.0).roundToInt()
+            excesses.add(
+                TrendExcessItem(
+                    code = "na",
+                    name = "Sodium",
+                    avgLabel = "${String.format(Locale.US, "%,d", mg)} mg/day",
+                    limitLabel = "WHO ≤2,000 mg",
+                    isSevere = mg >= 2500
+                )
+            )
+        }
+        val avgFasatG = (sumNutrients["fasat"] ?: 0.0) / denom
+        if ("fasat" in windowReported && avgKcalInt > 0) {
+            val satPct = (avgFasatG * 9.0 / avgKcalInt.toDouble()) * 100.0
+            if (satPct > 10.0) {
+                excesses.add(
+                    TrendExcessItem(
+                        code = "fasat",
+                        name = "Saturated Fat",
+                        avgLabel = "${String.format(Locale.US, "%.1f", satPct)}% kcal",
+                        limitLabel = "WHO <10%",
+                        isSevere = satPct >= 13.0
+                    )
+                )
+            }
+        }
+        val avgRetolG = (sumNutrients["retol"] ?: 0.0) / denom
+        if (avgRetolG > IfctConstants.activeRules.retinolUlUg * 1e-6) {
+            val ug = (avgRetolG * 1e6).roundToInt()
+            excesses.add(
+                TrendExcessItem(
+                    code = "retol",
+                    name = "Preformed Vit A",
+                    avgLabel = "${String.format(Locale.US, "%,d", ug)} µg/day",
+                    limitLabel = "UL 3,000 µg",
+                    isSevere = true
+                )
+            )
+        }
+
+        // 2. Core Micronutrients: Shortfalls (<85%), On Track (>=85%), and UL Excesses
         for (c in IfctConstants.CORE_MICROS) {
             if (c == "na" || c !in windowReported) continue
-            val avgVal = (sumNutrients[c] ?: 0.0) / loggedDays.toDouble()
-            val avgTrp = (sumNutrients["trp"] ?: 0.0) / loggedDays.toDouble()
-            val rda = IfctMath.getRdaInfo(c, avgVal, db.nutrientsByCode[c], s.profileKey, true, trpVal = avgTrp)
+            val avgVal = (sumNutrients[c] ?: 0.0) / denom
+            val avgTrp = (sumNutrients["trp"] ?: 0.0) / denom
+            val meta = db.nutrientsByCode[c]
+            val rda = IfctMath.getRdaInfo(c, avgVal, meta, s.profileKey, true, trpVal = avgTrp)
             val pct = (rda?.pct ?: 0.0).roundToInt()
-            val name = IfctMath.commonNutrientName(c, db.nutrientsByCode[c]?.name ?: c).substringBefore(" (")
+            val name = IfctMath.commonNutrientName(c, meta?.name ?: c).substringBefore(" (")
+            if (rda?.overUl == true && c !in IfctConstants.WHOLE_FOOD_UL_EXEMPT) {
+                val fmt = IfctMath.formatNutrient(c, avgVal, meta, true)
+                excesses.add(
+                    TrendExcessItem(
+                        code = c,
+                        name = name,
+                        avgLabel = "${fmt.value} ${fmt.unit}/day",
+                        limitLabel = "Above UL",
+                        isSevere = true
+                    )
+                )
+            }
             if (pct < 85) {
                 shortfalls.add(Triple(c, name, pct))
             } else {
@@ -623,15 +722,18 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         return TrendsSummary(
             windowDays = windowDays,
             daysLogged = loggedDays,
-            avgKcal = (sumKcal / loggedDays).roundToInt(),
-            avgProtG = sumProt / loggedDays,
-            avgCarbG = sumCarb / loggedDays,
-            avgFatG = sumFat / loggedDays,
-            avgFiberG = sumFib / loggedDays,
-            avgMicrosMet = (sumMicrosMet.toDouble() / loggedDays).roundToInt(),
+            completeDays = completeAggs.size,
+            excludedPartialDays = excludedPartial,
+            avgKcal = avgKcalInt,
+            avgProtG = sumProt / denom,
+            avgCarbG = sumCarb / denom,
+            avgFatG = sumFat / denom,
+            avgFiberG = sumFib / denom,
+            avgMicrosMet = (sumMicrosMet.toDouble() / denom).roundToInt(),
             points = points,
             chronicShortfalls = shortfalls,
-            consistentWins = wins
+            consistentWins = wins,
+            chronicExcess = excesses
         )
     }
 
@@ -851,13 +953,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     // --- Search (Offline + Live On-The-Fly USDA & Open Food Facts India) ---
     private fun clearSearchStateIfNeeded(refreshLocal: Boolean = true) {
         val cur = _ui.value
-        if (cur.searchQuery.isEmpty() && cur.onlineResults.isEmpty() && cur.dsldResults.isEmpty() && !cur.isSearchingOnline && cur.onlineError == null) {
+        if (cur.searchQuery.isEmpty() && cur.searchNutrientFilter == null && cur.onlineResults.isEmpty() && cur.dsldResults.isEmpty() && !cur.isSearchingOnline && cur.onlineError == null) {
             return
         }
         onlineSearchJob?.cancel()
         _ui.update {
             it.copy(
                 searchQuery = "",
+                searchNutrientFilter = null,
                 onlineResults = emptyList(),
                 dsldResults = emptyList(),
                 isSearchingOnline = false,
@@ -1175,6 +1278,47 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (src != "packaged" && src != "supplements") {
             triggerLocalSearch(debounceMs = 0L)
         }
+    }
+
+    fun setSearchNutrientFilter(nutrientCode: String?) {
+        val normalized = nutrientCode?.takeIf { it.isNotBlank() }
+        val curSrc = _ui.value.searchSource
+        val nextSrc = if (normalized != null && (curSrc == "packaged" || curSrc == "supplements")) "all" else curSrc
+        _ui.update {
+            it.copy(
+                searchNutrientFilter = normalized,
+                searchSource = nextSrc,
+                onlineError = if (nextSrc != curSrc) null else it.onlineError,
+                isSearchingOnline = if (nextSrc != curSrc) false else it.isSearchingOnline
+            )
+        }
+        if (nextSrc != "packaged" && nextSrc != "supplements") {
+            triggerLocalSearch(debounceMs = 0L)
+        }
+    }
+
+    fun openNutrientRichExplore(nutrientCode: String) {
+        navBackStack.clear()
+        onlineSearchJob?.cancel()
+        val curSrc = _ui.value.searchSource
+        val nextSrc = if (curSrc == "packaged" || curSrc == "supplements") "all" else curSrc
+        _ui.update {
+            it.copy(
+                activeTab = NivaTab.EXPLORE,
+                subRoute = SubRoute.NONE,
+                recipePickerMode = false,
+                selectedCode = "",
+                expandRegional = false,
+                searchQuery = "",
+                searchSource = nextSrc,
+                searchNutrientFilter = nutrientCode,
+                onlineResults = emptyList(),
+                dsldResults = emptyList(),
+                isSearchingOnline = false,
+                onlineError = null
+            )
+        }
+        triggerLocalSearch(debounceMs = 0L)
     }
 
     // --- Appearance ---
@@ -2631,6 +2775,57 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val custom = cur.customFoods
         val cached = cur.cachedOnlineFoods
         val activeMealId = mealSlot.id
+        val nutrientFilter = cur.searchNutrientFilter
+        if (nutrientFilter != null) {
+            localSearchJob = viewModelScope.launch {
+                if (debounceMs > 0L) delay(debounceMs)
+                val ranked = withContext(Dispatchers.IO) {
+                    val isProtDensity = nutrientFilter == "prot_density"
+                    val qTokens = query.trim().lowercase(Locale.US).split(Regex("\s+")).filter { it.length >= 2 }
+                    fun scoreFood(f: FoodItem): Double {
+                        if (!IfctMath.matchesDietFilter(f.tags, diet)) return 0.0
+                        if (qTokens.isNotEmpty()) {
+                            val hay = "${f.name} ${f.localNames} ${f.groupName}".lowercase(Locale.US)
+                            if (!qTokens.all { it in hay }) return 0.0
+                        }
+                        return if (isProtDensity) {
+                            val prot = f.values["protcnt"] ?: 0.0
+                            val kcal = IfctMath.effectiveEnergyKjPer100(f) / 4.184
+                            if (prot < 6.0 || kcal < 25.0) 0.0 else (prot / kcal) * 100.0
+                        } else {
+                            val v = f.values[nutrientFilter] ?: 0.0
+                            if (v <= 0.0) 0.0 else v * (IfctMath.realisticServingGrams(f).coerceAtMost(200) / 100.0)
+                        }
+                    }
+                    val customHits = if (src == "custom" || src == "all") {
+                        custom.mapNotNull { f ->
+                            val sc = scoreFood(f)
+                            if (sc > 0.0) f to sc else null
+                        }
+                    } else emptyList()
+                    val dbHits = if (src == "custom") emptyList() else {
+                        repo.searchCatalogByNutrient(nutrientFilter, query, src, diet, limit = 45)
+                    }
+                    if (src == "custom") {
+                        customHits.sortedByDescending { it.second }.take(45).map { it.first }
+                    } else if (customHits.isEmpty()) {
+                        dbHits
+                    } else {
+                        val merged = LinkedHashMap<String, Pair<FoodItem, Double>>()
+                        dbHits.forEach { f -> merged[f.code] = f to scoreFood(f) }
+                        customHits.forEach { (f, sc) -> merged[f.code] = f to sc }
+                        merged.values.sortedByDescending { it.second }.take(45).map { it.first }
+                    }
+                }
+                _ui.update { s ->
+                    val mergedMap = HashMap<String, FoodItem>(s.foodsByCode.size + ranked.size)
+                    mergedMap.putAll(s.foodsByCode)
+                    ranked.forEach { mergedMap[it.code] = it }
+                    s.copy(localSearchResults = ranked, foodsByCode = mergedMap)
+                }
+            }
+            return
+        }
         if (src == "custom") {
             localSearchJob = viewModelScope.launch {
                 if (debounceMs > 0L) delay(debounceMs)

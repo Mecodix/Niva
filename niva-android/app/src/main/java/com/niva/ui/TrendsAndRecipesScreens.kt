@@ -177,7 +177,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${summary.daysLogged} of ${summary.windowDays} days logged",
+                            text = if (summary.excludedPartialDays > 0 && summary.completeDays > 0) "${summary.daysLogged} of ${summary.windowDays} days (${summary.excludedPartialDays} partial excl.)" else "${summary.daysLogged} of ${summary.windowDays} days logged",
                             style = TextStyle(
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = FontWeight.Medium,
@@ -502,6 +502,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                             val isSelected = idx == selectedIdx
                                             val barColor = when {
                                                 isSelected -> metricAccent
+                                                pt.isPartial -> p.inkDim.copy(alpha = 0.24f)
                                                 v >= (metricTarget * 0.85) -> p.good.copy(alpha = 0.72f)
                                                 else -> p.inkDim.copy(alpha = 0.45f)
                                             }
@@ -626,6 +627,89 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         }
                     }
 
+                    // 3B. Chronic Excess Watchlist (WHO / AHA / UL — only shown when thresholds are exceeded)
+                    if (summary.chronicExcess.isNotEmpty()) {
+                        item(key = "tr_excess") {
+                            Column(modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "WATCH (ABOVE LIMIT)",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        letterSpacing = 0.9.sp,
+                                        color = p.warn
+                                    )
+                                    Text(
+                                        text = "${summary.chronicExcess.size} flagged",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontSize = 12.sp,
+                                        color = p.inkDim
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                summary.chronicExcess.forEachIndexed { idx, ex ->
+                                    val toneColor = if (ex.isSevere) p.danger else p.warn
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(toneColor)
+                                            )
+                                            Text(
+                                                text = ex.name,
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                                color = p.ink
+                                            )
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = ex.avgLabel,
+                                                style = TextStyle(
+                                                    fontFamily = NivaFonts.Manrope,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.5.sp,
+                                                    fontFeatureSettings = "tnum",
+                                                    color = toneColor
+                                                )
+                                            )
+                                            Text(
+                                                text = ex.limitLabel,
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontSize = 11.5.sp,
+                                                color = p.inkDim
+                                            )
+                                        }
+                                    }
+                                    if (idx < summary.chronicExcess.lastIndex) {
+                                        HorizontalDivider(thickness = 0.5.dp, color = p.sep)
+                                    }
+                                }
+                            }
+                            HorizontalDivider(thickness = 0.75.dp, color = p.sep)
+                        }
+                    }
+
                     // 4. Honest Micronutrient Shortfalls (< 85% Average) with 0%-bar fix & Show All expand
                     item(key = "tr_shortfalls_hdr") {
                         Spacer(Modifier.height(18.dp))
@@ -662,6 +746,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.openNutrientRichExplore(code)
+                                }
                                 .padding(vertical = 12.dp)
                         ) {
                             Row(
@@ -670,10 +758,21 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
-                                Text(
-                                    text = "$avgPct% avg",
-                                    style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.acc else p.inkSub)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "$avgPct% avg",
+                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.acc else p.inkSub)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = "Find foods rich in $name",
+                                        tint = p.inkDim.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(7.dp))
                             Box(modifier = Modifier.fillMaxWidth().height(3.5.dp).clip(RoundedCornerShape(50)).background(p.track)) {

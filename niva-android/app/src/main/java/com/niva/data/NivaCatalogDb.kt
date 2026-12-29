@@ -333,6 +333,97 @@ class NivaCatalogDb(private val context: Context) {
     /**
      * Atomically replaces all USDA foods in SQLite after a GitHub OTA sync.
      */
+
+    /**
+     * Ranks offline catalog foods by nutrient richness per realistic serving (or protein per 100 kcal
+     * for "prot_density"), using fast regex extraction on values_json without full JSON parsing.
+     */
+    fun searchTopByNutrient(
+        nutrientCode: String,
+        query: String,
+        sourceFilter: String,
+        dietFilter: String,
+        limit: Int = 45
+    ): List<FoodItem> {
+        val dbSource = when (sourceFilter) {
+            "offline" -> "ifct"
+            "recipes" -> "indb"
+            "usda" -> "usda"
+            else -> null
+        }
+        val isProtDensity = nutrientCode == "prot_density"
+        val targetKey = if (isProtDensity) "protcnt" else nutrientCode
+        val valRegex = Regex(""""$targetKey"\s*:\s*([0-9.eE+-]+)""")
+        val kcalRegex = if (isProtDensity) Regex(""""enerc"\s*:\s*([0-9.eE+-]+)""") else null
+        val qTokens = query.trim().lowercase(Locale.US).split(Regex("\s+")).filter { it.length >= 2 }
+        val allowOilsAndSpices = nutrientCode == "vite" || nutrientCode == "facn3"
+        val excludedGroups = setOf("spices", "condiments", "herbs", "fats and oils", "oils", "sugars", "beverages")
+
+        data class ScoredRow(val code: String, val score: Double)
+        val scored = ArrayList<ScoredRow>(256)
+
+        synchronized(lock) {
+            val db = ensureOpen()
+            val sql = if (dbSource != null) {
+                "SELECT code, name, local_names, group_name, tags, default_grams, values_json FROM foods WHERE source = ? AND values_json LIKE ?"
+            } else {
+                "SELECT code, name, local_names, group_name, tags, default_grams, values_json FROM foods WHERE values_json LIKE ?"
+            }
+            val likePat = "%"$targetKey":%"
+            val args = if (dbSource != null) arrayOf(dbSource, likePat) else arrayOf(likePat)
+
+            db.rawQuery(sql, args).use { c ->
+                while (c.moveToNext()) {
+                    val tags = c.getString(4)
+                    if (!IfctMath.matchesDietFilter(tags, dietFilter)) continue
+
+                    val name = c.getString(1)
+                    val localNames = c.getString(2)
+                    val groupName = c.getString(3)
+                    if (qTokens.isNotEmpty()) {
+                        val hay = "$name $localNames $groupName".lowercase(Locale.US)
+                        if (!qTokens.all { it in hay }) continue
+                    }
+                    if (!allowOilsAndSpices) {
+                        val gLow = groupName.lowercase(Locale.US)
+                        if (excludedGroups.any { it in gLow }) continue
+                    }
+
+                    val rawJson = c.getString(6)
+                    val m = valRegex.find(rawJson) ?: continue
+                    val per100 = m.groupValues[1].toDoubleOrNull() ?: continue
+                    if (!per100.isFinite() || per100 <= 0.0) continue
+
+                    val code = c.getString(0)
+                    val defG = if (c.isNull(5)) null else c.getInt(5)
+                    val score = if (isProtDensity) {
+                        if (per100 < 6.0) continue
+                        val km = kcalRegex!!.find(rawJson) ?: continue
+                        val kj = km.groupValues[1].toDoubleOrNull() ?: continue
+                        val kcal = kj / 4.184
+                        if (!kcal.isFinite() || kcal < 25.0) continue
+                        (per100 / kcal) * 100.0
+                    } else {
+                        val servG = defG ?: IfctMath.realisticServingGrams(
+                            FoodItem(code, name, "", localNames, groupName, 0, tags, emptyMap(), emptyMap(), defG)
+                        )
+                        if (servG < 15 && !allowOilsAndSpices) continue
+                        per100 * (servG.coerceAtMost(200) / 100.0)
+                    }
+                    if (score.isFinite() && score > 0.0) {
+                        scored.add(ScoredRow(code, score))
+                    }
+                }
+            }
+        }
+
+        if (scored.isEmpty()) return emptyList()
+        scored.sortByDescending { it.score }
+        val topCodes = scored.take(limit).map { it.code }
+        val hydrated = getFoodsByCodes(topCodes)
+        return topCodes.mapNotNull { hydrated[it] }
+    }
+
     fun replaceUsdaFoods(newVersion: String, foods: List<FoodItem>) {
         synchronized(lock) {
             val db = ensureOpen()
