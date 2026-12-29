@@ -1,8 +1,10 @@
 package com.niva.ui
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.CloudQueue
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 
 import android.content.Intent
 import android.net.Uri
@@ -3109,34 +3111,83 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         vm.updateBodyProfile { it.copy(fatPct = fatPresets[idx].first) }
                                     }
                                 )
-                                Slider(
-                                    value = curFatPct.toFloat(),
-                                    onValueChange = { v ->
-                                        val next = v.roundToInt().coerceIn(18, 50)
-                                        if (next != curFatPct) {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(30.dp)
+                                        .padding(horizontal = 2.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    val density = LocalDensity.current
+                                    val thumbSize = 16.dp
+                                    val trackWidthPx = with(density) { (maxWidth - thumbSize).toPx().coerceAtLeast(1f) }
+                                    val thumbHalfPx = with(density) { (thumbSize / 2).toPx() }
+                                    val frac = ((curFatPct - 18f) / 32f).coerceIn(0f, 1f)
+                                    val latestFatPct by rememberUpdatedState(curFatPct)
+                                    val updateFromX: (Float) -> Unit = { xPx ->
+                                        val f = ((xPx - thumbHalfPx) / trackWidthPx).coerceIn(0f, 1f)
+                                        val next = (18f + f * 32f).roundToInt().coerceIn(18, 50)
+                                        if (next != latestFatPct) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             vm.updateBodyProfile { it.copy(fatPct = next) }
                                         }
-                                    },
-                                    valueRange = 18f..50f,
-                                    steps = 31,
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = p.acc,
-                                        activeTrackColor = p.acc,
-                                        inactiveTrackColor = p.track,
-                                        activeTickColor = Color.Transparent,
-                                        inactiveTickColor = Color.Transparent
-                                    ),
-                                    modifier = Modifier.fillMaxWidth().height(28.dp)
-                                )
-                                Text(
-                                    text = if (curFatPct < 20) "Below 20% fat approaches the hormonal minimum; carbs fill the remaining calories."
-                                           else "Carbs automatically fill the remaining calories after protein and fat.",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.5.sp,
-                                    color = if (curFatPct < 20) p.warn else p.inkDim,
-                                    modifier = Modifier.padding(start = 14.dp)
-                                )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .pointerInput(trackWidthPx) {
+                                                detectTapGestures { offset -> updateFromX(offset.x) }
+                                            }
+                                            .pointerInput(trackWidthPx) {
+                                                detectHorizontalDragGestures { change, _ ->
+                                                    change.consume()
+                                                    updateFromX(change.position.x)
+                                                }
+                                            },
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        // Slim dual-macro track (Fat left, Carbs right)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = thumbSize / 2)
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(50))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(frac.coerceAtLeast(0.001f))
+                                                    .fillMaxHeight()
+                                                    .background(p.fat)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight((1f - frac).coerceAtLeast(0.001f))
+                                                    .fillMaxHeight()
+                                                    .background(p.carb.copy(alpha = 0.55f))
+                                            )
+                                        }
+                                        // Crisp minimal circular thumb
+                                        Box(
+                                            modifier = Modifier
+                                                .offset(x = (maxWidth - thumbSize) * frac)
+                                                .size(thumbSize)
+                                                .clip(CircleShape)
+                                                .background(p.ink)
+                                                .border(2.dp, p.bg, CircleShape)
+                                        )
+                                    }
+                                }
+                                if (curFatPct < 20) {
+                                    Text(
+                                        text = "Below 20% fat approaches the hormonal minimum",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        color = p.warn,
+                                        modifier = Modifier.padding(start = 14.dp)
+                                    )
+                                }
                             }
 
                             HorizontalDivider(thickness = 0.75.dp, color = p.sep, modifier = Modifier.padding(top = 4.dp))

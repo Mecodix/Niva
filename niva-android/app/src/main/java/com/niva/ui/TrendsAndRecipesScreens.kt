@@ -1,4 +1,9 @@
 package com.niva.ui
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.Dp
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -160,38 +165,104 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
             .fillMaxSize()
             .background(p.bg)
     ) {
-        // Slim Borderless Sticky Header
-        Column(
+        // Single-Row Compact Sticky Header (Back + Centered Nutrition | Weight Pill)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(p.bg)
                 .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                SubRouteHeader(
-                    title = "Trends",
-                    onBack = { vm.navigateBack() }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(p.tonal1)
+                    .border(0.75.dp, p.hairline, CircleShape)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        vm.navigateBack()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = p.ink,
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                CustomSegmentedTrack(
-                    options = listOf("Nutrition" to null, "Weight" to null),
-                    selectedIndex = trendsTab,
-                    onSelect = { idx ->
-                        if (idx != trendsTab) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            trendsTab = idx
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .width(184.dp)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(p.tonal1)
+                    .border(0.75.dp, p.hairline, RoundedCornerShape(17.dp))
+                    .padding(3.dp)
+            ) {
+                val halfW: Dp = maxWidth / 2
+                val offsetX: Dp by animateDpAsState(
+                    targetValue = if (trendsTab == 0) 0.dp else halfW,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                    label = "trendsTabSlide"
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = offsetX)
+                        .width(halfW)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.tonal2)
+                )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    listOf("Nutrition", "Weight").forEachIndexed { idx, label ->
+                        val active = trendsTab == idx
+                        val txtColor by animateColorAsState(
+                            targetValue = if (active) p.ink else p.inkDim,
+                            animationSpec = tween(160),
+                            label = "trendsTabCol_$idx"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    if (idx != trendsTab) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        trendsTab = idx
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.5.sp,
+                                color = txtColor,
+                                maxLines = 1
+                            )
                         }
                     }
-                )
+                }
             }
+
+            Spacer(Modifier.width(38.dp))
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = navBottom + 44.dp)
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = navBottom + 44.dp)
             ) {
                 if (trendsTab == 0) {
                 item(key = "tr_window_strip") {
