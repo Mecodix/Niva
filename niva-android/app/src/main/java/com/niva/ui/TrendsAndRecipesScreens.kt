@@ -91,6 +91,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1131,7 +1132,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
         val todayIso = LocalDate.now().toString()
         AlertDialog(
             onDismissRequest = { showLogWeightDialog = false },
-            containerColor = p.surface,
+            containerColor = p.tonal1,
             titleContentColor = p.ink,
             textContentColor = p.inkSub,
             title = {
@@ -1156,7 +1157,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             .fillMaxWidth()
                             .height(44.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(p.tonal1)
+                            .background(p.tonal2)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -1223,7 +1224,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
     if (showWeightHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showWeightHistoryDialog = false },
-            containerColor = p.surface,
+            containerColor = p.tonal1,
             titleContentColor = p.ink,
             textContentColor = p.inkSub,
             title = {

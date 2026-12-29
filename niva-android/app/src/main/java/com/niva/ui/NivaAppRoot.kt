@@ -868,7 +868,7 @@ private fun SearchInputBar(
                         ModalBottomSheet(
                             onDismissRequest = { showDietMenu = false },
                             sheetState = sheetState,
-                            containerColor = p.surface,
+                            containerColor = p.tonal1,
                             contentColor = p.ink,
                             dragHandle = { BottomSheetDefaults.DragHandle(color = p.hairline) }
                         ) {

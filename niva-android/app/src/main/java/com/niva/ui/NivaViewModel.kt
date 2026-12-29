@@ -3077,7 +3077,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 if (debounceMs > 0L) delay(debounceMs)
                 val ranked = withContext(Dispatchers.IO) {
                     val isProtDensity = nutrientFilter == "prot_density"
-                    val qTokens = query.trim().lowercase(Locale.US).split(Regex("\s+")).filter { it.length >= 2 }
+                    val qTokens = query.trim().lowercase(Locale.US).split(Regex("\\s+")).filter { it.length >= 2 }
                     fun scoreFood(f: FoodItem): Double {
                         if (!IfctMath.matchesDietFilter(f.tags, diet)) return 0.0
                         if (qTokens.isNotEmpty()) {

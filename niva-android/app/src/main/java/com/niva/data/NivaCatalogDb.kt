@@ -353,9 +353,9 @@ class NivaCatalogDb(private val context: Context) {
         }
         val isProtDensity = nutrientCode == "prot_density"
         val targetKey = if (isProtDensity) "protcnt" else nutrientCode
-        val valRegex = Regex(""""$targetKey"\s*:\s*([0-9.eE+-]+)""")
-        val kcalRegex = if (isProtDensity) Regex(""""enerc"\s*:\s*([0-9.eE+-]+)""") else null
-        val qTokens = query.trim().lowercase(Locale.US).split(Regex("\s+")).filter { it.length >= 2 }
+        val valRegex = Regex("\"$targetKey\"\\s*:\\s*([0-9.eE+-]+)")
+        val kcalRegex = if (isProtDensity) Regex("\"enerc\"\\s*:\\s*([0-9.eE+-]+)") else null
+        val qTokens = query.trim().lowercase(Locale.US).split(Regex("\\s+")).filter { it.length >= 2 }
         val allowOilsAndSpices = nutrientCode == "vite" || nutrientCode == "facn3"
         val excludedGroups = setOf("spices", "condiments", "herbs", "fats and oils", "oils", "sugars", "beverages")
 
@@ -369,7 +369,7 @@ class NivaCatalogDb(private val context: Context) {
             } else {
                 "SELECT code, name, local_names, group_name, tags, default_grams, values_json FROM foods WHERE values_json LIKE ?"
             }
-            val likePat = "%"$targetKey":%"
+            val likePat = "%\"$targetKey\":%"
             val args = if (dbSource != null) arrayOf(dbSource, likePat) else arrayOf(likePat)
 
             db.rawQuery(sql, args).use { c ->
