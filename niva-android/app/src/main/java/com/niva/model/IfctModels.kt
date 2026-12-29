@@ -165,7 +165,7 @@ enum class DietCategory { VEG, EGG, FISH, NONVEG }
 
 @Immutable
 data class UserBodyProfile(
-    val usePersonal: Boolean = false,
+    val usePersonal: Boolean = true,
     val sex: String = "male",          // "male" | "female"
     val age: Int = 25,
     val heightCm: Int = 172,
@@ -176,7 +176,8 @@ data class UserBodyProfile(
     val paceKgPerWeek: Double = 0.25,// "baseline" | "active" | "muscle" | "cut"
     val customKcal: Int? = null,
     val customProteinG: Int? = null,
-    val bodyFatPct: Double? = null
+    val bodyFatPct: Double? = null,
+    val fatPct: Int = 25               // 18..50% of daily kcal from dietary fat; carbs take remainder
 )
 
 @Immutable
@@ -1337,11 +1338,12 @@ object IfctMath {
         } else baseProtPerKg
         val finalProt = (body.customProteinG?.toDouble() ?: (refW * protPerKg)).coerceIn(35.0, 300.0)
 
-        // Endocrine-safe fat floor: max(20% kcal, 0.65 g/kg refW), targeting 25% kcal; carbs take exact remainder
-        val minFatG = maxOf(30.0, maxOf(finalKcal * 0.20 / 9.0, refW * 0.65))
-        val targetFatG = maxOf(minFatG, finalKcal * (IfctConstants.activeRules.fatEnergyPct / 100.0) / 9.0)
+        // User-controlled Carb/Fat split (protein stays anchored to g/kg; endocrine-safe fat floor ~0.55 g/kg)
+        val desiredFatPct = body.fatPct.coerceIn(18, 50) / 100.0
+        val minFatG = maxOf(28.0, refW * 0.55)
+        val targetFatG = maxOf(minFatG, finalKcal * desiredFatPct / 9.0)
         val rawCarbsG = (finalKcal - finalProt * 4.0 - targetFatG * 9.0) / 4.0
-        val minCarbsG = 100.0
+        val minCarbsG = 45.0
         val fatG: Double
         val carbsG: Double
         if (rawCarbsG < minCarbsG) {
@@ -1387,7 +1389,7 @@ object IfctMath {
 
     /** Unified target resolver used across Home, Full Day Nutrition, Explore, Gap Engine, and More. */
     fun effectiveTargets(profileKey: String, body: UserBodyProfile = IfctConstants.activeBodyProfile): ResolvedTargets {
-        if (body.usePersonal) return computePersonalTargets(body)
+        return computePersonalTargets(body)
         val prof = IfctConstants.ICMR_BY_KEY[profileKey] ?: IfctConstants.ICMR_PROFILES.first()
         val r = IfctConstants.activeRules
         val protG = prof.weightKg * r.proteinPerKg

@@ -1,6 +1,8 @@
 package com.niva.ui
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 
 import android.content.Intent
 import android.net.Uri
@@ -2751,51 +2753,13 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Fiber target ${targets.fiberG.roundToInt()}g / day",
-                                style = TextStyle(
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 12.sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = p.inkDim
-                                )
-                            )
-                            if (bp.usePersonal) {
-                                Text(
-                                    text = if (targets.usedKatchMcArdle) "Katch-McArdle BMR" else "Mifflin-St Jeor BMR",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 11.5.sp,
-                                    color = if (targets.usedKatchMcArdle) p.acc else p.inkDim.copy(alpha = 0.75f)
-                                )
-                            }
-                        }
-
                         Spacer(Modifier.height(16.dp))
                         HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                        Spacer(Modifier.height(18.dp))
-
-                        // Mode Switcher: Personal | ICMR Presets
-                        CustomSegmentedTrack(
-                            options = listOf("Personal" to null, "ICMR Presets" to null),
-                            selectedIndex = if (bp.usePersonal) 0 else 1,
-                            onSelect = { idx ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.updateBodyProfile { it.copy(usePersonal = idx == 0) }
-                            }
-                        )
                         Spacer(Modifier.height(18.dp))
                     }
                 }
 
-                if (bp.usePersonal) {
+                run {
                     // 2A. MODERN PERSONAL CALCULATOR (Logical Flow: Body & Activity -> Goal & Protein -> Guidelines & Override)
                     item(key = "prof_personal_body") {
                         Column(
@@ -3114,6 +3078,67 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 )
                             }
 
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val fatPresets = listOf(
+                                    20 to "High Carb",
+                                    25 to "Balanced",
+                                    30 to "Moderate",
+                                    35 to "Low Carb"
+                                )
+                                val curFatPct = bp.fatPct.coerceIn(18, 50)
+                                val mKcalSplit = (targets.proteinG * 4.0 + targets.carbsG * 4.0 + targets.fatG * 9.0).coerceAtLeast(1.0)
+                                val actualFatPct = (targets.fatG * 9.0 / mKcalSplit * 100.0).roundToInt()
+                                val actualCarbPct = (100 - (targets.proteinG * 4.0 / mKcalSplit * 100.0).roundToInt() - actualFatPct).coerceAtLeast(0)
+                                val presetIdx = fatPresets.indexOfFirst { it.first == curFatPct }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("CARB & FAT SPLIT", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, letterSpacing = 0.9.sp, color = p.inkDim)
+                                    Text(
+                                        text = "${actualCarbPct}% C  ${actualFatPct}% F",
+                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, fontFeatureSettings = "tnum", color = p.acc)
+                                    )
+                                }
+                                CustomSegmentedTrack(
+                                    options = fatPresets.map { it.second to null },
+                                    selectedIndex = if (presetIdx >= 0) presetIdx else -1,
+                                    onSelect = { idx ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.updateBodyProfile { it.copy(fatPct = fatPresets[idx].first) }
+                                    }
+                                )
+                                Slider(
+                                    value = curFatPct.toFloat(),
+                                    onValueChange = { v ->
+                                        val next = v.roundToInt().coerceIn(18, 50)
+                                        if (next != curFatPct) {
+                                            vm.updateBodyProfile { it.copy(fatPct = next) }
+                                        }
+                                    },
+                                    valueRange = 18f..50f,
+                                    steps = 31,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = p.acc,
+                                        activeTrackColor = p.acc,
+                                        inactiveTrackColor = p.track,
+                                        activeTickColor = Color.Transparent,
+                                        inactiveTickColor = Color.Transparent
+                                    ),
+                                    modifier = Modifier.fillMaxWidth().height(28.dp)
+                                )
+                                Text(
+                                    text = if (curFatPct < 20) "Below 20% fat approaches the hormonal minimum; carbs fill the remaining calories."
+                                           else "Carbs automatically fill the remaining calories after protein and fat.",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.5.sp,
+                                    color = if (curFatPct < 20) p.warn else p.inkDim,
+                                    modifier = Modifier.padding(start = 14.dp)
+                                )
+                            }
+
                             HorizontalDivider(thickness = 0.75.dp, color = p.sep, modifier = Modifier.padding(top = 4.dp))
 
                             // SECTION 3: FLAT HAIRLINE ROWS (Micronutrient RDA + Manual Override)
@@ -3290,101 +3315,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                             }
                         }
                     }
-                } else {
-                    // 2B. ICMR-NIN PRESETS + MICRONUTRIENT RDA ROW
-                    item(key = "prof_icmr_rda") {
-                        val curRda = IfctConstants.rdaStandardMeta(ui.rdaStandard)
-                        var rdaMenuOpen by remember { mutableStateOf(false) }
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .clickable { rdaMenuOpen = true },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Micronutrient RDA", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
-                                Box {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text(curRda.label, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = p.acc)
-                                        Icon(Icons.Rounded.ExpandMore, "Select RDA standard", tint = p.inkDim, modifier = Modifier.size(18.dp))
-                                    }
-                                    DropdownMenu(
-                                        expanded = rdaMenuOpen,
-                                        onDismissRequest = { rdaMenuOpen = false },
-                                        offset = DpOffset(0.dp, 6.dp),
-                                        shape = RoundedCornerShape(14.dp),
-                                        containerColor = p.tonal1,
-                                        tonalElevation = 0.dp,
-                                        shadowElevation = 10.dp,
-                                        border = BorderStroke(0.75.dp, p.hairline),
-                                        modifier = Modifier.width(228.dp)
-                                    ) {
-                                        IfctConstants.RDA_STANDARDS.forEach { std ->
-                                            val sel = ui.rdaStandard == std.key
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        vm.setRdaStandard(std.key)
-                                                        rdaMenuOpen = false
-                                                    }
-                                                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                                    Text(std.label, fontFamily = NivaFonts.Manrope, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, fontSize = 13.sp, color = if (sel) p.acc else p.ink)
-                                                    Text(std.desc, fontFamily = NivaFonts.Manrope, fontSize = 11.5.sp, color = p.inkDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                }
-                                                if (sel) {
-                                                    Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                        }
-                    }
-                    items(IfctConstants.ICMR_PROFILES, key = { "prof_${it.key}" }) { prof ->
-                        val selected = ui.profileKey == prof.key
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.setProfileKey(prof.key)
-                                    }
-                                    .padding(vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text(
-                                        text = prof.title,
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = if (selected) p.acc else p.ink
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(prof.subtitle, fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkSub)
-                                }
-                                if (selected) {
-                                    Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(19.dp))
-                                }
-                            }
-                            HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                        }
-                    }
                 }
-
             }
             val profileScrolled by remember(listState) {
                 derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }

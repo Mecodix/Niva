@@ -148,6 +148,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
         mutableIntStateOf(summary.points.indexOfLast { it.hasData }.coerceAtLeast(-1))
     }
     var chartMetric by remember { mutableStateOf("kcal") } // "kcal" | "protein" | "fiber"
+    var trendsTab by remember { mutableIntStateOf(0) } // 0 = Nutrition, 1 = Weight
     var showAllShortfalls by remember { mutableStateOf(false) }
     val wtSummary = ui.weightTdeeSummary
     var showLogWeightDialog by remember { mutableStateOf(false) }
@@ -168,8 +169,20 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
         ) {
             Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 SubRouteHeader(
-                    title = "Nutrition Trends",
+                    title = "Trends",
                     onBack = { vm.navigateBack() }
+                )
+            }
+            Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                CustomSegmentedTrack(
+                    options = listOf("Nutrition" to null, "Weight" to null),
+                    selectedIndex = trendsTab,
+                    onSelect = { idx ->
+                        if (idx != trendsTab) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            trendsTab = idx
+                        }
+                    }
                 )
             }
         }
@@ -180,6 +193,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = navBottom + 44.dp)
             ) {
+                if (trendsTab == 0) {
                 item(key = "tr_window_strip") {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
@@ -813,11 +827,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
                 }
 
-                // 5. Body Weight Trend (Holt Double Smoothing) & Adaptive TDEE (Open-Canvas, Zero Noise)
+                } else {
+                // Dedicated Open-Canvas Body Weight Trend (Holt) & Adaptive TDEE Tab
                 item(key = "tr_weight_tdee") {
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
-                        HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                        Spacer(Modifier.height(18.dp))
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1103,6 +1116,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             }
                         }
                     }
+                }
                 }
             }
             val isScrolled by remember(listState) {
