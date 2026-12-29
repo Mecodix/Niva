@@ -3119,8 +3119,9 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     val density = LocalDensity.current
+                                    val sliderWidth = maxWidth
                                     val thumbSize = 16.dp
-                                    val trackWidthPx = with(density) { (maxWidth - thumbSize).toPx().coerceAtLeast(1f) }
+                                    val trackWidthPx = with(density) { (sliderWidth - thumbSize).toPx().coerceAtLeast(1f) }
                                     val thumbHalfPx = with(density) { (thumbSize / 2).toPx() }
                                     val frac = ((curFatPct - 18f) / 32f).coerceIn(0f, 1f)
                                     val latestFatPct by rememberUpdatedState(curFatPct)
@@ -3158,19 +3159,19 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                 modifier = Modifier
                                                     .weight(frac.coerceAtLeast(0.001f))
                                                     .fillMaxHeight()
-                                                    .background(p.fat)
+                                                    .background(p.mFat)
                                             )
                                             Box(
                                                 modifier = Modifier
                                                     .weight((1f - frac).coerceAtLeast(0.001f))
                                                     .fillMaxHeight()
-                                                    .background(p.carb.copy(alpha = 0.55f))
+                                                    .background(p.mCarb.copy(alpha = 0.55f))
                                             )
                                         }
                                         // Crisp minimal circular thumb
                                         Box(
                                             modifier = Modifier
-                                                .offset(x = (maxWidth - thumbSize) * frac)
+                                                .offset(x = (sliderWidth - thumbSize) * frac)
                                                 .size(thumbSize)
                                                 .clip(CircleShape)
                                                 .background(p.ink)
