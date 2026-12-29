@@ -11,11 +11,11 @@ import kotlin.math.roundToInt
  * - Whole-recipe cooked weight yield (W_cooked) with exact ΔW water adjustment & per-100g cooked density
  */
 enum class CookingMethod(val id: String, val label: String, val shortHint: String) {
+    RAW("raw", "No Heat", "No heat or water loss — 100% of original vitamins, minerals, and raw weight are preserved."),
     CURRY_PRESSURE("curry", "Pressure / Curry", "Broth & gravy stay in the dish — keeps nearly 100% of minerals and ~75–85% of heat-sensitive vitamins (B1, C, folate)."),
     SAUTE_SABZI("saute", "Sauté / Sabzi", "Quick pan-cooking with minimal water — preserves ~95% of minerals and ~70–80% of B & C vitamins while evaporating ~15% moisture."),
     BOIL_DRAINED("boil_drain", "Boil & Drain", "Cooking water is discarded — washes out ~20–35% of water-soluble minerals (potassium, magnesium) and up to 45% of vitamin C & folate."),
-    ROAST_BAKE("roast", "Roast / Bake", "Dry oven or tandoor heat — retains ~95% of minerals, concentrates calories by evaporating ~20% moisture, and reduces vitamin C by ~30%."),
-    RAW("raw", "No Heat", "No heat or water loss — 100% of original vitamins, minerals, and raw weight are preserved.")
+    ROAST_BAKE("roast", "Roast / Bake", "Dry oven or tandoor heat — retains ~95% of minerals, concentrates calories by evaporating ~20% moisture, and reduces vitamin C by ~30%.")
 }
 
 
@@ -348,7 +348,7 @@ object RecipeRetentionEngine {
         val scaleTo100Cooked = 100.0 / cookedGrams.toDouble()
         val valuesPer100Cooked = HashMap<String, Double>(totalValues.size)
         for ((k, v) in totalValues) {
-            if (v > 0.0) valuesPer100Cooked[k] = v * scaleTo100Cooked
+            valuesPer100Cooked[k] = (v * scaleTo100Cooked).coerceAtLeast(0.0)
         }
 
         val perServGrams = (cookedGrams.toDouble() / safeServings).roundToInt().coerceAtLeast(1)

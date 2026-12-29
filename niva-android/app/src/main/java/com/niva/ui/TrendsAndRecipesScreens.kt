@@ -1104,10 +1104,9 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 Spacer(Modifier.height(10.dp))
                                 val infoTags = buildList {
                                     if (perServFiber >= 0.1) add("Fiber ${String.format(Locale.US, "%.1f", perServFiber)}g")
+                                    add(cookingMethod.label)
                                     if (mixed.rawIngredientsCount > 0 && cookingMethod != CookingMethod.RAW) {
-                                        add("USDA %TR on ${mixed.rawIngredientsCount} raw")
-                                    } else if (cookingMethod == CookingMethod.RAW) {
-                                        add("100% raw retention")
+                                        add("${mixed.rawIngredientsCount} raw adjusted")
                                     }
                                 }
                                 if (infoTags.isNotEmpty()) {
