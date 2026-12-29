@@ -276,6 +276,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         while (navBackStack.size > 24) navBackStack.removeFirst()
     }
     private var onlineSearchJob: Job? = null
+    private var deferredClearSearchJob: Job? = null
     private var localSearchJob: Job? = null
     @Volatile private var cachedHistory14Date: LocalDate? = null
     @Volatile private var cachedHistory14: List<Pair<LocalDate, List<ThaliEntry>>>? = null
@@ -493,8 +494,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (tab == NivaTab.MORE) {
             val summary = buildTrendsSummary(_ui.value, 7)
             _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, recipePickerMode = false, trendsSummary = summary) }
-            clearSearchStateIfNeeded(refreshLocal = true)
+            scheduleDeferredSearchClear()
         } else if (tab == NivaTab.EXPLORE) {
+            deferredClearSearchJob?.cancel()
             _ui.update {
                 val clearDetail = it.activeTab == NivaTab.EXPLORE && it.selectedCode.isNotEmpty()
                 it.copy(
@@ -511,7 +513,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             }
         } else {
             _ui.update { it.copy(activeTab = tab, subRoute = SubRoute.NONE, recipePickerMode = false) }
-            clearSearchStateIfNeeded(refreshLocal = true)
+            scheduleDeferredSearchClear()
         }
     }
 
@@ -1228,7 +1230,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 if (prev.activeTab != NivaTab.EXPLORE) {
-                    clearSearchStateIfNeeded(refreshLocal = true)
+                    scheduleDeferredSearchClear()
+                } else {
+                    deferredClearSearchJob?.cancel()
                 }
             }
             return true
@@ -1239,13 +1243,24 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (cur.activeTab != NivaTab.THALI) {
             _ui.update { it.copy(activeTab = NivaTab.THALI) }
-            clearSearchStateIfNeeded(refreshLocal = true)
+            scheduleDeferredSearchClear()
             return true
         }
         return false
     }
 
     // --- Search (Offline + Live On-The-Fly USDA & Open Food Facts India) ---
+    private fun scheduleDeferredSearchClear() {
+        deferredClearSearchJob?.cancel()
+        deferredClearSearchJob = viewModelScope.launch {
+            delay(280L)
+            val cur = _ui.value
+            if (cur.activeTab != NivaTab.EXPLORE && !cur.recipePickerMode) {
+                clearSearchStateIfNeeded(refreshLocal = true)
+            }
+        }
+    }
+
     private fun clearSearchStateIfNeeded(refreshLocal: Boolean = true) {
         val cur = _ui.value
         if (cur.searchQuery.isEmpty() && cur.onlineResults.isEmpty() && cur.dsldResults.isEmpty() && !cur.isSearchingOnline && cur.onlineError == null) {
@@ -1267,6 +1282,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSearchQuery(q: String) {
+        deferredClearSearchJob?.cancel()
         _ui.update { it.copy(searchQuery = q) }
         triggerLocalSearch(debounceMs = if (q.isNotBlank()) 130L else 0L)
         triggerOnlineSearchIfNeeded()
@@ -1743,6 +1759,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSearchForMeal(slot: MealSlot) {
+        deferredClearSearchJob?.cancel()
         val cur = _ui.value
         if (cur.activeTab != NivaTab.EXPLORE || cur.selectedCode.isNotEmpty() || cur.subRoute != SubRoute.NONE) {
             pushNavSnapshot(cur)
