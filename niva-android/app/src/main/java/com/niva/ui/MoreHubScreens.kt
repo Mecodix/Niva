@@ -1,8 +1,4 @@
 package com.niva.ui
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.CloudQueue
 
@@ -157,7 +153,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
@@ -3080,7 +3075,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 )
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val fatPresets = listOf(
                                     20 to "High Carb",
                                     25 to "Balanced",
@@ -3089,9 +3084,22 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 )
                                 val curFatPct = bp.fatPct.coerceIn(18, 50)
                                 val mKcalSplit = (targets.proteinG * 4.0 + targets.carbsG * 4.0 + targets.fatG * 9.0).coerceAtLeast(1.0)
+                                val actualProtPct = (targets.proteinG * 4.0 / mKcalSplit * 100.0).roundToInt()
                                 val actualFatPct = (targets.fatG * 9.0 / mKcalSplit * 100.0).roundToInt()
-                                val actualCarbPct = (100 - (targets.proteinG * 4.0 / mKcalSplit * 100.0).roundToInt() - actualFatPct).coerceAtLeast(0)
+                                val actualCarbPct = (100 - actualProtPct - actualFatPct).coerceAtLeast(0)
                                 val presetIdx = fatPresets.indexOfFirst { it.first == curFatPct }
+                                var fatPctText by remember { mutableStateOf(curFatPct.toString()) }
+                                var carbPctText by remember { mutableStateOf(actualCarbPct.toString()) }
+                                LaunchedEffect(curFatPct) {
+                                    if (fatPctText.toIntOrNull() != curFatPct) {
+                                        fatPctText = curFatPct.toString()
+                                    }
+                                }
+                                LaunchedEffect(actualCarbPct) {
+                                    if (carbPctText.toIntOrNull() != actualCarbPct) {
+                                        carbPctText = actualCarbPct.toString()
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3108,76 +3116,46 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     selectedIndex = if (presetIdx >= 0) presetIdx else -1,
                                     onSelect = { idx ->
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.updateBodyProfile { it.copy(fatPct = fatPresets[idx].first) }
+                                        val next = fatPresets[idx].first
+                                        fatPctText = next.toString()
+                                        vm.updateBodyProfile { it.copy(fatPct = next) }
                                     }
                                 )
-                                BoxWithConstraints(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(30.dp)
-                                        .padding(horizontal = 2.dp),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    val density = LocalDensity.current
-                                    val sliderWidth = maxWidth
-                                    val thumbSize = 16.dp
-                                    val trackWidthPx = with(density) { (sliderWidth - thumbSize).toPx().coerceAtLeast(1f) }
-                                    val thumbHalfPx = with(density) { (thumbSize / 2).toPx() }
-                                    val frac = ((curFatPct - 18f) / 32f).coerceIn(0f, 1f)
-                                    val latestFatPct by rememberUpdatedState(curFatPct)
-                                    val updateFromX: (Float) -> Unit = { xPx ->
-                                        val f = ((xPx - thumbHalfPx) / trackWidthPx).coerceIn(0f, 1f)
-                                        val next = (18f + f * 32f).roundToInt().coerceIn(18, 50)
-                                        if (next != latestFatPct) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.updateBodyProfile { it.copy(fatPct = next) }
-                                        }
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .pointerInput(trackWidthPx) {
-                                                detectTapGestures { offset -> updateFromX(offset.x) }
-                                            }
-                                            .pointerInput(trackWidthPx) {
-                                                detectHorizontalDragGestures { change, _ ->
-                                                    change.consume()
-                                                    updateFromX(change.position.x)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MetricTilePill(
+                                        label = "Carbs",
+                                        value = carbPctText,
+                                        placeholder = "$actualCarbPct",
+                                        unit = "%",
+                                        onChange = { raw ->
+                                            val f = raw.filter { it.isDigit() }.take(2)
+                                            carbPctText = f
+                                            f.toIntOrNull()?.let { cPct ->
+                                                val maxCarb = (100 - actualProtPct - 18).coerceAtLeast(15)
+                                                val minCarb = (100 - actualProtPct - 50).coerceAtLeast(10)
+                                                if (cPct in minCarb..maxCarb) {
+                                                    val nextFat = (100 - actualProtPct - cPct).coerceIn(18, 50)
+                                                    fatPctText = nextFat.toString()
+                                                    vm.updateBodyProfile { it.copy(fatPct = nextFat) }
                                                 }
-                                            },
-                                        contentAlignment = Alignment.CenterStart
-                                    ) {
-                                        // Slim dual-macro track (Fat left, Carbs right)
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = thumbSize / 2)
-                                                .height(5.dp)
-                                                .clip(RoundedCornerShape(50))
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(frac.coerceAtLeast(0.001f))
-                                                    .fillMaxHeight()
-                                                    .background(p.mFat)
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight((1f - frac).coerceAtLeast(0.001f))
-                                                    .fillMaxHeight()
-                                                    .background(p.mCarb.copy(alpha = 0.55f))
-                                            )
-                                        }
-                                        // Crisp minimal circular thumb
-                                        Box(
-                                            modifier = Modifier
-                                                .offset(x = (sliderWidth - thumbSize) * frac)
-                                                .size(thumbSize)
-                                                .clip(CircleShape)
-                                                .background(p.ink)
-                                                .border(2.dp, p.bg, CircleShape)
-                                        )
-                                    }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MetricTilePill(
+                                        label = "Fat",
+                                        value = fatPctText,
+                                        placeholder = "25",
+                                        unit = "%",
+                                        onChange = { raw ->
+                                            val f = raw.filter { it.isDigit() }.take(2)
+                                            fatPctText = f
+                                            f.toIntOrNull()?.takeIf { it in 18..50 }?.let { nextFat ->
+                                                vm.updateBodyProfile { it.copy(fatPct = nextFat) }
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                                 if (curFatPct < 20) {
                                     Text(
