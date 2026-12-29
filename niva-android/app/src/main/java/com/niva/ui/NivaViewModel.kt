@@ -164,7 +164,6 @@ data class NivaUiState(
     val recipePickerMode: Boolean = false,
     val pendingRecipeIngredient: FoodItem? = null,
     val searchDietFilter: String = "all",
-    val searchNutrientFilter: String? = null,
     val searchSource: String = "all",
     val cachedOnlineFoods: List<FoodItem> = emptyList(),
     val onlineResults: List<FoodItem> = emptyList(),
@@ -1249,14 +1248,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     // --- Search (Offline + Live On-The-Fly USDA & Open Food Facts India) ---
     private fun clearSearchStateIfNeeded(refreshLocal: Boolean = true) {
         val cur = _ui.value
-        if (cur.searchQuery.isEmpty() && cur.searchNutrientFilter == null && cur.onlineResults.isEmpty() && cur.dsldResults.isEmpty() && !cur.isSearchingOnline && cur.onlineError == null) {
+        if (cur.searchQuery.isEmpty() && cur.onlineResults.isEmpty() && cur.dsldResults.isEmpty() && !cur.isSearchingOnline && cur.onlineError == null) {
             return
         }
         onlineSearchJob?.cancel()
         _ui.update {
             it.copy(
                 searchQuery = "",
-                searchNutrientFilter = null,
                 onlineResults = emptyList(),
                 dsldResults = emptyList(),
                 isSearchingOnline = false,
@@ -1574,47 +1572,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (src != "packaged" && src != "supplements") {
             triggerLocalSearch(debounceMs = 0L)
         }
-    }
-
-    fun setSearchNutrientFilter(nutrientCode: String?) {
-        val normalized = nutrientCode?.takeIf { it.isNotBlank() }
-        val curSrc = _ui.value.searchSource
-        val nextSrc = if (normalized != null && (curSrc == "packaged" || curSrc == "supplements")) "all" else curSrc
-        _ui.update {
-            it.copy(
-                searchNutrientFilter = normalized,
-                searchSource = nextSrc,
-                onlineError = if (nextSrc != curSrc) null else it.onlineError,
-                isSearchingOnline = if (nextSrc != curSrc) false else it.isSearchingOnline
-            )
-        }
-        if (nextSrc != "packaged" && nextSrc != "supplements") {
-            triggerLocalSearch(debounceMs = 0L)
-        }
-    }
-
-    fun openNutrientRichExplore(nutrientCode: String) {
-        navBackStack.clear()
-        onlineSearchJob?.cancel()
-        val curSrc = _ui.value.searchSource
-        val nextSrc = if (curSrc == "packaged" || curSrc == "supplements") "all" else curSrc
-        _ui.update {
-            it.copy(
-                activeTab = NivaTab.EXPLORE,
-                subRoute = SubRoute.NONE,
-                recipePickerMode = false,
-                selectedCode = "",
-                expandRegional = false,
-                searchQuery = "",
-                searchSource = nextSrc,
-                searchNutrientFilter = nutrientCode,
-                onlineResults = emptyList(),
-                dsldResults = emptyList(),
-                isSearchingOnline = false,
-                onlineError = null
-            )
-        }
-        triggerLocalSearch(debounceMs = 0L)
     }
 
     // --- Appearance ---
@@ -3071,57 +3028,6 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val custom = cur.customFoods
         val cached = cur.cachedOnlineFoods
         val activeMealId = mealSlot.id
-        val nutrientFilter = cur.searchNutrientFilter
-        if (nutrientFilter != null) {
-            localSearchJob = viewModelScope.launch {
-                if (debounceMs > 0L) delay(debounceMs)
-                val ranked = withContext(Dispatchers.IO) {
-                    val isProtDensity = nutrientFilter == "prot_density"
-                    val qTokens = query.trim().lowercase(Locale.US).split(Regex("\\s+")).filter { it.length >= 2 }
-                    fun scoreFood(f: FoodItem): Double {
-                        if (!IfctMath.matchesDietFilter(f.tags, diet)) return 0.0
-                        if (qTokens.isNotEmpty()) {
-                            val hay = "${f.name} ${f.localNames} ${f.groupName}".lowercase(Locale.US)
-                            if (!qTokens.all { it in hay }) return 0.0
-                        }
-                        return if (isProtDensity) {
-                            val prot = f.values["protcnt"] ?: 0.0
-                            val kcal = IfctMath.effectiveEnergyKjPer100(f) / 4.184
-                            if (prot < 6.0 || kcal < 25.0) 0.0 else (prot / kcal) * 100.0
-                        } else {
-                            val v = f.values[nutrientFilter] ?: 0.0
-                            if (v <= 0.0) 0.0 else v * (IfctMath.realisticServingGrams(f).coerceAtMost(200) / 100.0)
-                        }
-                    }
-                    val customHits = if (src == "custom" || src == "all") {
-                        custom.mapNotNull { f ->
-                            val sc = scoreFood(f)
-                            if (sc > 0.0) f to sc else null
-                        }
-                    } else emptyList()
-                    val dbHits = if (src == "custom") emptyList() else {
-                        repo.searchCatalogByNutrient(nutrientFilter, query, src, diet, limit = 45)
-                    }
-                    if (src == "custom") {
-                        customHits.sortedByDescending { it.second }.take(45).map { it.first }
-                    } else if (customHits.isEmpty()) {
-                        dbHits
-                    } else {
-                        val merged = LinkedHashMap<String, Pair<FoodItem, Double>>()
-                        dbHits.forEach { f -> merged[f.code] = f to scoreFood(f) }
-                        customHits.forEach { (f, sc) -> merged[f.code] = f to sc }
-                        merged.values.sortedByDescending { it.second }.take(45).map { it.first }
-                    }
-                }
-                _ui.update { s ->
-                    val mergedMap = HashMap<String, FoodItem>(s.foodsByCode.size + ranked.size)
-                    mergedMap.putAll(s.foodsByCode)
-                    ranked.forEach { mergedMap[it.code] = it }
-                    s.copy(localSearchResults = ranked, foodsByCode = mergedMap)
-                }
-            }
-            return
-        }
         if (src == "custom") {
             localSearchJob = viewModelScope.launch {
                 if (debounceMs > 0L) delay(debounceMs)

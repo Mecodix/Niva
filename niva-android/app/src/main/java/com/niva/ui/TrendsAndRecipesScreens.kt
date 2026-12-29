@@ -64,7 +64,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
@@ -757,10 +756,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.openNutrientRichExplore(code)
-                                }
                                 .padding(vertical = 12.dp)
                         ) {
                             Row(
@@ -769,21 +764,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "$avgPct% avg",
-                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.acc else p.inkSub)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = "Find foods rich in $name",
-                                        tint = p.inkDim.copy(alpha = 0.55f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                                Text(
+                                    text = "$avgPct% avg",
+                                    style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, fontFeatureSettings = "tnum", color = if (avgPct < 50) p.acc else p.inkSub)
+                                )
                             }
                             Spacer(Modifier.height(7.dp))
                             Box(modifier = Modifier.fillMaxWidth().height(3.5.dp).clip(RoundedCornerShape(50)).background(p.track)) {

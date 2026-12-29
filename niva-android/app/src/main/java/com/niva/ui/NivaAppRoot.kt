@@ -1,8 +1,6 @@
 package com.niva.ui
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -154,10 +152,6 @@ import com.niva.ui.theme.LocalNivaPalette
 import com.niva.ui.theme.TopScrollFade
 import java.util.Locale
 import kotlin.math.roundToInt
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -730,7 +724,6 @@ private fun LogDateHeaderBar(ui: NivaUiState, vm: NivaViewModel) {
 }
 
 /** Search Input Bar for the Foods tab and Recipe Ingredient Picker. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SearchInputBar(
     ui: NivaUiState,
@@ -845,166 +838,53 @@ private fun SearchInputBar(
             }
             if (ui.searchSource != "packaged" && ui.searchSource != "supplements") {
                 Box {
-                    val hasFilterActive = ui.searchDietFilter != "all" || ui.searchNutrientFilter != null
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .clickable {
-                                focusManager.clearFocus()
-                                showDietMenu = true
-                            },
+                            .clickable { showDietMenu = true },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Filter foods",
-                            tint = if (hasFilterActive) p.acc else p.inkDim,
+                            contentDescription = "Diet filter",
+                            tint = if (ui.searchDietFilter != "all") p.acc else p.inkDim,
                             modifier = Modifier.size(17.dp)
                         )
                     }
-                    if (showDietMenu) {
-                        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        ModalBottomSheet(
-                            onDismissRequest = { showDietMenu = false },
-                            sheetState = sheetState,
-                            containerColor = p.tonal1,
-                            contentColor = p.ink,
-                            dragHandle = { BottomSheetDefaults.DragHandle(color = p.hairline) }
-                        ) {
-                            Column(
+                    DropdownMenu(
+                        expanded = showDietMenu,
+                        onDismissRequest = { showDietMenu = false },
+                        offset = DpOffset(0.dp, 6.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = p.tonal1,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 10.dp,
+                        border = BorderStroke(0.75.dp, p.hairline),
+                        modifier = Modifier.width(146.dp)
+                    ) {
+                        listOf("all" to "All Diets", "veg" to "Veg", "egg" to "Egg", "fish" to "Fish", "nonveg" to "Meat").forEach { (d, label) ->
+                            val selected = ui.searchDietFilter == d
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .padding(start = 20.dp, end = 20.dp, bottom = 22.dp)
+                                    .clickable {
+                                        vm.setSearchDietFilter(d)
+                                        showDietMenu = false
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Filter Foods",
-                                        fontFamily = NivaFonts.Signature,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 20.sp,
-                                        color = p.ink
-                                    )
-                                    if (hasFilterActive) {
-                                        Text(
-                                            text = "Reset",
-                                            fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp,
-                                            color = p.acc,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    vm.setSearchDietFilter("all")
-                                                    vm.setSearchNutrientFilter(null)
-                                                    showDietMenu = false
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(16.dp))
                                 Text(
-                                    text = "DIET",
+                                    text = label,
                                     fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 0.9.sp,
-                                    color = p.inkDim
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = if (selected) p.acc else p.inkSub
                                 )
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    listOf("all" to "All", "veg" to "Veg", "egg" to "Egg", "fish" to "Fish", "nonveg" to "Meat").forEach { (d, label) ->
-                                        val selected = ui.searchDietFilter == d
-                                        Box(
-                                            modifier = Modifier
-                                                .height(34.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(if (selected) p.acc.copy(alpha = 0.16f) else p.tonal1)
-                                                .border(
-                                                    width = if (selected) 1.dp else 0.75.dp,
-                                                    color = if (selected) p.acc.copy(alpha = 0.55f) else p.hairline,
-                                                    shape = RoundedCornerShape(50)
-                                                )
-                                                .clickable {
-                                                    vm.setSearchDietFilter(d)
-                                                }
-                                                .padding(horizontal = 14.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                fontFamily = NivaFonts.Manrope,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 13.sp,
-                                                color = if (selected) p.acc else p.inkSub
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.height(20.dp))
-                                Text(
-                                    text = "RICH IN NUTRIENT",
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 0.9.sp,
-                                    color = p.inkDim
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    listOf(
-                                        "prot_density" to "Protein / kcal",
-                                        "fibtg" to "Fiber",
-                                        "fe" to "Iron",
-                                        "ca" to "Calcium",
-                                        "vitb12" to "Vitamin B12",
-                                        "folsum" to "Folate",
-                                        "mg" to "Magnesium",
-                                        "k" to "Potassium",
-                                        "zn" to "Zinc",
-                                        "vitc" to "Vitamin C",
-                                        "vitd" to "Vitamin D",
-                                        "facn3" to "Omega-3"
-                                    ).forEach { (code, label) ->
-                                        val selected = ui.searchNutrientFilter == code
-                                        Box(
-                                            modifier = Modifier
-                                                .height(34.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(if (selected) p.acc.copy(alpha = 0.16f) else p.tonal1)
-                                                .border(
-                                                    width = if (selected) 1.dp else 0.75.dp,
-                                                    color = if (selected) p.acc.copy(alpha = 0.55f) else p.hairline,
-                                                    shape = RoundedCornerShape(50)
-                                                )
-                                                .clickable {
-                                                    vm.setSearchNutrientFilter(if (selected) null else code)
-                                                    showDietMenu = false
-                                                }
-                                                .padding(horizontal = 13.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                fontFamily = NivaFonts.Manrope,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 13.sp,
-                                                color = if (selected) p.acc else p.inkSub
-                                            )
-                                        }
-                                    }
+                                if (selected) {
+                                    Icon(Icons.Rounded.Check, null, tint = p.acc, modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
@@ -1076,7 +956,7 @@ private fun SearchFoodList(
     val sourceGlidePx = with(LocalDensity.current) { 6.dp.toPx() }
     val isSearchVisible = ui.activeTab == NivaTab.EXPLORE || ui.recipePickerMode
     val mealKeyPart = if (ui.searchQuery.isBlank()) ui.activeMealSlot.id else "_"
-    val listTransitionKey = "${ui.searchSource}|$mealKeyPart|${ui.searchDietFilter}|${ui.searchNutrientFilter ?: ""}"
+    val listTransitionKey = "${ui.searchSource}|$mealKeyPart|${ui.searchDietFilter}"
     var hasMountedOnce by remember { mutableStateOf(false) }
     val listAlpha = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) 0.72f else 1f) }
     val listOffsetY = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) sourceGlidePx else 0f) }
@@ -1449,47 +1329,7 @@ private fun SearchFoodList(
                             },
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
-                        if (ui.searchNutrientFilter != null && ui.searchSource != "packaged" && ui.searchSource != "supplements") {
-                            item(key = "srch_nutrient_hdr", contentType = "section_hdr") {
-                                val nf = ui.searchNutrientFilter
-                                val nfTitle = if (nf == "prot_density") {
-                                    "HIGHEST PROTEIN PER 100 KCAL"
-                                } else {
-                                    val nName = IfctMath.commonNutrientName(nf, ui.db?.nutrientsByCode?.get(nf)?.name ?: nf).substringBefore(" (")
-                                    "TOP SOURCES OF ${nName.uppercase(Locale.US)}"
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = rowPadH, end = rowPadH, top = 6.dp, bottom = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = nfTitle,
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        letterSpacing = 0.9.sp,
-                                        color = p.acc
-                                    )
-                                    Text(
-                                        text = "Clear",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                        color = p.inkDim,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                vm.setSearchNutrientFilter(null)
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        } else if (ui.searchQuery.isBlank() && ui.searchSource != "packaged" && ui.searchSource != "supplements") {
+                        if (ui.searchQuery.isBlank() && ui.searchSource != "packaged" && ui.searchSource != "supplements") {
                             item(key = "srch_recent_hdr", contentType = "section_hdr") {
                                 Text(
                                     text = "RECENT & FREQUENT",
@@ -1510,8 +1350,7 @@ private fun SearchFoodList(
                             val loggedEntry = loggedByCode[food.code]
                             val defaultServG = remember(food.code) { IfctMath.realisticServingGrams(food) }
                             val servG = loggedEntry?.grams ?: ui.lastGramsByCode[food.code] ?: defaultServG
-                            val activeNf = ui.searchNutrientFilter
-                            val rowMeta = remember(food.code, servG, activeNf) {
+                            val rowMeta = remember(food.code, servG) {
                                 val kcalPer100 = IfctMath.effectiveEnergyKjPer100(food) / 4.184
                                 val protPer100 = food.values["protcnt"] ?: 0.0
                                 val sKcal = (kcalPer100 * servG / 100.0).roundToInt()
@@ -1519,18 +1358,7 @@ private fun SearchFoodList(
                                 val srcL = IfctMath.databaseBadgeLabel(food)
                                 val qtyL = IfctMath.formatQuantity(food, servG)
                                 val prepL = IfctConstants.foodPrepState(food) ?: ""
-                                val nfHighlight = if (activeNf == null) {
-                                    ""
-                                } else if (activeNf == "prot_density") {
-                                    if (kcalPer100 >= 25.0) "${String.format(Locale.US, "%.1f", (protPer100 / kcalPer100) * 100.0)}g P/100kcal" else ""
-                                } else {
-                                    val raw100 = food.values[activeNf] ?: 0.0
-                                    if (raw100 > 0.0) {
-                                        val fmt = IfctMath.formatNutrient(activeNf, raw100 * servG / 100.0, ui.db?.nutrientsByCode?.get(activeNf), true)
-                                        "${fmt.value} ${fmt.unit}"
-                                    } else ""
-                                }
-                                arrayOf(sKcal.toString(), sProt, srcL, qtyL, prepL, nfHighlight)
+                                arrayOf(sKcal.toString(), sProt, srcL, qtyL, prepL)
                             }
 
                             SearchFoodRow(
@@ -1540,7 +1368,6 @@ private fun SearchFoodList(
                                 srcLabel = rowMeta[2],
                                 qtyLabel = rowMeta[3],
                                 prepLabel = rowMeta[4].ifEmpty { null },
-                                nutrientHighlight = rowMeta[5].ifEmpty { null },
                                 isLogged = loggedEntry != null,
                                 showDivider = idx < activeList.lastIndex,
                                 rowPadH = rowPadH,
@@ -1737,7 +1564,6 @@ private fun SearchFoodRow(
     srcLabel: String,
     qtyLabel: String,
     prepLabel: String? = null,
-    nutrientHighlight: String? = null,
     isLogged: Boolean,
     showDivider: Boolean,
     rowPadH: Dp,
@@ -1781,31 +1607,17 @@ private fun SearchFoodRow(
                         ),
                         maxLines = 1
                     )
-                    if (nutrientHighlight != null) {
-                        Text(
-                            text = nutrientHighlight,
-                            style = TextStyle(
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
-                                fontFeatureSettings = "tnum",
-                                color = p.acc
-                            ),
-                            maxLines = 1
-                        )
-                    } else {
-                        Text(
-                            text = "${servProt}g P",
-                            style = TextStyle(
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.5.sp,
-                                fontFeatureSettings = "tnum",
-                                color = p.inkDim
-                            ),
-                            maxLines = 1
-                        )
-                    }
+                    Text(
+                        text = "${servProt}g P",
+                        style = TextStyle(
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.5.sp,
+                            fontFeatureSettings = "tnum",
+                            color = p.inkDim
+                        ),
+                        maxLines = 1
+                    )
                     Text(
                         text = srcLabel,
                         fontFamily = NivaFonts.Manrope,
