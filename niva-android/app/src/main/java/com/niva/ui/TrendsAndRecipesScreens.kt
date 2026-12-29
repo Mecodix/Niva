@@ -119,6 +119,12 @@ import com.niva.ui.theme.TopScrollFade
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.KeyboardType
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 /**
  * 7-Day & 30-Day Nutrition Trends Screen (Cronometer Gold Analytics — 100% Free):
@@ -143,6 +149,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
     }
     var chartMetric by remember { mutableStateOf("kcal") } // "kcal" | "protein" | "fiber"
     var showAllShortfalls by remember { mutableStateOf(false) }
+    val wtSummary = ui.weightTdeeSummary
+    var showLogWeightDialog by remember { mutableStateOf(false) }
+    var weightInputText by remember { mutableStateOf("") }
+    var showWeightHistoryDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -817,12 +827,469 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         }
                     }
                 }
+
+                // 5. Body Weight Trend (Holt Double Smoothing) & Adaptive TDEE (Open-Canvas, Zero Noise)
+                item(key = "tr_weight_tdee") {
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
+                        HorizontalDivider(thickness = 0.75.dp, color = p.sep)
+                        Spacer(Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "BODY WEIGHT & BURN",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.9.sp,
+                                color = p.inkDim
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (wtSummary.recentEntries.isNotEmpty()) {
+                                    Text(
+                                        text = "History",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = p.inkDim,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                showWeightHistoryDialog = true
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .height(28.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(p.tonal1)
+                                        .border(0.75.dp, p.hairline, RoundedCornerShape(50))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            val seed = wtSummary.latestScaleKg ?: ui.bodyProfile.weightKg
+                                            weightInputText = String.format(Locale.US, "%.1f", seed)
+                                            showLogWeightDialog = true
+                                        }
+                                        .padding(horizontal = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, null, tint = p.acc, modifier = Modifier.size(13.dp))
+                                        Text(
+                                            text = "Log",
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            color = p.ink
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (wtSummary.entriesCount == 0) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Log occasional morning weigh-ins to track your smoothed trend weight and calibrate your real daily calorie burn.",
+                                fontFamily = NivaFonts.Manrope,
+                                fontSize = 13.5.sp,
+                                lineHeight = 19.sp,
+                                color = p.inkDim
+                            )
+                        } else {
+                            Spacer(Modifier.height(12.dp))
+                            val trendKg = wtSummary.latestTrendKg ?: wtSummary.latestScaleKg ?: 0.0
+                            val scaleKg = wtSummary.latestScaleKg ?: trendKg
+                            val rate = wtSummary.weeklyRateKg
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Column {
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        Text(
+                                            text = String.format(Locale.US, "%.1f", trendKg),
+                                            style = TextStyle(
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 32.sp,
+                                                lineHeight = 34.sp,
+                                                letterSpacing = (-1.0).sp,
+                                                fontFeatureSettings = "tnum",
+                                                color = p.ink
+                                            )
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = "kg trend",
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            color = p.acc,
+                                            modifier = Modifier.padding(bottom = 5.dp)
+                                        )
+                                    }
+                                    if (rate != null) {
+                                        val sign = if (rate > 0.02) "+" else ""
+                                        Text(
+                                            text = "${sign}${String.format(Locale.US, "%.2f", rate)} kg/week",
+                                            style = TextStyle(
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = FontWeight.Medium,
+                                                fontSize = 12.5.sp,
+                                                fontFeatureSettings = "tnum",
+                                                color = p.inkSub
+                                            )
+                                        )
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 2.dp)) {
+                                    Text(
+                                        text = "Scale ${String.format(Locale.US, "%.1f", scaleKg)} kg",
+                                        style = TextStyle(
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = p.inkSub
+                                        )
+                                    )
+                                    Text(
+                                        text = "${wtSummary.entriesCount} weigh-ins",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontSize = 11.5.sp,
+                                        color = p.inkDim
+                                    )
+                                }
+                            }
+
+                            // Minimalist Open-Canvas Weight Trend Line + Raw Scale Dots
+                            val wPts = wtSummary.points
+                            if (wPts.size >= 2) {
+                                Spacer(Modifier.height(14.dp))
+                                val allVals = wPts.flatMap { listOfNotNull(it.scaleKg, it.trendKg) }
+                                val rawMin = allVals.minOrNull() ?: trendKg
+                                val rawMax = allVals.maxOrNull() ?: trendKg
+                                val pad = ((rawMax - rawMin) * 0.22).coerceAtLeast(0.4)
+                                val minV = rawMin - pad
+                                val maxV = rawMax + pad
+                                val spanV = (maxV - minV).coerceAtLeast(0.5)
+
+                                Canvas(modifier = Modifier.fillMaxWidth().height(92.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val stepX = w / (wPts.size - 1).coerceAtLeast(1)
+                                    fun yFor(v: Double): Float = (h * (1.0 - (v - minV) / spanV)).toFloat().coerceIn(4f, h - 4f)
+
+                                    // Faint dots for actual raw scale weigh-ins
+                                    wPts.forEachIndexed { idx, pt ->
+                                        val sc = pt.scaleKg
+                                        if (sc != null) {
+                                            drawCircle(
+                                                color = p.inkDim.copy(alpha = 0.36f),
+                                                radius = 2.8.dp.toPx(),
+                                                center = Offset(idx * stepX, yFor(sc))
+                                            )
+                                        }
+                                    }
+
+                                    // Crisp smooth Holt trend curve
+                                    val path = Path()
+                                    wPts.forEachIndexed { idx, pt ->
+                                        val x = idx * stepX
+                                        val y = yFor(pt.trendKg)
+                                        if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        color = p.acc,
+                                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                    )
+                                    val lastX = (wPts.size - 1) * stepX
+                                    val lastY = yFor(wPts.last().trendKg)
+                                    drawCircle(color = p.acc, radius = 3.8.dp.toPx(), center = Offset(lastX, lastY))
+                                }
+
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(wPts.first().shortLabel, fontFamily = NivaFonts.Manrope, fontSize = 11.sp, color = p.inkDim)
+                                    Text(wPts.last().shortLabel, fontFamily = NivaFonts.Manrope, fontSize = 11.sp, color = p.inkDim)
+                                }
+                            }
+
+                            // Adaptive TDEE Readout (or subtle calibration progress)
+                            Spacer(Modifier.height(14.dp))
+                            if (wtSummary.adaptiveTdee != null) {
+                                val diff = wtSummary.adaptiveTdee - wtSummary.formulaTdee
+                                val diffStr = if (diff >= 0) "+$diff" else "$diff"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "Real burn ${String.format(Locale.US, "%,d", wtSummary.adaptiveTdee)} kcal",
+                                                style = TextStyle(
+                                                    fontFamily = NivaFonts.Manrope,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp,
+                                                    fontFeatureSettings = "tnum",
+                                                    color = p.ink
+                                                )
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background((if (wtSummary.adaptiveConfidence == "High") p.good else p.acc).copy(alpha = 0.14f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = wtSummary.adaptiveConfidence,
+                                                    fontFamily = NivaFonts.Manrope,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.5.sp,
+                                                    color = if (wtSummary.adaptiveConfidence == "High") p.good else p.acc
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = "Formula ${String.format(Locale.US, "%,d", wtSummary.formulaTdee)} kcal ($diffStr kcal)",
+                                            style = TextStyle(
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontSize = 12.sp,
+                                                fontFeatureSettings = "tnum",
+                                                color = p.inkDim
+                                            )
+                                        )
+                                    }
+                                    val sug = wtSummary.suggestedTargetKcal
+                                    if (sug != null && sug != targets.kcalTarget) {
+                                        NivaChip(
+                                            active = true,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                vm.applyAdaptiveTdeeTarget()
+                                            },
+                                            modifier = Modifier.height(32.dp)
+                                        ) {
+                                            Text(
+                                                text = "Apply ${String.format(Locale.US, "%,d", sug)}",
+                                                style = TextStyle(
+                                                    fontFamily = NivaFonts.Manrope,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.sp,
+                                                    fontFeatureSettings = "tnum",
+                                                    color = p.accInk
+                                                ),
+                                                modifier = Modifier.padding(horizontal = 12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (wtSummary.calibrationNote != null) {
+                                Text(
+                                    text = wtSummary.calibrationNote,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 12.5.sp,
+                                    color = p.inkDim
+                                )
+                            }
+                        }
+                    }
+                }
             }
             val isScrolled by remember(listState) {
                 derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 2 }
             }
             TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = isScrolled)
         }
+    }
+
+    if (showLogWeightDialog) {
+        val todayIso = LocalDate.now().toString()
+        AlertDialog(
+            onDismissRequest = { showLogWeightDialog = false },
+            containerColor = p.surface,
+            titleContentColor = p.ink,
+            textContentColor = p.inkSub,
+            title = {
+                Text(
+                    text = "Log Body Weight",
+                    fontFamily = NivaFonts.Signature,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp,
+                    color = p.ink
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Morning weight for today ($todayIso) in kg.",
+                        fontFamily = NivaFonts.Manrope,
+                        fontSize = 13.sp,
+                        color = p.inkDim
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(p.tonal1)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        BasicTextField(
+                            value = weightInputText,
+                            onValueChange = { raw ->
+                                val filtered = raw.filter { it.isDigit() || it == '.' }
+                                if (filtered.count { it == '.' } <= 1 && filtered.length <= 6) {
+                                    weightInputText = filtered
+                                }
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                fontFeatureSettings = "tnum",
+                                color = p.ink
+                            ),
+                            cursorBrush = SolidColor(p.acc),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (weightInputText.isEmpty()) {
+                                            Text("e.g. 70.5", fontFamily = NivaFonts.Manrope, fontSize = 15.sp, color = p.inkDim)
+                                        }
+                                        inner()
+                                    }
+                                    Text("kg", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.inkDim)
+                                }
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val kg = weightInputText.toDoubleOrNull()
+                        if (kg != null && kg in 25.0..250.0) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            vm.logWeight(todayIso, kg)
+                            showLogWeightDialog = false
+                        }
+                    }
+                ) {
+                    Text("Save", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.acc)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogWeightDialog = false }) {
+                    Text("Cancel", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, color = p.inkSub)
+                }
+            }
+        )
+    }
+
+    if (showWeightHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showWeightHistoryDialog = false },
+            containerColor = p.surface,
+            titleContentColor = p.ink,
+            textContentColor = p.inkSub,
+            title = {
+                Text(
+                    text = "Recent Weigh-ins",
+                    fontFamily = NivaFonts.Signature,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp,
+                    color = p.ink
+                )
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (wtSummary.recentEntries.isEmpty()) {
+                        Text("No weigh-ins logged yet.", fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkDim)
+                    } else {
+                        wtSummary.recentEntries.forEachIndexed { idx, (dateIso, kg) ->
+                            val niceDate = try {
+                                LocalDate.parse(dateIso).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+                            } catch (_: Exception) { dateIso }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(niceDate, fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkSub)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "${String.format(Locale.US, "%.1f", kg)} kg",
+                                        style = TextStyle(
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = p.ink
+                                        )
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete weigh-in",
+                                        tint = p.inkDim,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                vm.deleteWeight(dateIso)
+                                            }
+                                    )
+                                }
+                            }
+                            if (idx < wtSummary.recentEntries.lastIndex) {
+                                HorizontalDivider(thickness = 0.5.dp, color = p.sep)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWeightHistoryDialog = false }) {
+                    Text("Done", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.acc)
+                }
+            }
+        )
     }
 }
 

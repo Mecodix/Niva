@@ -56,6 +56,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
 enum class NivaTab { THALI, EXPLORE, MORE }
 enum class SubRoute { NONE, THALI_DETAIL, CUSTOM, PROFILE, TRENDS, RECIPES }
@@ -100,6 +101,30 @@ data class TrendsSummary(
     val chronicShortfalls: List<Triple<String, String, Int>> = emptyList(),
     val consistentWins: List<Triple<String, String, Int>> = emptyList(),
     val chronicExcess: List<TrendExcessItem> = emptyList()
+)
+
+@Immutable
+data class WeightTrendPoint(
+    val dateIso: String,
+    val shortLabel: String,
+    val scaleKg: Double?,
+    val trendKg: Double
+)
+
+@Immutable
+data class WeightAndTdeeSummary(
+    val entriesCount: Int = 0,
+    val latestScaleKg: Double? = null,
+    val latestDateIso: String? = null,
+    val latestTrendKg: Double? = null,
+    val weeklyRateKg: Double? = null,
+    val points: List<WeightTrendPoint> = emptyList(),
+    val formulaTdee: Int = 0,
+    val adaptiveTdee: Int? = null,
+    val adaptiveConfidence: String = "",
+    val calibrationNote: String? = null,
+    val suggestedTargetKcal: Int? = null,
+    val recentEntries: List<Pair<String, Double>> = emptyList()
 )
 
 @Immutable
@@ -209,6 +234,7 @@ data class NivaUiState(
     // Multi-Day Nutrition Trends
     val trendsWindowDays: Int = 7,
     val trendsSummary: TrendsSummary = TrendsSummary(),
+    val weightTdeeSummary: WeightAndTdeeSummary = WeightAndTdeeSummary(),
     val openRecipeEditorOnEnter: Boolean = false,
     val openCustomEditorOnEnter: Boolean = false,
 
@@ -357,7 +383,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 driveLastSynced = driveLast
             )
             val initial = recomputeThaliMetrics(base)
-            _ui.value = initial.copy(trendsSummary = buildTrendsSummary(initial, 7))
+            _ui.value = initial.copy(trendsSummary = buildTrendsSummary(initial, 7), weightTdeeSummary = buildWeightAndTdeeSummary(initial))
             triggerLocalSearch()
 
             if (repo.shouldAutoCheckUsda()) {
@@ -542,7 +568,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (cur.subRoute != route || cur.selectedCode.isNotEmpty()) pushNavSnapshot(cur)
         if (route == SubRoute.TRENDS) {
             val summary = buildTrendsSummary(cur, cur.trendsWindowDays)
-            _ui.update { it.copy(subRoute = route, selectedCode = "", trendsSummary = summary) }
+            val wtSummary = buildWeightAndTdeeSummary(cur)
+            _ui.update { it.copy(subRoute = route, selectedCode = "", trendsSummary = summary, weightTdeeSummary = wtSummary) }
         } else {
             _ui.update { it.copy(subRoute = route, selectedCode = "") }
         }
@@ -735,6 +762,275 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             consistentWins = wins,
             chronicExcess = excesses
         )
+    }
+
+    /**
+     * Research-backed Body Weight Trend (Holt Double Exponential Smoothing with linear gap interpolation)
+     * + Adaptive TDEE engine (Forbes/Hall body-comp energy density + partial-day filtering + confidence blending).
+     */
+    private fun buildWeightAndTdeeSummary(s: NivaUiState): WeightAndTdeeSummary {
+        val bp = s.bodyProfile
+        val targets = IfctMath.effectiveTargets(s.profileKey, bp)
+        val formulaTdee = targets.tdee.takeIf { it > 0 } ?: targets.kcalTarget
+        val bmr = targets.bmr.takeIf { it > 0 } ?: (formulaTdee * 0.65).roundToInt()
+
+        val rawWeights = repo.loadAllWeightLogs()
+        if (rawWeights.isEmpty()) {
+            return WeightAndTdeeSummary(formulaTdee = formulaTdee)
+        }
+
+        val parsed = rawWeights.mapNotNull { (iso, kg) ->
+            try { LocalDate.parse(iso) to kg } catch (_: Exception) { null }
+        }.sortedBy { it.first }
+        if (parsed.isEmpty()) {
+            return WeightAndTdeeSummary(formulaTdee = formulaTdee)
+        }
+
+        val rawByDate = HashMap<LocalDate, Double>(parsed.size)
+        parsed.forEach { (d, w) -> rawByDate[d] = w }
+
+        val firstDate = parsed.first().first
+        val lastDate = parsed.last().first
+        val today = LocalDate.now()
+        val endDate = if (lastDate.isAfter(today)) lastDate else today
+        val totalSpan = (endDate.toEpochDay() - firstDate.toEpochDay()).toInt().coerceAtMost(180)
+        val startDate = endDate.minusDays(totalSpan.toLong())
+
+        // 1. Build daily interpolated series from startDate..lastDate, damping extreme single-day typos (>4 kg jump)
+        val knownDays = parsed.filter { !it.first.isBefore(startDate) }
+        val dailyScale = LinkedHashMap<LocalDate, Double?>()
+        val dailyInterp = LinkedHashMap<LocalDate, Double>()
+
+        var kIdx = 0
+        var curDate = startDate
+        while (!curDate.isAfter(lastDate)) {
+            val exact = rawByDate[curDate]
+            dailyScale[curDate] = exact
+            if (exact != null) {
+                dailyInterp[curDate] = exact
+                while (kIdx < knownDays.size && !knownDays[kIdx].first.isAfter(curDate)) kIdx++
+            } else {
+                val prev = knownDays.getOrNull((kIdx - 1).coerceAtLeast(0))
+                val next = knownDays.getOrNull(kIdx)
+                val interp = when {
+                    prev != null && next != null -> {
+                        val span = (next.first.toEpochDay() - prev.first.toEpochDay()).coerceAtLeast(1L).toDouble()
+                        val frac = (curDate.toEpochDay() - prev.first.toEpochDay()).toDouble() / span
+                        prev.second + (next.second - prev.second) * frac
+                    }
+                    prev != null -> prev.second
+                    next != null -> next.second
+                    else -> parsed.last().second
+                }
+                dailyInterp[curDate] = interp
+            }
+            curDate = curDate.plusDays(1)
+        }
+
+        // 2. Holt's Double Exponential Smoothing (alpha = 0.14, beta = 0.05, damped slope phi = 0.92)
+        val alpha = 0.14
+        val beta = 0.05
+        val phi = 0.92
+        val trendByDate = LinkedHashMap<LocalDate, Double>(dailyInterp.size)
+        var level = dailyInterp.values.first()
+        var slope = 0.0
+        var isFirst = true
+        for ((d, obsRaw) in dailyInterp) {
+            if (isFirst) {
+                level = obsRaw
+                slope = 0.0
+                trendByDate[d] = level
+                isFirst = false
+                continue
+            }
+            // Dampen single-day scale outlier (>3.5 kg away from current trend) so a typo doesn't break the curve
+            val obs = if (abs(obsRaw - level) > 3.5) level + (obsRaw - level).coerceIn(-1.5, 1.5) else obsRaw
+            val prevLevel = level
+            level = alpha * obs + (1.0 - alpha) * (prevLevel + phi * slope)
+            slope = beta * (level - prevLevel) + (1.0 - beta) * (phi * slope)
+            trendByDate[d] = level
+        }
+
+        val latestTrend = trendByDate[lastDate] ?: parsed.last().second
+        val weeklyRate = if (parsed.size >= 2 && (lastDate.toEpochDay() - firstDate.toEpochDay()) >= 3L) {
+            slope * 7.0
+        } else null
+
+        val chartFmt = DateTimeFormatter.ofPattern("d MMM", Locale.US)
+        val chartStart = lastDate.minusDays(29)
+        val chartPoints = trendByDate.entries
+            .filter { !it.key.isBefore(chartStart) }
+            .map { (d, tr) ->
+                WeightTrendPoint(
+                    dateIso = d.toString(),
+                    shortLabel = d.format(chartFmt),
+                    scaleKg = dailyScale[d],
+                    trendKg = tr
+                )
+            }
+
+        // 3. Adaptive TDEE over rolling 28-day window ending at lastDate (or today)
+        val windowStart = lastDate.minusDays(27)
+        val windowWeighIns = parsed.filter { !it.first.isBefore(windowStart) && !it.first.isAfter(lastDate) }
+        val weightSpanDays = if (windowWeighIns.size >= 2) {
+            (windowWeighIns.last().first.toEpochDay() - windowWeighIns.first().first.toEpochDay()).toInt()
+        } else 0
+
+        val foodHistory = repo.loadHistoryRange(lastDate, 28)
+        val completeIntakes = ArrayList<Double>()
+        for ((date, entries) in foodHistory) {
+            if (windowWeighIns.isNotEmpty() && date.isBefore(windowWeighIns.first().first)) continue
+            val validEntries = entries.filter { s.foodsByCode.containsKey(it.code) }
+            if (validEntries.isEmpty()) continue
+            var dayKj = 0.0
+            for (e in validEntries) {
+                val f = s.foodsByCode[e.code] ?: continue
+                val mult = e.grams / 100.0
+                val kj = f.values["enerc"] ?: 0.0
+                dayKj += (if (kj > 0.0) kj else IfctMath.effectiveEnergyKjPer100(f)) * mult
+            }
+            val kcal = (dayKj / 4.184).roundToInt()
+            val partialThreshold = if (date == today) (targets.kcalTarget * 0.65).roundToInt() else (targets.kcalTarget * 0.35).roundToInt()
+            if (kcal >= partialThreshold.coerceAtLeast(350)) {
+                completeIntakes.add(kcal.toDouble())
+            }
+        }
+
+        val minWeighIns = 4
+        val minSpanDays = 12
+        val minFoodDays = 8
+
+        var adaptiveTdee: Int? = null
+        var confidence = "Calibrating"
+        var calibrationNote: String? = null
+        var suggestedTarget: Int? = null
+
+        if (windowWeighIns.size >= minWeighIns && weightSpanDays >= minSpanDays && completeIntakes.size >= minFoodDays) {
+            val startTrend = trendByDate[windowWeighIns.first().first] ?: windowWeighIns.first().second
+            val endTrend = trendByDate[windowWeighIns.last().first] ?: windowWeighIns.last().second
+            val deltaKgPerDay = (endTrend - startTrend) / weightSpanDays.toDouble()
+            val avgIntake = completeIntakes.average()
+
+            // Forbes' Law / Hall dynamic tissue energy density (9,500 kcal/kg FM vs 1,020 kcal/kg FFM)
+            val validBf = bp.bodyFatPct?.takeIf { it.isFinite() && it in 4.0..60.0 }
+            val kcalPerKg = if (validBf != null) {
+                val fmKg = (latestTrend * (validBf / 100.0)).coerceAtLeast(3.0)
+                val pFfm = 10.4 / (10.4 + fmKg)
+                (1.0 - pFfm) * 9500.0 + pFfm * 1020.0
+            } else {
+                7700.0
+            }
+
+            val rawImplied = avgIntake - (deltaKgPerDay * kcalPerKg)
+            val minPhys = (bmr * 0.95).coerceAtLeast(1050.0)
+            val maxPhys = (bmr * 2.50).coerceAtMost(5500.0)
+            val clampedImplied = rawImplied
+                .coerceIn(formulaTdee - 500.0, formulaTdee + 500.0)
+                .coerceIn(minPhys, maxPhys)
+
+            val blendWeight = ((completeIntakes.size - 6) / 14.0).coerceIn(0.35, 1.0)
+            val blended = (formulaTdee * (1.0 - blendWeight) + clampedImplied * blendWeight).roundToInt()
+            adaptiveTdee = blended
+            confidence = if (completeIntakes.size >= 18 && weightSpanDays >= 20 && windowWeighIns.size >= 6) {
+                "High"
+            } else {
+                "Medium"
+            }
+
+            val isFem = bp.sex == "female"
+            val floorKcal = if (isFem) 1200 else 1500
+            val pace = bp.paceKgPerWeek.coerceIn(0.15, 0.8)
+            suggestedTarget = when (bp.goal) {
+                "lose" -> {
+                    val maxSafePace = (latestTrend * 0.01).coerceIn(0.25, 0.8)
+                    val def = (pace.coerceAtMost(maxSafePace) * (kcalPerKg / 7.0)).roundToInt().coerceAtMost((blended * 0.30).roundToInt())
+                    (blended - def).coerceAtLeast(floorKcal)
+                }
+                "gain" -> {
+                    val sur = (pace * 800.0).roundToInt().coerceAtMost((blended * 0.25).roundToInt())
+                    blended + sur
+                }
+                else -> blended
+            }
+        } else {
+            val needW = (minWeighIns - windowWeighIns.size).coerceAtLeast(0)
+            val needF = (minFoodDays - completeIntakes.size).coerceAtLeast(0)
+            val needD = (minSpanDays - weightSpanDays).coerceAtLeast(0)
+            calibrationNote = when {
+                needW > 0 && needF > 0 -> "Log $needW more weigh-ins and $needF full food days to calibrate"
+                needW > 0 -> "Log $needW more weigh-ins across 2+ weeks to calibrate"
+                needF > 0 -> "Log $needF more full food days to calibrate real burn"
+                needD > 0 -> "Keep logging for $needD more days to lock in your real burn"
+                else -> "Calibrating your real daily burn"
+            }
+        }
+
+        return WeightAndTdeeSummary(
+            entriesCount = parsed.size,
+            latestScaleKg = parsed.last().second,
+            latestDateIso = parsed.last().first.toString(),
+            latestTrendKg = latestTrend,
+            weeklyRateKg = weeklyRate,
+            points = chartPoints,
+            formulaTdee = formulaTdee,
+            adaptiveTdee = adaptiveTdee,
+            adaptiveConfidence = confidence,
+            calibrationNote = calibrationNote,
+            suggestedTargetKcal = suggestedTarget,
+            recentEntries = parsed.takeLast(7).reversed().map { it.first.toString() to it.second }
+        )
+    }
+
+    fun logWeight(dateIso: String, weightKg: Double) {
+        val clean = weightKg.coerceIn(25.0, 250.0)
+        repo.saveWeightLog(dateIso, clean)
+        val cur = _ui.value
+        val latest = repo.loadAllWeightLogs().lastOrNull()
+        val updatedBp = if (latest != null && latest.first == dateIso) {
+            cur.bodyProfile.copy(weightKg = clean).also {
+                repo.saveBodyProfile(it)
+                IfctConstants.activeBodyProfile = it
+            }
+        } else cur.bodyProfile
+        scheduleAutoDriveSync()
+        _ui.update { s ->
+            val next = recomputeThaliMetrics(s.copy(bodyProfile = updatedBp))
+            next.copy(
+                weightTdeeSummary = buildWeightAndTdeeSummary(next),
+                snackMessage = "Logged ${String.format(Locale.US, "%.1f", clean)} kg",
+                snackHasUndo = false
+            )
+        }
+    }
+
+    fun deleteWeight(dateIso: String) {
+        repo.deleteWeightLog(dateIso)
+        scheduleAutoDriveSync()
+        _ui.update { s ->
+            s.copy(
+                weightTdeeSummary = buildWeightAndTdeeSummary(s),
+                snackMessage = "Weigh-in removed",
+                snackHasUndo = false
+            )
+        }
+    }
+
+    fun applyAdaptiveTdeeTarget() {
+        val cur = _ui.value
+        val suggested = cur.weightTdeeSummary.suggestedTargetKcal ?: return
+        val nextBp = cur.bodyProfile.copy(usePersonal = true, customKcal = suggested)
+        repo.saveBodyProfile(nextBp)
+        IfctConstants.activeBodyProfile = nextBp
+        scheduleAutoDriveSync()
+        _ui.update { s ->
+            val next = recomputeThaliMetrics(s.copy(bodyProfile = nextBp))
+            next.copy(
+                trendsSummary = buildTrendsSummary(next, next.trendsWindowDays),
+                weightTdeeSummary = buildWeightAndTdeeSummary(next),
+                snackMessage = "Daily target updated to ${String.format(Locale.US, "%,d", suggested)} kcal",
+                snackHasUndo = false
+            )
+        }
     }
 
     /** 1-tap Copy Previous Day (finds yesterday or most recent logged day within 7 days). */
@@ -2720,7 +3016,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     snackHasUndo = false
                 )
             )
-            updated.copy(trendsSummary = buildTrendsSummary(updated, updated.trendsWindowDays))
+            updated.copy(trendsSummary = buildTrendsSummary(updated, updated.trendsWindowDays), weightTdeeSummary = buildWeightAndTdeeSummary(updated))
         }
         triggerLocalSearch()
         return true

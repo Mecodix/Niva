@@ -59,6 +59,14 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
             )
             """.trimIndent()
         )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS weight_logs (
+                date_iso TEXT PRIMARY KEY,
+                weight_kg REAL NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -304,9 +312,62 @@ class NivaUserDb(context: Context) : SQLiteOpenHelper(
         stmt.bindString(6, entry.meal.ifBlank { "lunch" })
     }
 
+
+    fun upsertWeight(dateIso: String, weightKg: Double) = synchronized(lock) {
+        val clean = weightKg.coerceIn(25.0, 250.0)
+        val cv = ContentValues().apply {
+            put("date_iso", dateIso)
+            put("weight_kg", clean)
+        }
+        writableDatabase.insertWithOnConflict("weight_logs", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteWeight(dateIso: String) = synchronized(lock) {
+        writableDatabase.delete("weight_logs", "date_iso = ?", arrayOf(dateIso))
+    }
+
+    fun getAllWeights(): List<Pair<String, Double>> = synchronized(lock) {
+        val out = ArrayList<Pair<String, Double>>()
+        readableDatabase.rawQuery(
+            "SELECT date_iso, weight_kg FROM weight_logs ORDER BY date_iso ASC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val w = c.getDouble(1)
+                if (w.isFinite() && w in 25.0..250.0) {
+                    out.add(c.getString(0) to w)
+                }
+            }
+        }
+        out
+    }
+
+    fun replaceAllWeights(weights: Map<String, Double>) = synchronized(lock) {
+        val db = writableDatabase
+        db.beginTransaction()
+        var stmt: SQLiteStatement? = null
+        try {
+            db.delete("weight_logs", null, null)
+            if (weights.isNotEmpty()) {
+                stmt = db.compileStatement("INSERT OR REPLACE INTO weight_logs (date_iso, weight_kg) VALUES (?,?)")
+                for ((dateIso, w) in weights) {
+                    if (!w.isFinite()) continue
+                    stmt.clearBindings()
+                    stmt.bindString(1, dateIso)
+                    stmt.bindDouble(2, w.coerceIn(25.0, 250.0))
+                    stmt.executeInsert()
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            runCatching { stmt?.close() }
+            db.endTransaction()
+        }
+    }
+
     companion object {
         private const val DB_NAME = "niva_user.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
         private const val INSERT_LOG_SQL =
             "INSERT INTO daily_logs (date_iso, position, code, grams, eaten, meal) VALUES (?,?,?,?,?,?)"
         private const val INSERT_ONLINE_FOOD_SQL =

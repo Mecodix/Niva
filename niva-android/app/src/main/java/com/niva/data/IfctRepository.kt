@@ -354,6 +354,10 @@ class IfctRepository(private val context: Context) {
     fun countLoggedDays(): Int = userDb.countLoggedDays()
 
     /** Exports complete offline/cloud backup (schemaVersion = 1): all logged days, custom foods & recipes, templates, online cache, targets, and theme. */
+    fun saveWeightLog(dateIso: String, weightKg: Double) = userDb.upsertWeight(dateIso, weightKg)
+    fun deleteWeightLog(dateIso: String) = userDb.deleteWeight(dateIso)
+    fun loadAllWeightLogs(): List<Pair<String, Double>> = userDb.getAllWeights()
+
     fun exportFullBackupJson(): String {
         val root = JSONObject()
         root.put("schemaVersion", 1)
@@ -370,6 +374,11 @@ class IfctRepository(private val context: Context) {
             }
         }
         root.put("dailyLogs", dailyLogsObj)
+        val weightLogsObj = JSONObject()
+        userDb.getAllWeights().forEach { (dateKey, kg) ->
+            weightLogsObj.put(dateKey, kg)
+        }
+        root.put("weightLogs", weightLogsObj)
         root.put("customFoods", try { JSONArray(prefs.getString("custom_foods_v2", "[]") ?: "[]") } catch (_: Exception) { JSONArray() })
         root.put("templates", try { JSONObject(prefs.getString("templates_v2", "{}") ?: "{}") } catch (_: Exception) { JSONObject() })
         val onlineArr = JSONArray()
@@ -519,6 +528,18 @@ class IfctRepository(private val context: Context) {
                     }
                 }
                 userDb.replaceAllLogs(cleanLogs)
+            }
+            obj.optJSONObject("weightLogs")?.let { wObj ->
+                val cleanWeights = LinkedHashMap<String, Double>()
+                val wKeys = wObj.keys()
+                while (wKeys.hasNext()) {
+                    val dk = wKeys.next()
+                    val kg = wObj.optDouble(dk, Double.NaN)
+                    if (kg.isFinite() && kg in 25.0..250.0) {
+                        cleanWeights[dk] = kg
+                    }
+                }
+                userDb.replaceAllWeights(cleanWeights)
             }
             obj.optJSONArray("customFoods")?.let { cfArr ->
                 val cleanCf = sanitizeFoodArray(cfArr)
