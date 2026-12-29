@@ -118,6 +118,7 @@ import com.niva.ui.theme.LocalNivaPalette
 import com.niva.ui.theme.TopScrollFade
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.MenuBook
 
 /**
  * 7-Day & 30-Day Nutrition Trends Screen (Cronometer Gold Analytics — 100% Free):
@@ -828,7 +829,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
         ) {
             Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 SubRouteHeader(
-                    title = if (showEditor) (if (editingRecipeCode != null) "Edit Recipe" else "New Recipe") else "Recipe Builder",
+                    title = if (showEditor) (if (editingRecipeCode != null) "Edit Recipe" else "New Recipe") else "Recipes",
                     onBack = {
                         focusManager.clearFocus()
                         if (showEditor) {
@@ -925,11 +926,25 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                     if (savedRecipes.isEmpty()) {
                         item(key = "rec_empty") {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 56.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("No custom recipes yet", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = p.ink)
+                                Box(
+                                    modifier = Modifier.size(48.dp).clip(CircleShape).background(p.tonal1),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = p.acc.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Your saved recipes",
+                                    fontFamily = NivaFonts.Signature,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 22.sp,
+                                    color = p.ink,
+                                    textAlign = TextAlign.Center
+                                )
                                 Text(
                                     text = "Combine multiple ingredients into reusable dishes with USDA cooking retention and yield math.",
                                     fontFamily = NivaFonts.Manrope,
