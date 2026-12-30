@@ -267,7 +267,7 @@ fun NivaAppRoot(
                         }
                     }
 
-                    val activeDetailCode = if (ui.selectedCode.isNotEmpty() && ui.foodsByCode.containsKey(ui.selectedCode)) ui.selectedCode else ""
+                    val activeDetailCode = if (ui.selectedCode.isNotEmpty() && (ui.foodsByCode.containsKey(ui.selectedCode) || ui.recipePreviewFood?.code == ui.selectedCode)) ui.selectedCode else ""
                     var lastDetailCode by remember { mutableStateOf("") }
                     if (activeDetailCode.isNotEmpty()) lastDetailCode = activeDetailCode
                     val isOverlayOpen = ui.subRoute != SubRoute.NONE || activeDetailCode.isNotEmpty()
