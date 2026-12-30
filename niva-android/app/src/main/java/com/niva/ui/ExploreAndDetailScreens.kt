@@ -379,24 +379,7 @@ fun ThaliDetailScreen(
                                 )
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (hasWarning) p.danger.copy(alpha = 0.14f) else p.tonal1)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "${ui.bioNudges.size}",
-                                style = TextStyle(
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.5.sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = if (hasWarning) p.danger else p.inkSub
-                                )
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
+
                         Icon(
                             imageVector = Icons.Rounded.ExpandMore,
                             contentDescription = "Toggle insights",
@@ -592,7 +575,7 @@ private fun InlineNutrientContributors(
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Text(
-                                    text = "${IfctMath.formatQuantity(food, grams)}  ${vFmt.value} ${vFmt.unit}",
+                                    text = "${vFmt.value} ${vFmt.unit}",
                                     style = TextStyle(
                                         fontFamily = NivaFonts.Manrope,
                                         fontWeight = FontWeight.Normal,
