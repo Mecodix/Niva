@@ -406,7 +406,7 @@ class NivaCatalogDb(private val context: Context) {
         if (isIfct && values is HashMap<String, Double>) {
             val cartb = values["cartb"] ?: 0.0
             val carta = values["carta"] ?: 0.0
-            val crpxb = values["crpxb"] ?: 0.0
+            val crpxb = values["crypxb"] ?: values["crpxb"] ?: 0.0
             val cartbeq = values["cartbeq"] ?: 0.0
             if (cartb > 0.0 || carta > 0.0 || crpxb > 0.0 || cartbeq > 0.0) {
                 val retol = values["retol"] ?: 0.0

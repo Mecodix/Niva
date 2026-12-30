@@ -204,6 +204,7 @@ fun MoreHubScreen(
     val haptic = LocalHapticFeedback.current
     val targets = IfctMath.effectiveTargets(ui.profileKey, ui.bodyProfile)
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val recipeCount = remember(ui.customFoods) { ui.customFoods.count { it.code.startsWith("REC_") } }
     val customOnlyCount = remember(ui.customFoods) { ui.customFoods.count { !it.code.startsWith("REC_") } }
@@ -304,7 +305,7 @@ fun MoreHubScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = statusTop + 14.dp,
-                bottom = bottomPadding.calculateBottomPadding() + 108.dp
+                bottom = bottomPadding.calculateBottomPadding() + navBottom + 108.dp
             )
         ) {
             // 1. OPEN-CANVAS EDITORIAL TRENDS HERO (Zero boxed cards — matches Log & Food Detail)
@@ -1619,7 +1620,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
     }
 
     // Intercept system Back while filling the editor so unsaved edits are protected
-    BackHandler(enabled = showEditor) {
+    BackHandler(enabled = showEditor && ui.selectedCode.isEmpty() && ui.activeInsight == null && !ui.showAppearanceSheet) {
         requestCloseCustomEditor()
     }
 
@@ -2270,13 +2271,14 @@ fun CustomSegmentedTrack(
             .padding(4.dp)
     ) {
         val segW: Dp = maxWidth / count
+        val safeIndex = selectedIndex.coerceAtLeast(0)
         val offsetX: Dp by animateDpAsState(
-            targetValue = segW * selectedIndex,
+            targetValue = segW * safeIndex,
             animationSpec = spring<Dp>(dampingRatio = 0.82f, stiffness = 400f),
             label = "segSlide"
         )
 
-        Box(
+        if (selectedIndex in options.indices) Box(
             modifier = Modifier
                 .offset(x = offsetX)
                 .width(segW)
@@ -2569,7 +2571,7 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
             }
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().imePadding()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focusManager.clearFocus() },

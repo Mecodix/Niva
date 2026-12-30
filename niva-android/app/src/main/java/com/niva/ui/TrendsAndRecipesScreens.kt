@@ -1008,9 +1008,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         )
                                     }
                                     if (rate != null) {
-                                        val sign = if (rate > 0.02) "+" else ""
+                                        val displayRate = if (kotlin.math.abs(rate) < 0.005) 0.0 else rate
+                                        val sign = if (displayRate > 0.02) "+" else ""
                                         Text(
-                                            text = "${sign}${String.format(Locale.US, "%.2f", rate)} kg/week",
+                                            text = "${sign}${String.format(Locale.US, "%.2f", displayRate)} kg/week",
                                             style = TextStyle(
                                                 fontFamily = NivaFonts.Manrope,
                                                 fontWeight = FontWeight.Medium,
@@ -1710,14 +1711,21 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     focusManager.clearFocus()
+                                    val ingDiets = ingredients.map { IfctMath.getDietLabel(it.first.tags) }
+                                    val previewDiet = when {
+                                        "Meat" in ingDiets -> "nonveg"
+                                        "Fish" in ingDiets -> "fishetarian"
+                                        "Egg" in ingDiets -> "eggetarian"
+                                        else -> "vegetarian veg"
+                                    }
                                     val previewItem = FoodItem(
-                                        code = "__REC_PREVIEW__",
+                                        code = "REC_PREVIEW",
                                         name = recipeName.trim().ifEmpty { "Recipe Preview" },
                                         scientificName = "${mixed.cookedWeightGrams}g total, $servings serv",
                                         localNames = ingredients.take(4).joinToString(", ") { "${it.first.name.substringBefore(",")} ${it.second}g" },
                                         groupName = "Recipe Preview",
                                         regions = 1,
-                                        tags = "vegetarian veg",
+                                        tags = previewDiet,
                                         values = mixed.valuesPer100Cooked,
                                         errors = emptyMap(),
                                         defaultGrams = mixed.perServingGrams

@@ -1145,8 +1145,9 @@ fun ExploreScreen(
             TopScrollFade(visible = isScrolled && !showFoodInHeader, height = 22.dp)
         }
 
+        val isRecipePreview = ui.recipePreviewFood?.code == food.code
         // Soft bottom edge scrim so scrolling nutrients glide smoothly behind the floating pill
-        Box(
+        if (!isRecipePreview) Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -1183,7 +1184,6 @@ fun ExploreScreen(
             animationSpec = spring(dampingRatio = 1f, stiffness = 460f),
             label = "floatMealChev"
         )
-        val isRecipePreview = ui.recipePreviewFood?.code == food.code
         if (!isRecipePreview) Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

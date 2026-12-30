@@ -259,7 +259,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     val ui: StateFlow<NivaUiState> = _ui.asStateFlow()
 
     private var lastRemoved: Triple<Int, ThaliEntry, String>? = null
-    private var lastDeletedCustom: Triple<Int, FoodItem, List<ThaliEntry>>? = null
+    private data class DeletedCustomSnapshot(
+        val index: Int,
+        val food: FoodItem,
+        val dateIso: String,
+        val entries: List<ThaliEntry>
+    )
+    private var lastDeletedCustom: DeletedCustomSnapshot? = null
     private data class NavSnapshot(
         val activeTab: NivaTab,
         val subRoute: SubRoute,
@@ -428,6 +434,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        if (state.thali.isNotEmpty()) {
+            // IFCT plant foods omit vitb12 from values map; track it so B12 gaps surface on IFCT-only days
+            reported.add("vitb12")
+        }
         val trackedCodes = if (state.thali.isEmpty()) {
             IfctConstants.CORE_MICROS
         } else {
@@ -804,7 +814,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now()
         val endDate = if (lastDate.isAfter(today)) lastDate else today
         val totalSpan = (endDate.toEpochDay() - firstDate.toEpochDay()).toInt().coerceAtMost(180)
-        val startDate = endDate.minusDays(totalSpan.toLong())
+        val rawStartDate = endDate.minusDays(totalSpan.toLong())
+        val startDate = if (rawStartDate.isAfter(lastDate)) lastDate else rawStartDate
 
         // 1. Build daily interpolated series from startDate..lastDate, damping extreme single-day typos (>4 kg jump)
         val knownDays = parsed.filter { !it.first.isBefore(startDate) }
@@ -841,6 +852,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val alpha = 0.14
         val beta = 0.05
         val phi = 0.92
+        if (dailyInterp.isEmpty()) {
+            dailyInterp[lastDate] = parsed.last().second
+        }
         val trendByDate = LinkedHashMap<LocalDate, Double>(dailyInterp.size)
         var level = dailyInterp.values.first()
         var slope = 0.0
@@ -1006,6 +1020,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { s ->
             val next = recomputeThaliMetrics(s.copy(bodyProfile = updatedBp))
             next.copy(
+                trendsSummary = buildTrendsSummary(next, next.trendsWindowDays),
                 weightTdeeSummary = buildWeightAndTdeeSummary(next),
                 snackMessage = "Logged ${String.format(Locale.US, "%.1f", clean)} kg",
                 snackHasUndo = false
@@ -1210,8 +1225,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     selectedCode = "",
                     expandRegional = false,
                     recipeIngredientDetailMode = false,
-                    recipeIngredientExistingGrams = null,
-                    recipePreviewFood = null
+                    recipeIngredientExistingGrams = null
                 )
             }
             return true
@@ -1954,7 +1968,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             persistedList = list
             recomputeThaliMetrics(s.copy(thali = list, snackMessage = "Removed $foodName", snackHasUndo = true))
         }
-        pendingUndo?.let { lastRemoved = it }
+        pendingUndo?.let {
+            lastDeletedCustom = null
+            lastRemoved = it
+        }
         val dIso = persistedDate
         val dList = persistedList
         if (dIso != null && dList != null) {
@@ -1975,6 +1992,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 if (idx >= 0) {
                     val removed = existing[idx]
                     val next = existing.toMutableList().apply { removeAt(idx) }
+                    lastDeletedCustom = null
                     lastRemoved = Triple(idx, removed, dateIso)
                     repo.saveThaliForDate(dateIso, next)
                     invalidateHistoryCache()
@@ -1990,10 +2008,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val deletedCustom = lastDeletedCustom
         if (deletedCustom != null) {
             lastDeletedCustom = null
-            val (cIdx, foodItem, restoredEntries) = deletedCustom
+            val (cIdx, foodItem, deletedDateIso, restoredEntries) = deletedCustom
             var persistedCustom: List<FoodItem>? = null
             var persistedDate: String? = null
             var persistedThali: List<ThaliEntry>? = null
+            var restoreOtherDate = false
             _ui.update { s ->
                 if (s.customFoods.any { it.code == foodItem.code }) {
                     return@update s.copy(snackMessage = null, snackHasUndo = false)
@@ -2006,10 +2025,15 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     addAll(s.cachedOnlineFoods)
                     s.db?.foods?.let { addAll(it) }
                 }
-                val nextThali = if (restoredEntries.isNotEmpty()) s.thali + restoredEntries else s.thali
+                val sameDate = s.selectedDateIso == deletedDateIso
+                val nextThali = if (sameDate && restoredEntries.isNotEmpty()) s.thali + restoredEntries else s.thali
                 persistedCustom = nextCustom
-                persistedDate = if (restoredEntries.isNotEmpty()) s.selectedDateIso else null
-                persistedThali = if (restoredEntries.isNotEmpty()) nextThali else null
+                if (sameDate && restoredEntries.isNotEmpty()) {
+                    persistedDate = deletedDateIso
+                    persistedThali = nextThali
+                } else if (restoredEntries.isNotEmpty()) {
+                    restoreOtherDate = true
+                }
                 recomputeThaliMetrics(
                     s.copy(
                         customFoods = nextCustom,
@@ -2024,8 +2048,16 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             persistedCustom?.let { repo.saveCustomFoods(it) }
             val dIso = persistedDate
             val dThali = persistedThali
-            if (dIso != null && dThali != null) repo.saveThaliForDate(dIso, dThali)
+            if (dIso != null && dThali != null) {
+                repo.saveThaliForDate(dIso, dThali)
+                invalidateHistoryCache()
+            } else if (restoreOtherDate && restoredEntries.isNotEmpty()) {
+                val existing = repo.loadThaliForDate(deletedDateIso)
+                repo.saveThaliForDate(deletedDateIso, existing + restoredEntries)
+                invalidateHistoryCache()
+            }
             if (persistedCustom != null) scheduleAutoDriveSync()
+            triggerLocalSearch()
             return
         }
         val (idx, entry, dateIso) = lastRemoved ?: return
@@ -2195,7 +2227,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             val removedEntries = s.thali.filter { it.code == code }
             if (target != null) {
                 lastRemoved = null
-                lastDeletedCustom = Triple(idx, target, removedEntries)
+                lastDeletedCustom = DeletedCustomSnapshot(idx, target, s.selectedDateIso, removedEntries)
             }
             val nextCustom = s.customFoods.filterNot { it.code == code }
             val merged = buildList {
@@ -2397,9 +2429,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun hasLocalUserData(): Boolean =
-        repo.countLoggedDays() > 0 || _ui.value.thali.isNotEmpty() || _ui.value.customFoods.isNotEmpty()
+        repo.countLoggedDays() > 0 || _ui.value.thali.isNotEmpty() || _ui.value.customFoods.isNotEmpty() || repo.loadAllWeightLogs().isNotEmpty()
 
     fun deleteDriveBackup(accessToken: String) {
+        autoDriveSyncJob?.cancel()
         if (_ui.value.isSyncingDrive) return
         _ui.update { it.copy(isSyncingDrive = true) }
         viewModelScope.launch {
@@ -2616,6 +2649,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteLocalFolderBackup() {
+        autoDriveSyncJob?.cancel()
         val uriStr = _ui.value.localBackupFolderUri ?: return
         if (_ui.value.isSavingLocalBackup) return
         _ui.update { it.copy(isSavingLocalBackup = true) }
@@ -2663,9 +2697,11 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrNull()
 
     fun disableLocalFolderBackup() {
+        autoDriveSyncJob?.cancel()
         repo.saveLocalBackupFolderUri(null)
         repo.saveLocalBackupFolderName(null)
-        _ui.update { it.copy(localBackupFolderUri = null, localBackupFolderName = null) }
+        repo.saveLocalBackupLastSaved(null)
+        _ui.update { it.copy(localBackupFolderUri = null, localBackupFolderName = null, localBackupLastSaved = null) }
     }
 
     fun syncLocalFolderBackup(silent: Boolean = false) {
@@ -3073,7 +3109,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             addAll(db.foods)
         }
         val fullLookup = HashMap<String, FoodItem>(cur.foodsByCode.size + merged.size)
-        fullLookup.putAll(cur.foodsByCode)
+        cur.foodsByCode.forEach { (k, v) ->
+            if (!k.startsWith("CUST_") && !k.startsWith("REC_")) fullLookup[k] = v
+        }
         merged.forEach { fullLookup[it.code] = it }
         val restoreThaliRaw = repo.loadThaliForDate(cur.selectedDateIso)
         val recipeIngCodes = collectRecipeIngredientCodes(custom)
@@ -3113,6 +3151,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun consumeSnack() {
+        lastRemoved = null
+        lastDeletedCustom = null
         _ui.update { it.copy(snackMessage = null, snackHasUndo = false) }
     }
 

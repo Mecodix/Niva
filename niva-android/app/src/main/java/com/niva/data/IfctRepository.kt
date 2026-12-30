@@ -494,6 +494,7 @@ class IfctRepository(private val context: Context) {
         } else {
             out.put("bodyFatPct", JSONObject.NULL)
         }
+        out.put("fatPct", o.optInt("fatPct", 25).coerceIn(18, 50))
         return out
     }
 

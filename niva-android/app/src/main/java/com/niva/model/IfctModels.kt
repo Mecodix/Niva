@@ -411,10 +411,15 @@ object IfctConstants {
     fun foodPrepState(food: FoodItem): String? {
         val code = food.code
         if (code.startsWith("OFF_") || code.startsWith("DSLD_") || code.startsWith("CUST_") || code.startsWith("REC_")) return null
+        if (code.startsWith("INDB_")) return "COOKED"
         val name = food.name
+        if (!code.startsWith("USDA_")) {
+            // IFCT raw dry grain legumes (B001..B021, e.g. Bengal gram dal) and G010 Curry leaves
+            if (code.startsWith("B")) return "RAW"
+            if (name.contains("curry leaves", ignoreCase = true)) return null
+        }
         if (COOKED_PREP_REGEX.containsMatchIn(name)) return "COOKED"
         if (RAW_PREP_REGEX.containsMatchIn(name)) return "RAW"
-        if (code.startsWith("INDB_")) return "COOKED"
         if (!code.startsWith("USDA_")) {
             val grp = food.groupName.lowercase(Locale.US)
             if (RAW_PREP_GROUPS.any { grp.contains(it) }) return "RAW"
