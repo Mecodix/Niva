@@ -2144,17 +2144,34 @@ object IfctMath {
         val r = IfctConstants.activeRules
         if (entries.isNotEmpty() && foodsByCode.isNotEmpty()) {
             val byMeal = entries.groupBy { MealSlot.fromId(it.meal) }
+            fun vitCFoodExample(mg: Int): String = when {
+                mg <= 35 -> "1 fresh lemon or ½ orange"
+                mg <= 85 -> "1–2 amlas, ½ guava, or ½ bell pepper"
+                else -> "1 whole guava or 2–3 amlas; soaking or fermenting also cuts phytate first"
+            }
             for (slot in MealSlot.values()) {
                 val mEntries = byMeal[slot] ?: continue
                 var mPhyt = 0.0; var mFe = 0.0; var mVitc = 0.0; var mPoly = 0.0; var mCa = 0.0
+                var topPhytName = ""; var topPhytVal = 0.0
+                var topPolyName = ""; var topPolyVal = 0.0
+                var topCaName = ""; var topCaVal = 0.0
+                var hasTeaCoffee = false
                 for (e in mEntries) {
                     val f = foodsByCode[e.code] ?: continue
                     val mult = e.grams / 100.0
-                    mPhyt += (f.values["phytac"] ?: 0.0) * mult
+                    val fPhyt = (f.values["phytac"] ?: 0.0) * mult
+                    val fPoly = (f.values["polyph"] ?: 0.0) * mult
+                    val fCa = (f.values["ca"] ?: 0.0) * mult
+                    mPhyt += fPhyt
                     mFe += (f.values["fe"] ?: 0.0) * mult
                     mVitc += (f.values["vitc"] ?: 0.0) * mult
-                    mPoly += (f.values["polyph"] ?: 0.0) * mult
-                    mCa += (f.values["ca"] ?: 0.0) * mult
+                    mPoly += fPoly
+                    mCa += fCa
+                    if (fPhyt > topPhytVal) { topPhytVal = fPhyt; topPhytName = f.name }
+                    if (fPoly > topPolyVal) { topPolyVal = fPoly; topPolyName = f.name }
+                    if (fCa > topCaVal) { topCaVal = fCa; topCaName = f.name }
+                    val lowName = f.name.lowercase(Locale.US)
+                    if ("tea" in lowName || "coffee" in lowName || "cocoa" in lowName || "chai" in lowName) hasTeaCoffee = true
                 }
                 val mVitcFe = if (mFe > 0.0) (mVitc / MW_VITC) / (mFe / MW_IRON) else 0.0
                 if (mPhyt > 0.0 && mFe >= 0.0025) {
@@ -2165,10 +2182,12 @@ object IfctMath {
                         if (rawNeedMg >= 5.0) {
                             val neededMg = rawNeedMg.roundToInt()
                             val haveMg = (mVitc * 1000.0).roundToInt()
+                            val phytSrc = if (topPhytName.isNotBlank()) " (mainly from $topPhytName)" else ""
+                            val vitcEx = vitCFoodExample(neededMg)
                             val msg = if (haveMg >= 5) {
-                                "Grains and dals in ${slot.label.lowercase(Locale.US)} hold onto plant iron. You have ~${haveMg} mg Vitamin C here—adding ~${neededMg} mg more (half a lemon, amla, or guava) helps unlock 2–3× more iron."
+                                "Phytic acid$phytSrc binds non-heme Fe³⁺ into insoluble complexes in your stomach. You have ~${haveMg} mg Vitamin C here; adding ~${neededMg} mg more ($vitcEx) reduces Fe³⁺ to absorbable Fe²⁺ and lifts uptake 2–3×."
                             } else {
-                                "Grains and dals in ${slot.label.lowercase(Locale.US)} hold onto plant iron in your stomach. Squeeze lemon or add amla/guava (~${neededMg} mg Vitamin C) with the meal to unlock 2–3× more iron."
+                                "Phytic acid$phytSrc binds non-heme Fe³⁺ into insoluble complexes in your stomach. Adding ~${neededMg} mg Vitamin C ($vitcEx) in the same meal reduces Fe³⁺ to soluble Fe²⁺ and lifts uptake 2–3×."
                             }
                             out.add(
                                 BioNudge(
@@ -2180,17 +2199,26 @@ object IfctMath {
                     }
                 }
                 if (mFe >= 0.003 && mPoly >= 0.12 && mVitcFe < r.vitcFeTarget) {
+                    val polyMg = (mPoly * 1000.0).roundToInt()
+                    val polySrc = if (topPolyName.isNotBlank()) " (mainly from $topPolyName)" else ""
+                    val msg = if (hasTeaCoffee) {
+                        "Polyphenols (~$polyMg mg$polySrc) form non-absorbable iron complexes in the gut. Spacing tea or coffee ~1 hr away from iron-rich meals—or pairing Vitamin C—preserves uptake."
+                    } else {
+                        "Polyphenols (~$polyMg mg$polySrc) chelate non-heme iron alongside phytates. Unlike tea or coffee, whole-food polyphenols are worth keeping—pairing Vitamin C in the same meal directly counters their binding."
+                    }
                     out.add(
                         BioNudge(
-                            "${slot.label}: Polyphenol & Iron Timing",
-                            "Tea, coffee, or high-polyphenol foods (~${(mPoly * 1000.0).roundToInt()} mg) in ${slot.label.lowercase(Locale.US)} bind iron in your gut. Space tea/coffee 1 hour away from iron-rich meals, or add Vitamin C."
+                            "${slot.label}: Polyphenol & Iron Interaction",
+                            msg
                         )
                     )
                 } else if (dailyFePct < 100.0 && mFe >= 0.0035 && mCa >= 0.35) {
+                    val caMg = (mCa * 1000.0).roundToInt()
+                    val caSrc = if (topCaName.isNotBlank()) " (mostly from $topCaName)" else ""
                     out.add(
                         BioNudge(
                             "${slot.label}: Calcium & Iron Timing",
-                            "Dairy calcium (~${(mCa * 1000.0).roundToInt()} mg) in ${slot.label.lowercase(Locale.US)} competes with iron for the same absorption channel. If you're trying to raise iron, space milk or curd 1–2 hrs away from iron-rich meals."
+                            "~$caMg mg calcium$caSrc can acutely reduce single-meal iron uptake by down-regulating intestinal iron transporters (DMT1/ferroportin). Whole-diet studies show your gut adapts when iron stores are healthy, so spacing dairy 1–2 hrs mainly matters if your ferritin or daily iron is low."
                         )
                     )
                 }
@@ -2224,7 +2252,7 @@ object IfctMath {
                 out.add(
                     BioNudge(
                         "Zinc Absorption (~${tazStr} mg absorbed)",
-                        "Grains and dals today bind part of your zinc, leaving ~${tazStr} mg absorbed (goal ~${String.format(Locale.US, "%.1f", znTargetAbsMg)} mg). Soaking or sprouting dals, fermented foods (idli/dosa), or adding curd/eggs frees up more."
+                        "Phytate (IP6) in grains and dals binds zinc in the small intestine, leaving ~${tazStr} mg absorbed out of your total intake (physiological target ~${String.format(Locale.US, "%.1f", znTargetAbsMg)} mg). Soaking, sprouting, or fermenting (idli/dosa/sourdough) activates phytase to break down IP6, and dairy or eggs add amino-acid ligands that lift uptake."
                     )
                 )
             }
@@ -2255,14 +2283,14 @@ object IfctMath {
         val fatG = totals["fatce"] ?: 0.0
         val hasFatSoluble = (totals["vita"] ?: 0.0) > 200e-6 || (totals["vitk"] ?: 0.0) > 20e-6 || (totals["vite"] ?: 0.0) > 3e-3
         if (totalKcal > 350.0 && fatG < IfctConstants.activeRules.lowFatAlertG && hasFatSoluble) {
-            out.add(BioNudge("Fat-Soluble Absorption", "Vitamins A, D, E, and K need dietary fat to enter your bloodstream. At ${String.format(Locale.US, "%.1f", fatG)}g fat so far, adding 1 tsp oil/ghee or a handful of nuts helps your body actually absorb them."))
+            out.add(BioNudge("Fat-Soluble Absorption", "Fat-soluble vitamins (A, D, E, K) require dietary fat to form bile-salt micelles for intestinal absorption. At ${String.format(Locale.US, "%.1f", fatG)}g fat so far, adding ~1 tsp oil/ghee or a handful of nuts meaningfully improves uptake."))
         }
 
         // 7. Vitamin D & Calcium Synergy
         val vitdPct = getRdaInfo("vitd", totals["vitd"] ?: 0.0, nutrientsByCode["vitd"], profileKey, useKcal)?.pct ?: 0.0
         val caPct = getRdaInfo("ca", totals["ca"] ?: 0.0, nutrientsByCode["ca"], profileKey, useKcal)?.pct ?: 0.0
         if (caPct >= 50.0 && vitdPct < 25.0) {
-            out.add(BioNudge("Vitamin D & Calcium Synergy", "Your calcium is strong (${caPct.roundToInt()}%), but Vitamin D is the key that opens calcium absorption in your gut (only ${vitdPct.roundToInt()}% from food). 15–20 min midday sun or D3 makes that calcium count."))
+            out.add(BioNudge("Vitamin D & Calcium Synergy", "Calcium intake is strong (${caPct.roundToInt()}%), but active Vitamin D (calcitriol) regulates intestinal calcium transport proteins—food alone supplied ${vitdPct.roundToInt()}%. 15–20 min midday sun or D3 ensures that calcium is actually absorbed."))
         }
 
         // 9. Direct EPA + DHA vs Plant ALA (ICMR-NIN 2024 vegetarian n-3 gap)
@@ -2272,7 +2300,7 @@ object IfctMath {
             out.add(
                 BioNudge(
                     "Direct Omega-3 (EPA+DHA)",
-                    "Your body converts under 5–8% of plant omega-3 (flax, walnuts, soy) into active EPA & DHA used by your brain and heart. Fatty fish 2×/week or an algae omega-3 capsule covers it directly."
+                    "Human conversion of plant ALA (flax, walnuts, soy) to EPA is typically ~5–8% and to DHA <1–4%, and high omega-6 competes for the same desaturase enzyme. Oily fish 2×/week or a microalgae EPA+DHA oil covers direct long-chain omega-3."
                 )
             )
         }
@@ -2306,7 +2334,7 @@ object IfctMath {
                     out.add(
                         BioNudge(
                             "Cereal Share ($cerealPct% kcal)",
-                            "Over half your calories ($cerealPct%) came from rice/wheat/grains. Trimming a little grain portion for dal, curd, paneer, eggs, or vegetables boosts micronutrients and protein quality."
+                            "$cerealPct% of today's calories came from cereals (ICMR-NIN 2024 recommends ≤45%). Cereals are energy-dense but lysine-limited and lower in bioavailable minerals—shifting part of rice or roti calories to dal, curd, paneer, eggs, or vegetables raises micronutrient density."
                         )
                     )
                 }

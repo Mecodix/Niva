@@ -326,15 +326,15 @@ fun ThaliDetailScreen(
             HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
         }
 
-        // Consolidated Collapsible Absorption & Pairing Insights (Unified canvas + subtle left-accent bars)
+        // Consolidated Collapsible Absorption & Pairing Insights (Calm Editorial Ledger)
         if (ui.bioNudges.isNotEmpty()) {
             item(key = "detail_insights") {
                 val hasWarning = ui.bioNudges.any { it.isWarning }
                 val accentColor = if (hasWarning) p.danger else p.acc
                 val headerTitle = if (hasWarning) {
-                    "Alerts & Pairing Insights (${ui.bioNudges.size})"
+                    "Alerts & Pairing Insights"
                 } else {
-                    "Absorption & Pairing Insights (${ui.bioNudges.size})"
+                    "Absorption & Pairing Insights"
                 }
                 val chevronRot: Float by animateFloatAsState(
                     targetValue = if (insightsExpanded) 180f else 0f,
@@ -346,13 +346,13 @@ fun ThaliDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { insightsExpanded = !insightsExpanded }
-                            .padding(vertical = 16.dp),
+                            .padding(vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
                                 .width(2.5.dp)
-                                .height(28.dp)
+                                .height(24.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(accentColor)
                         )
@@ -373,16 +373,34 @@ fun ThaliDetailScreen(
                                     text = previewText,
                                     fontFamily = NivaFonts.Manrope,
                                     fontSize = 12.5.sp,
-                                    color = p.inkSub,
+                                    color = p.inkDim,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (hasWarning) p.danger.copy(alpha = 0.14f) else p.tonal1)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${ui.bioNudges.size}",
+                                style = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = if (hasWarning) p.danger else p.inkSub
+                                )
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
                         Icon(
                             imageVector = Icons.Rounded.ExpandMore,
                             contentDescription = "Toggle insights",
-                            tint = p.inkSub,
+                            tint = p.inkDim,
                             modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = chevronRot }
                         )
                     }
@@ -393,41 +411,60 @@ fun ThaliDetailScreen(
                         exit = fadeOut(tween(130)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing))
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, bottom = 12.dp)
                         ) {
-                            ui.bioNudges.forEach { nudge ->
-                                val barColor = if (nudge.isWarning) p.danger else p.acc
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top
+                            ui.bioNudges.forEachIndexed { idx, nudge ->
+                                val hasColonPrefix = nudge.title.contains(": ")
+                                val scopeTag = if (hasColonPrefix) nudge.title.substringBefore(": ") else null
+                                val cleanTitle = if (hasColonPrefix) nudge.title.substringAfter(": ") else nudge.title
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 3.dp)
-                                            .width(2.5.dp)
-                                            .height(34.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(barColor.copy(alpha = 0.85f))
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            text = nudge.title,
+                                            text = cleanTitle,
                                             fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             fontSize = 13.5.sp,
-                                            color = barColor
+                                            color = if (nudge.isWarning) p.danger else p.ink,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                                         )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = nudge.body,
-                                            fontFamily = NivaFonts.Manrope,
-                                            fontSize = 13.5.sp,
-                                            lineHeight = 17.sp,
-                                            color = p.inkSub
-                                        )
+                                        if (scopeTag != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(p.tonal1)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = scopeTag,
+                                                    fontFamily = NivaFonts.Manrope,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 10.5.sp,
+                                                    color = p.acc
+                                                )
+                                            }
+                                        }
                                     }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = nudge.body,
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontSize = 12.8.sp,
+                                        lineHeight = 18.5.sp,
+                                        color = p.inkSub
+                                    )
+                                }
+                                if (idx < ui.bioNudges.lastIndex) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = p.sep.copy(alpha = 0.65f))
                                 }
                             }
                         }
@@ -497,19 +534,15 @@ private fun InlineNutrientContributors(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = startPad, end = 20.dp, bottom = 14.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.tonal1)
-            .border(0.75.dp, p.hairline, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(start = startPad + 10.dp, end = 20.dp, top = 2.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = "SOURCES IN YOUR DAY",
             fontFamily = NivaFonts.Manrope,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 11.5.sp,
-            letterSpacing = 0.8.sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.5.sp,
+            letterSpacing = 0.9.sp,
             color = p.inkDim
         )
 
@@ -517,11 +550,11 @@ private fun InlineNutrientContributors(
             Text(
                 text = "None of your logged foods contain this nutrient.",
                 fontFamily = NivaFonts.Manrope,
-                fontSize = 13.sp,
-                color = p.inkSub
+                fontSize = 12.5.sp,
+                color = p.inkDim
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 contributors.forEach { (food, grams, v) ->
                     val share = if (totalVal > 0.0) (v / totalVal).toFloat().coerceIn(0f, 1f) else 0f
                     val sharePct = (share * 100f).roundToInt()
@@ -535,45 +568,56 @@ private fun InlineNutrientContributors(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable { onInspectFood(food, grams) }
-                            .padding(vertical = 2.dp)
+                            .padding(vertical = 1.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = food.name,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = p.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp)
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
                                 Text(
-                                    text = food.name,
-                                    fontFamily = NivaFonts.Manrope,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.5.sp,
-                                    color = p.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "${IfctMath.formatQuantity(food, grams)}  ${vFmt.value} ${vFmt.unit}",
+                                    style = TextStyle(
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 11.5.sp,
+                                        fontFeatureSettings = "tnum",
+                                        color = p.inkDim
+                                    ),
+                                    maxLines = 1
                                 )
-                                Spacer(Modifier.height(1.dp))
-                                FoodMetaText(
-                                    items = listOf(IfctMath.formatQuantity(food, grams), "${vFmt.value} ${vFmt.unit}")
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = shareLabel,
-                                    fontFamily = NivaFonts.Mono,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    letterSpacing = (-0.3).sp,
-                                    color = p.acc
+                                    style = TextStyle(
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        fontFeatureSettings = "tnum",
+                                        color = p.acc
+                                    ),
+                                    maxLines = 1
                                 )
-                                Spacer(Modifier.width(2.dp))
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
                                     contentDescription = null,
-                                    tint = p.inkDim.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(15.dp)
+                                    tint = p.inkDim.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
@@ -581,16 +625,16 @@ private fun InlineNutrientContributors(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(3.5.dp)
+                                .height(2.5.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(p.track)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(animShare)
-                                    .height(3.5.dp)
+                                    .height(2.5.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(p.acc)
+                                    .background(p.acc.copy(alpha = 0.85f))
                             )
                         }
                     }
