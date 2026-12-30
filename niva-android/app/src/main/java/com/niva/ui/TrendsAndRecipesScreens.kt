@@ -1379,13 +1379,6 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
     val savedRecipes = remember(ui.customFoods) { ui.customFoods.filter { it.code.startsWith("REC_") } }
     var pendingDeleteRecipe by remember { mutableStateOf<FoodItem?>(null) }
     var showEditor by remember { mutableStateOf(ui.openRecipeEditorOnEnter) }
-    LaunchedEffect(ui.openRecipeEditorOnEnter) {
-        if (ui.openRecipeEditorOnEnter) {
-            resetEditor()
-            showEditor = true
-            vm.consumeDirectEditorFlags()
-        }
-    }
     var editingRecipeCode by remember { mutableStateOf<String?>(null) }
     var recipeName by remember { mutableStateOf("") }
     var servingsText by remember { mutableStateOf("1") }
@@ -1405,6 +1398,14 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
         cookedWeightText = ""
         ingredients.clear()
         initialRecipeSnapshot = "|1||"
+    }
+
+    LaunchedEffect(ui.openRecipeEditorOnEnter) {
+        if (ui.openRecipeEditorOnEnter) {
+            resetEditor()
+            showEditor = true
+            vm.consumeDirectEditorFlags()
+        }
     }
 
     LaunchedEffect(ui.pendingRecipeIngredient) {
