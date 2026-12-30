@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -686,7 +687,7 @@ fun RollingNumberText(
     }
 }
 
-/** Sleek, border-crisp confirmation dialog unified across Niva (replaces clunky default Material AlertDialogs). */
+/** Modern, borderless confirmation dialog unified across Niva (28dp soft surface + pill actions). */
 @Composable
 fun NivaConfirmDialog(
     title: String,
@@ -705,36 +706,36 @@ fun NivaConfirmDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp),
-            shape = RoundedCornerShape(20.dp),
+                .widthIn(max = 380.dp)
+                .padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(28.dp),
             color = p.tonal1,
             tonalElevation = 0.dp,
-            shadowElevation = if (p.isDark) 18.dp else 6.dp,
-            border = BorderStroke(0.75.dp, p.hairline)
+            shadowElevation = if (p.isDark) 24.dp else 10.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 20.dp)
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
             ) {
                 Text(
                     text = title,
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    lineHeight = 22.sp,
+                    fontFamily = NivaFonts.Signature,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp,
                     color = p.ink
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = message,
                     fontFamily = NivaFonts.Manrope,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     color = p.inkSub
                 )
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(24.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -742,9 +743,9 @@ fun NivaConfirmDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(p.tonal2)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(p.tonal2.copy(alpha = 0.85f))
                             .clickable(onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
@@ -752,20 +753,16 @@ fun NivaConfirmDialog(
                             text = dismissLabel,
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
                             color = p.inkSub
                         )
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (destructive) p.danger.copy(alpha = 0.14f) else p.acc)
-                            .then(
-                                if (destructive) Modifier.border(0.75.dp, p.danger.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                else Modifier
-                            )
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (destructive) p.danger.copy(alpha = 0.16f) else p.acc)
                             .clickable(onClick = onConfirm),
                         contentAlignment = Alignment.Center
                     ) {
@@ -773,7 +770,7 @@ fun NivaConfirmDialog(
                             text = confirmLabel,
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
                             color = if (destructive) p.danger else p.accInk
                         )
                     }
@@ -783,7 +780,7 @@ fun NivaConfirmDialog(
     }
 }
 
-/** Sleek custom-content dialog matching NivaConfirmDialog (replaces raw Material AlertDialogs). */
+/** Modern, borderless custom-content dialog matching NivaConfirmDialog (28dp soft surface + pill actions). */
 @Composable
 fun NivaDialog(
     title: String,
@@ -803,24 +800,24 @@ fun NivaDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 380.dp)
                 .padding(horizontal = 24.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(28.dp),
             color = p.tonal1,
             tonalElevation = 0.dp,
-            shadowElevation = if (p.isDark) 18.dp else 6.dp,
-            border = BorderStroke(0.75.dp, p.hairline)
+            shadowElevation = if (p.isDark) 24.dp else 10.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 20.dp)
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
             ) {
                 Text(
                     text = title,
                     fontFamily = NivaFonts.Signature,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp,
                     color = p.ink
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -828,15 +825,15 @@ fun NivaDialog(
                     Text(
                         text = subtitle,
                         fontFamily = NivaFonts.Manrope,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
                         color = p.inkDim
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 content()
                 if (dismissLabel != null || (confirmLabel != null && onConfirm != null)) {
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -845,9 +842,9 @@ fun NivaDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(p.tonal2)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(p.tonal2.copy(alpha = 0.85f))
                                     .clickable(onClick = onDismiss),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -855,7 +852,7 @@ fun NivaDialog(
                                     text = dismissLabel,
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 14.sp,
                                     color = p.inkSub
                                 )
                             }
@@ -864,9 +861,9 @@ fun NivaDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (confirmEnabled) p.acc else p.tonal2)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (confirmEnabled) p.acc else p.tonal2.copy(alpha = 0.55f))
                                     .then(if (confirmEnabled) Modifier.clickable(onClick = onConfirm) else Modifier),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -874,7 +871,7 @@ fun NivaDialog(
                                     text = confirmLabel,
                                     fontFamily = NivaFonts.Manrope,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 14.sp,
                                     color = if (confirmEnabled) p.accInk else p.inkDim
                                 )
                             }

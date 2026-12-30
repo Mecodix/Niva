@@ -1323,10 +1323,10 @@ fun MoreHubScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(p.tonal2)
-                    .padding(horizontal = 14.dp),
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(p.tonal2.copy(alpha = 0.85f))
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 BasicTextField(

@@ -1039,7 +1039,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         )
                                     )
                                     Text(
-                                        text = "${wtSummary.entriesCount} weigh-ins",
+                                        text = if (wtSummary.entriesCount == 1) "1 weigh-in" else "${wtSummary.entriesCount} weigh-ins",
                                         fontFamily = NivaFonts.Manrope,
                                         fontSize = 11.5.sp,
                                         color = p.inkDim
@@ -1311,10 +1311,10 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(p.tonal2)
-                    .padding(horizontal = 14.dp),
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(p.tonal2.copy(alpha = 0.85f))
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 BasicTextField(
