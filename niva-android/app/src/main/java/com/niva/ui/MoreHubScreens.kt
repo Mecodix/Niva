@@ -1512,8 +1512,8 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
     val customOnly = remember(ui.customFoods) { ui.customFoods.filter { !it.code.startsWith("REC_") } }
     var pendingDeleteFood by remember { mutableStateOf<FoodItem?>(null) }
 
-    LaunchedEffect(listState.isScrollInProgress, editorListState.isScrollInProgress) {
-        if (listState.isScrollInProgress || editorListState.isScrollInProgress) focusManager.clearFocus()
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) focusManager.clearFocus()
     }
 
     var showEditor by remember { mutableStateOf(ui.customEditSeed != null || ui.openCustomEditorOnEnter) }

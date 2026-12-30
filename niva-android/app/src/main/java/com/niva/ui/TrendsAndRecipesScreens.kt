@@ -1372,8 +1372,8 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
     val savedListState = rememberLazyListState()
     val editorScrollState = rememberScrollState()
 
-    LaunchedEffect(savedListState.isScrollInProgress, editorListState.isScrollInProgress) {
-        if (savedListState.isScrollInProgress || editorListState.isScrollInProgress) focusManager.clearFocus()
+    LaunchedEffect(savedListState.isScrollInProgress) {
+        if (savedListState.isScrollInProgress) focusManager.clearFocus()
     }
 
     val savedRecipes = remember(ui.customFoods) { ui.customFoods.filter { it.code.startsWith("REC_") } }

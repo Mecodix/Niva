@@ -115,6 +115,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -1447,13 +1448,8 @@ private fun RefinedNavDock(
                 ) {
                     when (tab) {
                         NivaTab.THALI -> NivaLogBowlIcon(tint = tint, active = active, modifier = Modifier.size(19.dp))
-                        NivaTab.EXPLORE -> NivaFoodsSproutIcon(tint = tint, active = active, modifier = Modifier.size(19.dp))
-                        NivaTab.MORE -> Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = label,
-                            tint = tint,
-                            modifier = Modifier.size(19.dp)
-                        )
+                        NivaTab.EXPLORE -> NivaFoodsSearchIcon(tint = tint, active = active, modifier = Modifier.size(19.dp))
+                        NivaTab.MORE -> NivaMoreGridIcon(tint = tint, active = active, modifier = Modifier.size(19.dp))
                     }
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -1758,44 +1754,64 @@ private fun NivaLogBowlIcon(tint: Color, active: Boolean, modifier: Modifier = M
     }
 }
 
-/** Custom-crafted Niva botanical nutrition sprout icon for the Foods tab. */
+/** Matched geometric Search Magnifier icon for the Foods tab (same stroke & duotone active fill as NivaLogBowlIcon). */
 @Composable
-private fun NivaFoodsSproutIcon(tint: Color, active: Boolean, modifier: Modifier = Modifier) {
+private fun NivaFoodsSearchIcon(tint: Color, active: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val sw = (w * 0.095f).coerceAtLeast(1.4f)
         val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        // Organic right leaf
-        val rightLeaf = Path().apply {
-            moveTo(w * 0.50f, h * 0.62f)
-            cubicTo(w * 0.50f, h * 0.28f, w * 0.68f, h * 0.16f, w * 0.88f, h * 0.18f)
-            cubicTo(w * 0.88f, h * 0.44f, w * 0.72f, h * 0.60f, w * 0.50f, h * 0.62f)
-            close()
-        }
-        // Organic left leaf
-        val leftLeaf = Path().apply {
-            moveTo(w * 0.50f, h * 0.68f)
-            cubicTo(w * 0.30f, h * 0.66f, w * 0.14f, h * 0.52f, w * 0.14f, h * 0.32f)
-            cubicTo(w * 0.32f, h * 0.32f, w * 0.48f, h * 0.44f, w * 0.50f, h * 0.68f)
-            close()
-        }
+        val center = Offset(w * 0.44f, h * 0.44f)
+        val radius = w * 0.29f
 
         if (active) {
-            drawPath(rightLeaf, color = tint.copy(alpha = 0.20f))
-            drawPath(leftLeaf, color = tint.copy(alpha = 0.20f))
+            drawCircle(color = tint.copy(alpha = 0.18f), radius = radius, center = center)
         }
-        drawPath(rightLeaf, color = tint, style = stroke)
-        drawPath(leftLeaf, color = tint, style = stroke)
-
-        // Grounded central stem
+        drawCircle(color = tint, radius = radius, center = center, style = stroke)
         drawLine(
             color = tint,
-            start = Offset(w * 0.50f, h * 0.62f),
-            end = Offset(w * 0.50f, h * 0.90f),
+            start = Offset(w * 0.66f, h * 0.66f),
+            end = Offset(w * 0.87f, h * 0.87f),
             strokeWidth = sw,
             cap = StrokeCap.Round
         )
+    }
+}
+
+/** Matched 2x2 Rounded Bento Grid icon for the More hub tab (same stroke & duotone active fill as NivaLogBowlIcon). */
+@Composable
+private fun NivaMoreGridIcon(tint: Color, active: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = (w * 0.095f).coerceAtLeast(1.4f)
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val tileW = w * 0.30f
+        val tileH = h * 0.30f
+        val cr = CornerRadius(w * 0.09f, h * 0.09f)
+        val positions = listOf(
+            Offset(w * 0.14f, h * 0.14f),
+            Offset(w * 0.56f, h * 0.14f),
+            Offset(w * 0.14f, h * 0.56f),
+            Offset(w * 0.56f, h * 0.56f)
+        )
+        positions.forEach { topLeft ->
+            if (active) {
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.18f),
+                    topLeft = topLeft,
+                    size = Size(tileW, tileH),
+                    cornerRadius = cr
+                )
+            }
+            drawRoundRect(
+                color = tint,
+                topLeft = topLeft,
+                size = Size(tileW, tileH),
+                cornerRadius = cr,
+                style = stroke
+            )
+        }
     }
 }
