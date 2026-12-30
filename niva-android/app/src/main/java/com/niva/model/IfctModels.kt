@@ -1686,9 +1686,8 @@ object IfctMath {
             )
         }
 
-        // 3. Carb : Fiber Ratio (Mozaffarian / AHA whole-food benchmark)
-        val minCarbForRatio = if (isWholeDay) 15.0 else 5.0
-        if (totalCarb >= minCarbForRatio) {
+        // 3. Carb : Fiber Ratio (Single-food only — Mozaffarian / AHA per-food carbohydrate quality benchmark)
+        if (!isWholeDay && totalCarb >= 5.0) {
             if (fiber > 0.1) {
                 val cfRatio = totalCarb / fiber
                 val (cfSub, cfTone, cfGuidance) = when {

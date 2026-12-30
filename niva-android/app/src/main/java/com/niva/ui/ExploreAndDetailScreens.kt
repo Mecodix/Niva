@@ -1836,15 +1836,6 @@ fun InsightDetailScreen(
         ) {
             item(key = "insight_hero") {
                 Text(
-                    text = scopeLabel,
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.3.sp,
-                    color = p.inkDim
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
                     text = insight.label,
                     fontFamily = NivaFonts.Signature,
                     fontWeight = FontWeight.SemiBold,
