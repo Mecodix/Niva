@@ -162,7 +162,10 @@ data class NivaUiState(
     // Search Dropdown (Offline IFCT + Live USDA + Live Packaged India)
     val searchQuery: String = "",
     val recipePickerMode: Boolean = false,
-    val pendingRecipeIngredient: FoodItem? = null,
+    val recipeIngredientDetailMode: Boolean = false,
+    val recipeIngredientExistingGrams: Int? = null,
+    val recipeDraftGramsByCode: Map<String, Int> = emptyMap(),
+    val pendingRecipeIngredient: Pair<FoodItem, Int>? = null,
     val searchDietFilter: String = "all",
     val searchSource: String = "all",
     val cachedOnlineFoods: List<FoodItem> = emptyList(),
@@ -1073,7 +1076,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         name: String,
         servings: Int,
         ingredients: List<Pair<FoodItem, Int>>,
-        cookingMethod: CookingMethod = CookingMethod.CURRY_PRESSURE,
+        cookingMethod: CookingMethod = CookingMethod.RAW,
         measuredCookedGrams: Int? = null,
         addToLogNow: Boolean = true,
         editingCode: String? = null
@@ -1111,7 +1114,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val item = FoodItem(
             code = itemCode,
             name = cleanName,
-            scientificName = "${cookingMethod.label}, ${calc.cookedWeightGrams}g cooked, $safeServings serv",
+            scientificName = "${calc.cookedWeightGrams}g total, $safeServings serv",
             localNames = ingSummary,
             groupName = "My Recipe",
             regions = 1,
@@ -1195,16 +1198,28 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(activeInsight = null) }
             return true
         }
-        if (cur.recipePickerMode) {
-            _ui.update { it.copy(recipePickerMode = false) }
-            return true
-        }
         if (cur.showAppearanceSheet) {
             _ui.update { it.copy(showAppearanceSheet = false) }
             return true
         }
         if (cur.selectedCode.isNotEmpty()) {
-            _ui.update { it.copy(selectedCode = "", expandRegional = false) }
+            _ui.update {
+                it.copy(
+                    selectedCode = "",
+                    expandRegional = false,
+                    recipeIngredientDetailMode = false,
+                    recipeIngredientExistingGrams = null
+                )
+            }
+            return true
+        }
+        if (cur.recipePickerMode) {
+            _ui.update {
+                it.copy(
+                    recipePickerMode = false,
+                    recipeDraftGramsByCode = emptyMap()
+                )
+            }
             return true
         }
         if (navBackStack.isNotEmpty()) {
@@ -1447,13 +1462,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openDsldInExplore(hit: DsldHit) {
+        val pickForRecipe = _ui.value.recipePickerMode
         _ui.update { it.copy(loadingDsldId = hit.id) }
         viewModelScope.launch {
             try {
                 val item = OnlineFoodSearchService.fetchNihDsldLabel(hit)
                 ensureOnlineFoodCached(item)
                 _ui.update { it.copy(loadingDsldId = null) }
-                openFoodInExplore(item.code)
+                if (pickForRecipe) openFoodForRecipe(item) else openFoodInExplore(item.code)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1524,15 +1540,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 if (found != null) {
                     ensureOnlineFoodCached(found)
                     if (pickForRecipe) {
-                        _ui.update {
-                            it.copy(
-                                isLookingUpBarcode = false,
-                                recipePickerMode = false,
-                                pendingRecipeIngredient = found,
-                                snackMessage = "Added ${found.name}",
-                                snackHasUndo = false
-                            )
-                        }
+                        _ui.update { it.copy(isLookingUpBarcode = false, snackMessage = "Found ${found.name}", snackHasUndo = false) }
+                        openFoodForRecipe(found)
                     } else {
                         _ui.update { it.copy(isLookingUpBarcode = false, snackMessage = "Found ${found.name}", snackHasUndo = false) }
                         openFoodInExplore(found.code)
@@ -1551,12 +1560,15 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         addToThali(food.code, grams)
     }
 
-    fun openRecipeIngredientPicker() {
+    fun openRecipeIngredientPicker(existingGramsByCode: Map<String, Int> = emptyMap()) {
         onlineSearchJob?.cancel()
         _ui.update {
             it.copy(
                 searchQuery = "",
                 recipePickerMode = true,
+                recipeIngredientDetailMode = false,
+                recipeIngredientExistingGrams = null,
+                recipeDraftGramsByCode = existingGramsByCode,
                 onlineResults = emptyList(),
                 isSearchingOnline = false,
                 onlineError = null
@@ -1565,15 +1577,39 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (_ui.value.localSearchResults.isEmpty()) triggerLocalSearch()
     }
 
-    fun pickRecipeIngredient(food: FoodItem) {
+    fun openFoodForRecipe(food: FoodItem, existingGrams: Int? = null) {
+        if (!_ui.value.foodsByCode.containsKey(food.code)) {
+            ensureOnlineFoodCached(food)
+        }
+        val cur = _ui.value
+        val resolvedExisting = existingGrams ?: cur.recipeDraftGramsByCode[food.code]
+        val initialGrams = (resolvedExisting ?: IfctMath.realisticServingGrams(food)).coerceIn(1, 2000)
+        _ui.update {
+            it.copy(
+                selectedCode = food.code,
+                grams = initialGrams,
+                exploreSubTab = ExploreSubTab.OVERVIEW,
+                expandRegional = false,
+                recipeIngredientDetailMode = true,
+                recipeIngredientExistingGrams = resolvedExisting
+            )
+        }
+    }
+
+    fun confirmRecipeIngredient(food: FoodItem, grams: Int) {
         if (!_ui.value.foodsByCode.containsKey(food.code)) {
             ensureOnlineFoodCached(food)
         }
         onlineSearchJob?.cancel()
         _ui.update {
             it.copy(
-                pendingRecipeIngredient = food,
+                pendingRecipeIngredient = food to grams.coerceIn(1, 2000),
+                selectedCode = "",
+                expandRegional = false,
                 recipePickerMode = false,
+                recipeIngredientDetailMode = false,
+                recipeIngredientExistingGrams = null,
+                recipeDraftGramsByCode = emptyMap(),
                 searchQuery = "",
                 onlineResults = emptyList(),
                 isSearchingOnline = false,
@@ -1626,6 +1662,9 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 grams = g,
                 activeMealSlot = targetMeal,
                 recipePickerMode = false,
+                recipeIngredientDetailMode = false,
+                recipeIngredientExistingGrams = null,
+                recipeDraftGramsByCode = emptyMap(),
                 expandRegional = false
             )
         }

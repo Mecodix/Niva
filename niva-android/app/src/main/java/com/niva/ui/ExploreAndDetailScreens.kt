@@ -1191,6 +1191,45 @@ fun ExploreScreen(
                 .navigationBarsPadding()
                 .padding(bottom = 12.dp)
         ) {
+            val pillHeight = (42f * LocalDensity.current.fontScale.coerceIn(1f, 1.28f)).dp
+            if (ui.recipeIngredientDetailMode) {
+                val isUpdatingRecipeItem = ui.recipeIngredientExistingGrams != null
+                val recipeBtnBg = if (isUpdatingRecipeItem) p.acc else p.ink
+                val recipeBtnInk = if (isUpdatingRecipeItem) p.accInk else p.bg
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = recipeBtnBg,
+                    shadowElevation = 10.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .height(pillHeight)
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            focusManager.clearFocus()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            vm.confirmRecipeIngredient(food, ui.grams)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isUpdatingRecipeItem) "Update Recipe" else "+ Add to Recipe",
+                            style = TextStyle(
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp,
+                                color = recipeBtnInk
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+            } else {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = if (p.isDark) Color(0xFF17171A) else p.tonal1,
@@ -1198,7 +1237,6 @@ fun ExploreScreen(
                 tonalElevation = 0.dp,
                 border = BorderStroke(0.75.dp, if (p.isDark) p.ink.copy(alpha = 0.11f) else p.hairline)
             ) {
-                val pillHeight = (42f * LocalDensity.current.fontScale.coerceIn(1f, 1.28f)).dp
                 Row(
                     modifier = Modifier
                         .height(pillHeight)
@@ -1318,6 +1356,7 @@ fun ExploreScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

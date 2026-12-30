@@ -514,12 +514,12 @@ fun NivaAppRoot(
                         }
                     }
 
-                    // Full-screen Ingredient Picker sheet when adding ingredients in Recipe Builder
+                    // Full-screen Ingredient Picker sheet (zIndex 15.5f: above SubRoutes 15f, below FoodDetail 16f)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = ui.recipePickerMode,
                         enter = slideInHorizontally(spring(dampingRatio = 1.0f, stiffness = 420f)) { it },
                         exit = slideOutHorizontally(spring(dampingRatio = 1.0f, stiffness = 480f)) { it },
-                        modifier = Modifier.fillMaxSize().zIndex(20f)
+                        modifier = Modifier.fillMaxSize().zIndex(15.5f)
                     ) {
                         Column(
                             modifier = Modifier
@@ -1205,7 +1205,8 @@ private fun SearchFoodList(
                                     focusManager.clearFocus()
                                     if (ui.recipePickerMode) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.pickRecipeIngredient(food)
+                                        vm.cacheCatalogFood(food)
+                                        vm.openFoodForRecipe(food)
                                     } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
                                         vm.openOnlineFoodInExplore(food)
                                     } else {
@@ -1238,7 +1239,7 @@ private fun SearchFoodList(
                                         focusManager.clearFocus()
                                         if (ui.recipePickerMode) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.pickRecipeIngredient(food)
+                                            vm.openFoodForRecipe(food)
                                         } else vm.openOnlineFoodInExplore(food)
                                     }
                                 )
