@@ -1607,7 +1607,7 @@ object IfctMath {
                 aas.first >= 100 -> Triple(
                     "Complete (FAO)",
                     RatioTone.GOOD,
-                    "Supplies all 9 essential amino acids at or above the adult reference ratio. No complementary pairing needed."
+                    "Every essential amino acid is covered at or above what your body needs for muscle repair—no pairing needed."
                 )
                 aas.first >= 75 -> {
                     val pairTip = when {
@@ -1632,7 +1632,7 @@ object IfctMath {
                     value = eaaVal,
                     subtitle = eaaSub,
                     tone = eaaTone,
-                    detail = "Compares the lowest of the 9 essential amino acids (per gram of protein) against the FAO/WHO adult requirement pattern. Note: AAS is a chemical score and does not adjust for raw plant digestibility (DIAAS).",
+                    detail = "Your body needs all 9 essential amino acids in balance—if even one runs short, it caps how much protein your muscles can build. 100%+ means no amino acid is bottlenecking you (plant proteins digest slightly less completely than dairy or eggs).",
                     benchmark = "≥ 100% complete",
                     guidance = eaaGuidance,
                     source = "FAO/WHO/UNU Expert Consultation (2013)",
@@ -1673,7 +1673,7 @@ object IfctMath {
                     value = "$protKcalPct% kcal",
                     subtitle = pdSub,
                     tone = pdTone,
-                    detail = "Measures the share of this food's calories coming from protein ($pPer100Str g protein per 100 kcal). Higher density makes meeting daily protein easier within a calorie budget.",
+                    detail = "Shows how much of this food's calories come from protein ($pPer100Str g per 100 kcal). Above 25% makes hitting your protein goal much easier without blowing your calorie budget.",
                     benchmark = "≥ 25% kcal (≥ 6g / 100 kcal)",
                     guidance = pdGuidance,
                     source = "Clinical Dietetics / Sports Nutrition Reference",
@@ -1700,7 +1700,7 @@ object IfctMath {
                     cfRatio <= 10.0 -> Triple(
                         "Whole-food range",
                         RatioTone.GOOD,
-                        "Meets the American Heart Association ≤10:1 whole-grain criterion for minimally processed carbohydrate foods."
+                        "Solid whole-food balance (≤10:1)—enough fiber to slow digestion and keep energy steady."
                     )
                     cfRatio <= 15.0 -> Triple(
                         "Moderate fiber",
@@ -1719,7 +1719,7 @@ object IfctMath {
                         value = fmtRatio(cfRatio),
                         subtitle = cfSub,
                         tone = cfTone,
-                        detail = "Divides total carbohydrates (available carbs + fiber) by dietary fiber. A lower ratio indicates less-refined carbohydrates with a gentler blood-sugar impact.",
+                        detail = "How many grams of total carbs come with each 1 g of fiber. At ≤10:1, carbs digest slower for steadier energy and fewer blood-sugar spikes; above 15:1 behaves more like refined carbs.",
                         benchmark = "≤ 10 : 1 whole food (≤ 5 : 1 rich)",
                         guidance = cfGuidance,
                         source = "Mozaffarian et al. (2013) / American Heart Association",
@@ -1780,7 +1780,7 @@ object IfctMath {
                     value = pfVal,
                     subtitle = pfSub,
                     tone = pfTone,
-                    detail = "Phytic acid strongly binds non-heme iron inside the same meal. Because iron and phytate interact directly in the gut, timing Vitamin C with this meal is what matters.",
+                    detail = "Grains, dals, and seeds naturally contain phytates that hold onto plant iron in your stomach so less enters your blood. Adding Vitamin C in the same meal breaks that grip and boosts iron uptake 2–3×.",
                     benchmark = "< 1 : 1 optimal (pair Vit C if > 1 : 1)",
                     guidance = pfGuidance,
                     source = "Hurrell & Egli (AJCN, 2010) / EFSA",
@@ -1805,9 +1805,9 @@ object IfctMath {
                 phyZnMolar < IfctConstants.activeRules.phyZnModerate -> RatioTone.GOOD to
                     "Low phytate interference — your body can absorb a high fraction of this zinc."
                 phyZnMolar <= IfctConstants.activeRules.phyZnLow -> RatioTone.NEUTRAL to
-                    "Moderate phytate binding (~30% fractional uptake). Normal for mixed plant diets; soaking or fermenting grains/legumes improves uptake further."
+                    "Normal for a grain-and-dal diet—your body absorbs roughly ~30% of the zinc. Soaking dals, fermented batters (idli/dosa), or adding curd/eggs lifts absorption higher."
                 else -> RatioTone.WARN to
-                    "High phytate binds zinc in the gut (~15% uptake). Soaking, sprouting, fermenting (idli/dosa/sourdough), or including animal protein noticeably raises zinc absorption."
+                    "High phytates are holding onto most of this zinc (~15% absorbed). Soaking or sprouting dals, eating fermented foods (idli/dosa/curd), or adding eggs/dairy noticeably increases how much you absorb."
             }
             val pzNote = if (znMg >= 0.5) {
                 "~${String.format(Locale.US, "%.1f", tazMg)} mg absorbed ($absPct%)"
@@ -1822,7 +1822,7 @@ object IfctMath {
                     value = pzVal,
                     subtitle = pzNote,
                     tone = pzTone,
-                    detail = "Phytic acid in whole grains, legumes, and seeds binds zinc into insoluble complexes. Absorbed zinc is estimated using the Miller/Hambidge trivariate saturation model.",
+                    detail = "Phytates in grains and dals bind part of your zinc in the gut so your body only absorbs a fraction of what's on the label. Soaking, sprouting, fermenting, or eating curd/eggs with grains frees up more zinc.",
                     benchmark = "< 5 : 1 high, 5–15 : 1 moderate",
                     guidance = pzGuidance,
                     source = "EFSA (2014) / IZiNCG / Miller et al. (2007)",
@@ -1865,7 +1865,7 @@ object IfctMath {
                     value = edVal,
                     subtitle = edNote,
                     tone = edTone,
-                    detail = "Preformed long-chain omega-3 fatty acids used directly by the heart, retina, and brain. Human conversion of plant ALA to EPA (~5–8%) and DHA (<1–4%) is limited.",
+                    detail = "EPA and DHA are the active omega-3 fats your brain, eyes, and heart actually use. Your body converts less than 5–8% of plant omega-3 (flax, walnuts, soy) into EPA/DHA, so direct sources matter.",
                     benchmark = "≥ 250 mg / day",
                     guidance = edGuidance,
                     source = "FAO/WHO (2010) / EFSA (2010) / ICMR-NIN (2024)",
@@ -1905,7 +1905,7 @@ object IfctMath {
                     value = fmtRatio(ratio),
                     subtitle = oNote,
                     tone = oTone,
-                    detail = "Omega-6 (linoleic acid) and omega-3 (ALA) compete for the same delta-6 desaturase enzyme. Rather than eliminating omega-6, the clinical goal is keeping enough omega-3 in the overall diet.",
+                    detail = "Omega-6 and omega-3 share the same processing lane in your body—when omega-6 is much higher, less plant omega-3 gets used. You don't need to fear omega-6; just add omega-3 foods like flax, chia, walnuts, or fatty fish.",
                     benchmark = "≤ 4 : 1 optimal (5–10 : 1 acceptable)",
                     guidance = oGuidance,
                     source = "ICMR-NIN (2024) / Simopoulos / AHA",
@@ -1964,7 +1964,7 @@ object IfctMath {
                     value = fmtRatio(ratio),
                     subtitle = kNote,
                     tone = kTone,
-                    detail = "Potassium relaxes blood vessel walls and promotes urinary sodium excretion. Epidemiological studies show the K:Na ratio predicts blood pressure risk even more strongly than sodium alone.",
+                    detail = "Potassium helps your kidneys flush out excess sodium and relaxes blood vessels. Getting at least twice as much potassium as sodium (≥2:1) supports healthy blood pressure better than cutting salt alone.",
                     benchmark = "≥ 2 : 1 by weight (WHO ≈ 1.75 : 1)",
                     guidance = kGuidance,
                     source = "WHO Sodium & Potassium Guidelines (2012)",
@@ -2166,9 +2166,9 @@ object IfctMath {
                             val neededMg = rawNeedMg.roundToInt()
                             val haveMg = (mVitc * 1000.0).roundToInt()
                             val msg = if (haveMg >= 5) {
-                                "${slot.label} has ~${haveMg} mg Vitamin C; phytates may need ~${neededMg} mg more (lemon, amla, or guava) to approach the ${targetVitc.roundToInt()}:1 VitC:Fe ratio."
+                                "Grains and dals in ${slot.label.lowercase(Locale.US)} hold onto plant iron. You have ~${haveMg} mg Vitamin C here—adding ~${neededMg} mg more (half a lemon, amla, or guava) helps unlock 2–3× more iron."
                             } else {
-                                "Phytates can reduce non-heme iron uptake in ${slot.label.lowercase(Locale.US)}—pairing ~${neededMg} mg Vitamin C (lemon, amla, or guava) helps unlock it."
+                                "Grains and dals in ${slot.label.lowercase(Locale.US)} hold onto plant iron in your stomach. Squeeze lemon or add amla/guava (~${neededMg} mg Vitamin C) with the meal to unlock 2–3× more iron."
                             }
                             out.add(
                                 BioNudge(
@@ -2183,14 +2183,14 @@ object IfctMath {
                     out.add(
                         BioNudge(
                             "${slot.label}: Polyphenol & Iron Timing",
-                            "High polyphenols (~${(mPoly * 1000.0).roundToInt()} mg) in ${slot.label.lowercase(Locale.US)} can blunt iron uptake—pair with Vitamin C or space tea/coffee 1 hr apart."
+                            "Tea, coffee, or high-polyphenol foods (~${(mPoly * 1000.0).roundToInt()} mg) in ${slot.label.lowercase(Locale.US)} bind iron in your gut. Space tea/coffee 1 hour away from iron-rich meals, or add Vitamin C."
                         )
                     )
                 } else if (dailyFePct < 100.0 && mFe >= 0.0035 && mCa >= 0.35) {
                     out.add(
                         BioNudge(
                             "${slot.label}: Calcium & Iron Timing",
-                            "High calcium (~${(mCa * 1000.0).roundToInt()} mg) with iron in ${slot.label.lowercase(Locale.US)} can reduce single-meal uptake—spacing dairy 1–2 hrs helps if you're building iron intake."
+                            "Dairy calcium (~${(mCa * 1000.0).roundToInt()} mg) in ${slot.label.lowercase(Locale.US)} competes with iron for the same absorption channel. If you're trying to raise iron, space milk or curd 1–2 hrs away from iron-rich meals."
                         )
                     )
                 }
@@ -2224,7 +2224,7 @@ object IfctMath {
                 out.add(
                     BioNudge(
                         "Zinc Absorption (~${tazStr} mg absorbed)",
-                        "Phytate:Zinc is ${phyZnMolar.roundToInt()}:1—soaking, sprouting, or fermenting dals & grains or adding curd/eggs lifts uptake toward ~${String.format(Locale.US, "%.1f", znTargetAbsMg)} mg."
+                        "Grains and dals today bind part of your zinc, leaving ~${tazStr} mg absorbed (goal ~${String.format(Locale.US, "%.1f", znTargetAbsMg)} mg). Soaking or sprouting dals, fermented foods (idli/dosa), or adding curd/eggs frees up more."
                     )
                 )
             }
@@ -2239,7 +2239,7 @@ object IfctMath {
                 out.add(
                     BioNudge(
                         "Saturated Fat (${String.format(Locale.US, "%.1f", satPct)}% kcal)",
-                        "ICMR-NIN 2024 advises <7% calories from saturated fat—balance ghee/butter with mustard oil, groundnut oil, or nuts."
+                        "Saturated fat is above the 7% daily guideline—swap part of ghee or butter for mustard oil, groundnut oil, or nuts to keep LDL cholesterol in check."
                     )
                 )
             }
@@ -2248,21 +2248,21 @@ object IfctMath {
         // 5. Oxalate Calcium Binding
         val oxalateMg = (totals["oxalt"] ?: 0.0) * 1000.0
         if (oxalateMg > IfctConstants.activeRules.oxalateHighMg) {
-            out.add(BioNudge("Calcium Note", "Oxalates (${oxalateMg.roundToInt()} mg) bind leafy-green calcium—count milk, paneer, curd, or ragi toward daily calcium."))
+            out.add(BioNudge("Calcium Note", "Oxalates (${oxalateMg.roundToInt()} mg, mostly from spinach/amaranth) lock up calcium in those greens so very little is absorbed—rely on milk, curd, paneer, or ragi for real calcium."))
         }
 
         // 6. Fat-Soluble Vitamin Absorption (A, D, E, K)
         val fatG = totals["fatce"] ?: 0.0
         val hasFatSoluble = (totals["vita"] ?: 0.0) > 200e-6 || (totals["vitk"] ?: 0.0) > 20e-6 || (totals["vite"] ?: 0.0) > 3e-3
         if (totalKcal > 350.0 && fatG < IfctConstants.activeRules.lowFatAlertG && hasFatSoluble) {
-            out.add(BioNudge("Fat-Soluble Absorption", "Fat is low (${String.format(Locale.US, "%.1f", fatG)}g)—add 1 tsp ghee, nuts, or seeds so Vitamins A, D, E & K absorb well."))
+            out.add(BioNudge("Fat-Soluble Absorption", "Vitamins A, D, E, and K need dietary fat to enter your bloodstream. At ${String.format(Locale.US, "%.1f", fatG)}g fat so far, adding 1 tsp oil/ghee or a handful of nuts helps your body actually absorb them."))
         }
 
         // 7. Vitamin D & Calcium Synergy
         val vitdPct = getRdaInfo("vitd", totals["vitd"] ?: 0.0, nutrientsByCode["vitd"], profileKey, useKcal)?.pct ?: 0.0
         val caPct = getRdaInfo("ca", totals["ca"] ?: 0.0, nutrientsByCode["ca"], profileKey, useKcal)?.pct ?: 0.0
         if (caPct >= 50.0 && vitdPct < 25.0) {
-            out.add(BioNudge("Vitamin D & Calcium Synergy", "Calcium is strong (${caPct.roundToInt()}%), but Vitamin D is low (${vitdPct.roundToInt()}%)—sunlight or Vitamin D3 improves absorption."))
+            out.add(BioNudge("Vitamin D & Calcium Synergy", "Your calcium is strong (${caPct.roundToInt()}%), but Vitamin D is the key that opens calcium absorption in your gut (only ${vitdPct.roundToInt()}% from food). 15–20 min midday sun or D3 makes that calcium count."))
         }
 
         // 9. Direct EPA + DHA vs Plant ALA (ICMR-NIN 2024 vegetarian n-3 gap)
@@ -2272,7 +2272,7 @@ object IfctMath {
             out.add(
                 BioNudge(
                     "Direct Omega-3 (EPA+DHA)",
-                    "Today's omega-3 is plant ALA only (low conversion to EPA/DHA)—fatty fish or a microalgae omega-3 source covers direct EPA+DHA."
+                    "Your body converts under 5–8% of plant omega-3 (flax, walnuts, soy) into active EPA & DHA used by your brain and heart. Fatty fish 2×/week or an algae omega-3 capsule covers it directly."
                 )
             )
         }
@@ -2306,7 +2306,7 @@ object IfctMath {
                     out.add(
                         BioNudge(
                             "Cereal Share ($cerealPct% kcal)",
-                            "ICMR-NIN 2024 advises ≤45% of calories from cereals—shift some rice or roti calories toward dal, curd, paneer, eggs, or sabzi."
+                            "Over half your calories ($cerealPct%) came from rice/wheat/grains. Trimming a little grain portion for dal, curd, paneer, eggs, or vegetables boosts micronutrients and protein quality."
                         )
                     )
                 }
@@ -2430,7 +2430,10 @@ object IfctMath {
         dietFilter: String,
         calBudget: Int,
         skippedCodes: Set<String> = emptySet(),
-        reportedNutrients: Set<String>? = null
+        reportedNutrients: Set<String>? = null,
+        bodyProfile: UserBodyProfile = IfctConstants.activeBodyProfile,
+        focusNutrient: String? = null,
+        recentFoodCodes: Set<String> = emptySet()
     ): Pair<List<Pair<String, Int>>, List<GapSuggestion>> {
         val targetByCode = HashMap<String, Double>(32)
         val remainingDeficit = HashMap<String, Double>(32)
@@ -2475,8 +2478,9 @@ object IfctMath {
         val limitingAaCode = if (dayAas != null && dayAas.first < 90) dayAas.second else null
         val currentRetol = totals["retol"] ?: 0.0
 
-        // Respect remaining calorie headroom without EVER capping/penalizing protein (plant protein digestibility!)
-        val dayTargets = effectiveTargets(profileKey)
+        // Respect remaining calorie headroom using the user's real personal targets
+        val dayTargets = effectiveTargets(profileKey, bodyProfile)
+        val activeFocus = focusNutrient?.takeIf { it in remainingDeficit }
         val consumedKcal = ((totals["enerc"] ?: 0.0) / 4.184).roundToInt()
         val remainingCalHeadroom = (dayTargets.kcalTarget - consumedKcal).coerceAtLeast(150)
         val effectiveCalCap = min(calBudget, remainingCalHeadroom.coerceAtLeast(calBudget.coerceAtMost(250)))
@@ -2538,6 +2542,7 @@ object IfctMath {
                     val fills = ArrayList<GapFillItem>()
                     val closedMap = HashMap<String, Double>()
 
+                    var hitsFocus = activeFocus == null
                     for ((c, defFrac) in workingDeficits) {
                         if (defFrac <= 0.04) continue
                         val target = targetByCode[c] ?: continue
@@ -2550,14 +2555,18 @@ object IfctMath {
                             else -> 1.0
                         }
                         val closed = min(defFrac, (addVal * bioMult) / target)
-                        if (closed >= 0.07) {
+                        val minClosed = if (c == activeFocus) 0.04 else 0.07
+                        if (closed >= minClosed) {
+                            if (c == activeFocus) hitsFocus = true
                             val scarcity = GAP_SCARCITY_WEIGHT[c] ?: 1.0
                             val gapPriority = when {
+                                c == activeFocus -> 5.0
+                                activeFocus != null -> 0.35
                                 c in topGapCodes -> 2.3
                                 c in priorityGapCodes -> 1.4
                                 else -> 0.65
                             }
-                            if (c in priorityGapCodes) hitsPriorityGap = true
+                            if (c in priorityGapCodes || c == activeFocus) hitsPriorityGap = true
                             val urgency = 0.6 + defFrac * defFrac * 3.0
                             var weight = urgency * scarcity * gapPriority * (if (c in unassayedTraces) 0.28 else 1.0)
                             if (c == "vitc" && needsVitCSynergy) weight *= 1.35
@@ -2568,7 +2577,7 @@ object IfctMath {
                         }
                     }
 
-                    if (fills.isEmpty()) continue
+                    if (fills.isEmpty() || !hitsFocus) continue
                     if (!hitsPriorityGap) score *= 0.42
 
                     // Gentle bonus if still below protein or fiber target (never penalize extra protein!)
@@ -2591,13 +2600,15 @@ object IfctMath {
                         }
                     }
 
-                    // Calorie-efficiency curve favors smaller exact-fit portions when they close nearly the same gap
+                    // Calorie-efficiency curve + gentle familiarity boost for everyday foods you actually log
                     val calEfficiency = 1.0 / (1.0 + (kcal.toDouble() / effectiveCalCap.coerceAtLeast(150).toDouble()) * 0.35)
-                    val finalScore = (score * calEfficiency * groupDiversityMult * item.practicality) - ulPen
+                    val familiarityMult = if (f.code in recentFoodCodes) 1.22 else 1.0
+                    val finalScore = (score * calEfficiency * groupDiversityMult * item.practicality * familiarityMult) - ulPen
 
                     if (finalScore > 0.18 && (bestSug == null || finalScore > bestSug.score)) {
                         fills.sortWith(
-                            compareByDescending<GapFillItem> { it.code in topGapCodes }
+                            compareByDescending<GapFillItem> { it.code == activeFocus }
+                                .thenByDescending { it.code in topGapCodes }
                                 .thenByDescending { it.closedPct }
                         )
                         bestSug = GapSuggestion(f, servG, kcal, finalScore, fills.take(3))
@@ -2613,6 +2624,7 @@ object IfctMath {
                 seenFamilies.add(bestFam)
                 seenGroups.add(bestGrp)
                 for ((c, closed) in bestClosedMap) {
+                    if (c == activeFocus) continue
                     workingDeficits[c] = ((workingDeficits[c] ?: 0.0) - closed).coerceAtLeast(0.0)
                 }
             }

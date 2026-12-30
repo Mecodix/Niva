@@ -214,6 +214,7 @@ data class NivaUiState(
 
     // Smart Gap-Closer filters
     val gapDiet: String = "veg",
+    val focusedGapNutrient: String? = null,
     val gapCalBudget: Int = 250,
     val skippedGapCodes: Set<String> = emptySet(),
 
@@ -452,7 +453,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             dietFilter = state.gapDiet,
             calBudget = state.gapCalBudget,
             skippedCodes = state.skippedGapCodes,
-            reportedNutrients = if (state.thali.isEmpty()) null else reported
+            reportedNutrients = if (state.thali.isEmpty()) null else reported,
+            bodyProfile = state.bodyProfile,
+            focusNutrient = state.focusedGapNutrient,
+            recentFoodCodes = state.recentFoodCodes.toSet()
         )
         val nudges = IfctMath.computeBioNudges(totals, db.nutrientsByCode, state.profileKey, state.useKcal, entries = state.thali, foodsByCode = state.foodsByCode)
         val prevPreview = if (state.thali.isEmpty()) {
@@ -1972,6 +1976,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setGapCalBudget(budget: Int) {
         _ui.update { s -> recomputeThaliMetrics(s.copy(gapCalBudget = budget, skippedGapCodes = emptySet())) }
+    }
+
+    fun toggleGapFocus(nutrientCode: String) {
+        _ui.update { s ->
+            val next = if (s.focusedGapNutrient == nutrientCode) null else nutrientCode
+            recomputeThaliMetrics(s.copy(focusedGapNutrient = next, skippedGapCodes = emptySet()))
+        }
     }
 
     fun skipGapSuggestion(code: String) {

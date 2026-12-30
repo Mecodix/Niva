@@ -1321,11 +1321,13 @@ private fun SearchFoodRow(
 ) {
     val p = LocalNivaPalette.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onRowClick)
-                .padding(horizontal = rowPadH, vertical = 12.dp)
+                .padding(horizontal = rowPadH, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = name,
@@ -1335,22 +1337,13 @@ private fun SearchFoodRow(
                 lineHeight = 19.sp,
                 color = p.ink,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 12.dp)
             )
-            Spacer(Modifier.height(3.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = srcLabel,
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.5.sp,
-                    letterSpacing = 0.4.sp,
-                    color = p.inkDim.copy(alpha = 0.72f),
-                    maxLines = 1
-                )
                 if (prepLabel != null) {
                     val prepColor = if (prepLabel == "RAW") p.warn else p.inkDim
                     Box(
@@ -1370,6 +1363,15 @@ private fun SearchFoodRow(
                         )
                     }
                 }
+                Text(
+                    text = srcLabel,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.5.sp,
+                    letterSpacing = 0.4.sp,
+                    color = p.inkDim.copy(alpha = 0.72f),
+                    maxLines = 1
+                )
             }
         }
         if (showDivider) {

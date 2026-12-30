@@ -425,6 +425,10 @@ fun ThaliHomeScreen(
                                 ui = ui,
                                 onDietChange = { vm.setGapDiet(it) },
                                 onBudgetChange = { vm.setGapCalBudget(it) },
+                                onFocusNutrient = { code ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.toggleGapFocus(code)
+                                },
                                 onInspectFood = { sug ->
                                     focusManager.clearFocus()
                                     vm.openFoodInExplore(sug.food.code, sug.servingGrams)
@@ -532,15 +536,6 @@ fun ThaliHomeScreen(
                         val f = ui.foodsByCode[e.code] ?: return@sumOf 0.0
                         (f.values["protcnt"] ?: 0.0) * (e.grams / 100.0)
                     }.roundToInt()
-                    val dailyFePct = IfctMath.getRdaInfo(
-                        "fe",
-                        ui.thaliTotals["fe"] ?: 0.0,
-                        ui.db?.nutrientsByCode?.get("fe"),
-                        ui.profileKey,
-                        ui.useKcal
-                    )?.pct ?: 0.0
-                    val mealMicroNote = IfctMath.computeMealMicroNote(mealEntries, ui.foodsByCode, dailyFePct)
-
                     val isMealCollapsed = collapsedMeals[slot.id] == true
                     item(key = "meal_hdr_${ui.selectedDateIso}_${slot.id}") {
                         val chevronAngle by animateFloatAsState(
@@ -728,17 +723,7 @@ fun ThaliHomeScreen(
                                     }
                                 }
 
-                                if (mealMicroNote != null) {
-                                    Text(
-                                        text = mealMicroNote,
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.5.sp,
-                                        color = p.acc.copy(alpha = 0.90f),
-                                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
-                                    )
-                                }
+
                             }
                         }
                     }
@@ -1482,6 +1467,7 @@ private fun CloseYourGapsInlineContent(
     ui: NivaUiState,
     onDietChange: (String) -> Unit,
     onBudgetChange: (Int) -> Unit,
+    onFocusNutrient: (String) -> Unit,
     onInspectFood: (GapSuggestion) -> Unit,
     onSkipFood: (GapSuggestion) -> Unit
 ) {
@@ -1522,25 +1508,30 @@ private fun CloseYourGapsInlineContent(
             }
         }
 
-        // Borderless inline deficit strip (reads as quiet info)
+        // Tappable deficit strip: tap any nutrient to focus suggestions on it (tap again for all)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(ui.topDeficits, key = { it.first }) { (code, pct) ->
                 val shortName = IfctMath.compactGapNutrientName(code, db?.nutrientsByCode?.get(code)?.name ?: code)
+                val focused = ui.focusedGapNutrient == code
                 Row(
                     modifier = Modifier
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) p.accBg else p.tonal1)
+                        .border(0.75.dp, if (focused) p.acc.copy(alpha = 0.55f) else p.hairline, RoundedCornerShape(50))
+                        .clickable { onFocusNutrient(code) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = shortName,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.5.sp,
-                        color = p.inkSub,
+                        fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = if (focused) p.acc else p.inkSub,
                         maxLines = 1
                     )
                     Text(
@@ -1548,9 +1539,9 @@ private fun CloseYourGapsInlineContent(
                         style = TextStyle(
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             fontFeatureSettings = "tnum",
-                            color = p.inkDim
+                            color = if (focused) p.acc else p.inkDim
                         ),
                         maxLines = 1
                     )
