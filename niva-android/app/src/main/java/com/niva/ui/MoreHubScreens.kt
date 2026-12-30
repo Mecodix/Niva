@@ -1829,8 +1829,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         RubberySwipeToDeleteRow(
                             entryKey = "saved_cf_${item.code}",
                             enabled = true,
-                            confirmBeforeExit = true,
-                            onDismissConfirmed = { pendingDeleteFood = item }
+                            onDismissConfirmed = { vm.deleteCustomFood(item.code) }
                         ) {
                             Column(
                                 modifier = Modifier

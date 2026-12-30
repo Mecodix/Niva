@@ -259,6 +259,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     val ui: StateFlow<NivaUiState> = _ui.asStateFlow()
 
     private var lastRemoved: Triple<Int, ThaliEntry, String>? = null
+    private var lastDeletedCustom: Triple<Int, FoodItem, List<ThaliEntry>>? = null
     private data class NavSnapshot(
         val activeTab: NivaTab,
         val subRoute: SubRoute,
@@ -1986,6 +1987,47 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun undoRemoveFromThali() {
+        val deletedCustom = lastDeletedCustom
+        if (deletedCustom != null) {
+            lastDeletedCustom = null
+            val (cIdx, foodItem, restoredEntries) = deletedCustom
+            var persistedCustom: List<FoodItem>? = null
+            var persistedDate: String? = null
+            var persistedThali: List<ThaliEntry>? = null
+            _ui.update { s ->
+                if (s.customFoods.any { it.code == foodItem.code }) {
+                    return@update s.copy(snackMessage = null, snackHasUndo = false)
+                }
+                val nextCustom = s.customFoods.toMutableList().apply {
+                    add(cIdx.coerceIn(0, size), foodItem)
+                }
+                val merged = buildList {
+                    addAll(nextCustom)
+                    addAll(s.cachedOnlineFoods)
+                    s.db?.foods?.let { addAll(it) }
+                }
+                val nextThali = if (restoredEntries.isNotEmpty()) s.thali + restoredEntries else s.thali
+                persistedCustom = nextCustom
+                persistedDate = if (restoredEntries.isNotEmpty()) s.selectedDateIso else null
+                persistedThali = if (restoredEntries.isNotEmpty()) nextThali else null
+                recomputeThaliMetrics(
+                    s.copy(
+                        customFoods = nextCustom,
+                        allFoods = merged,
+                        foodsByCode = mergeLookup(s.foodsByCode, merged),
+                        thali = nextThali,
+                        snackMessage = null,
+                        snackHasUndo = false
+                    )
+                )
+            }
+            persistedCustom?.let { repo.saveCustomFoods(it) }
+            val dIso = persistedDate
+            val dThali = persistedThali
+            if (dIso != null && dThali != null) repo.saveThaliForDate(dIso, dThali)
+            if (persistedCustom != null) scheduleAutoDriveSync()
+            return
+        }
         val (idx, entry, dateIso) = lastRemoved ?: return
         lastRemoved = null
         val restoredKey = "${dateIso}_${entry.meal}_${entry.code}"
@@ -2148,6 +2190,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         var persistedThali: List<ThaliEntry>? = null
 
         _ui.update { s ->
+            val idx = s.customFoods.indexOfFirst { it.code == code }
+            val target = if (idx >= 0) s.customFoods[idx] else null
+            val removedEntries = s.thali.filter { it.code == code }
+            if (target != null) {
+                lastRemoved = null
+                lastDeletedCustom = Triple(idx, target, removedEntries)
+            }
             val nextCustom = s.customFoods.filterNot { it.code == code }
             val merged = buildList {
                 addAll(nextCustom)
@@ -2164,8 +2213,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     allFoods = merged,
                     foodsByCode = mergeLookup(s.foodsByCode, merged, removedCode = code),
                     thali = nextThali,
-                    snackMessage = "Deleted custom food",
-                    snackHasUndo = false
+                    snackMessage = if (target != null) "Removed ${target.name}" else "Removed",
+                    snackHasUndo = target != null
                 )
             )
         }

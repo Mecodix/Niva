@@ -1381,6 +1381,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
     var showEditor by remember { mutableStateOf(ui.openRecipeEditorOnEnter) }
     LaunchedEffect(ui.openRecipeEditorOnEnter) {
         if (ui.openRecipeEditorOnEnter) {
+            resetEditor()
             showEditor = true
             vm.consumeDirectEditorFlags()
         }
@@ -1626,8 +1627,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                             RubberySwipeToDeleteRow(
                                 entryKey = "saved_rec_${item.code}",
                                 enabled = true,
-                                confirmBeforeExit = true,
-                                onDismissConfirmed = { pendingDeleteRecipe = item }
+                                onDismissConfirmed = { vm.deleteCustomFood(item.code) }
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -1697,44 +1697,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                         .verticalScroll(editorScrollState)
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = navBottom + 88.dp)
                 ) {
-                    // 1. Borderless Inline Recipe Name (clean editorial headline right at top)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (recipeName.isEmpty()) {
-                            Text(
-                                text = "Recipe name",
-                                fontFamily = NivaFonts.Signature,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 24.sp,
-                                lineHeight = 28.sp,
-                                color = p.inkDim.copy(alpha = 0.52f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = recipeName,
-                            onValueChange = { recipeName = it },
-                            singleLine = true,
-                            cursorBrush = SolidColor(p.acc),
-                            textStyle = TextStyle(
-                                fontFamily = NivaFonts.Signature,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 24.sp,
-                                lineHeight = 28.sp,
-                                color = p.ink
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    HorizontalDivider(thickness = 0.6.dp, color = p.sep)
-                    Spacer(Modifier.height(14.dp))
-
-                    // 2. Live Per-Serving Nutrition Hero (tap to preview full vitamins, minerals & ratios)
+                    // 1. Live Per-Serving Nutrition Hero (smoothly appears at top once 1+ ingredient is added)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = ingredients.isNotEmpty(),
                         enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
@@ -1767,7 +1730,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.Bottom
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                     Row(verticalAlignment = Alignment.Bottom) {
                                         RollingNumberText(
                                             text = String.format(Locale.US, "%,d", perServKcal),
@@ -1797,34 +1760,17 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     } else {
                                         "${mixed.perServingGrams}g / serving"
                                     }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = yieldSummary,
-                                            style = TextStyle(
-                                                fontFamily = NivaFonts.Manrope,
-                                                fontSize = 12.5.sp,
-                                                fontFeatureSettings = "tnum",
-                                                color = p.inkSub
-                                            )
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = "All nutrients",
+                                    Text(
+                                        text = yieldSummary,
+                                        style = TextStyle(
                                             fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp,
-                                            color = p.acc
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.ChevronRight,
-                                            contentDescription = "Preview all nutrients",
-                                            tint = p.acc,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                                            fontSize = 12.5.sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = p.inkSub
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 4.dp))
                             }
@@ -1832,17 +1778,90 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                             Spacer(Modifier.height(14.dp))
                             MacroHairlineStrip(perServProt, pPct, perServCarb, cPct, perServFat, fPct)
 
-                            if (perServFiber >= 0.1) {
-                                Spacer(Modifier.height(10.dp))
-                                FoodMetaText(
-                                    items = listOf("Fiber ${String.format(Locale.US, "%.1f", perServFiber)}g"),
-                                    fontSize = 12.sp
-                                )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (perServFiber >= 0.1) {
+                                    FoodMetaText(
+                                        items = listOf("Fiber ${String.format(Locale.US, "%.1f", perServFiber)}g"),
+                                        fontSize = 12.sp
+                                    )
+                                } else {
+                                    Spacer(Modifier.width(1.dp))
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "All nutrients",
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = p.acc
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = "Preview all nutrients",
+                                        tint = p.acc,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // 3. Ingredients Header with clean inline "+" trigger
+                    // 2. Recipe Name (clean eyebrow label just above left of the tonal1 input field)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "RECIPE NAME",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 0.9.sp,
+                            color = p.inkDim
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(p.tonal1)
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (recipeName.isEmpty()) {
+                                Text(
+                                    text = "e.g., Palak Dal, Morning Shake",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontSize = 14.sp,
+                                    color = p.inkDim.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = recipeName,
+                                onValueChange = { recipeName = it },
+                                singleLine = true,
+                                cursorBrush = SolidColor(p.acc),
+                                textStyle = TextStyle(
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = p.ink
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                                        // 3. Ingredients Header with clean inline "+" trigger
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
