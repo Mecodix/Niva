@@ -1685,7 +1685,7 @@ object IfctMath {
                     scale = RatioScale(
                         markerFraction = (protKcalPct / 60f).coerceIn(0.03f, 0.97f),
                         segments = listOf(0.50f to RatioTone.NEUTRAL, 0.50f to RatioTone.GOOD),
-                        ticks = listOf("0%", "15%", "30%", "60%+")
+                        ticks = listOf("0%", "30%", "60%+")
                     )
                 )
             )
@@ -1790,8 +1790,8 @@ object IfctMath {
                     source = "Hurrell & Egli (AJCN, 2010) / EFSA",
                     scale = RatioScale(
                         markerFraction = (phyFeMolar.toFloat() / 12f).coerceIn(0.03f, 0.97f),
-                        segments = listOf(0.15f to RatioTone.GOOD, 0.35f to RatioTone.NEUTRAL, 0.50f to RatioTone.WARN),
-                        ticks = listOf("0", "1:1", "6:1", "12+")
+                        segments = listOf(0.083f to RatioTone.GOOD, 0.417f to RatioTone.NEUTRAL, 0.50f to RatioTone.WARN),
+                        ticks = listOf("0", "6:1", "12+")
                     )
                 )
             )
@@ -1876,7 +1876,7 @@ object IfctMath {
                     scale = RatioScale(
                         markerFraction = (epaDhaMg.toFloat() / 500f).coerceIn(0.03f, 0.97f),
                         segments = listOf(0.10f to RatioTone.WARN, 0.40f to RatioTone.NEUTRAL, 0.50f to RatioTone.GOOD),
-                        ticks = listOf("0", "125 mg", "250 mg", "500+")
+                        ticks = listOf("0", "250 mg", "500+")
                     )
                 )
             )

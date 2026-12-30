@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
@@ -504,28 +505,31 @@ fun NivaBowlArc(
     val animC: Float by animateFloatAsState(carbPct / 100f * totalSweep, spec, label = "arcC")
     val animF: Float by animateFloatAsState(fatPct / 100f * totalSweep, spec, label = "arcF")
 
-    // Subtle organic breathing steam when goal is reached
-    val steamPhase: Float = if (goalReached) {
-        val infinite = rememberInfiniteTransition(label = "steamBreath")
-        val phase by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(2200, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "steamPhase"
-        )
-        phase
-    } else 0f
-    val steamAlpha = if (goalReached) 0.55f + 0.40f * steamPhase else 0.42f
-    val steamLift = if (goalReached) steamPhase * 2.0f else 0f
+    // Unconditional infinite transition + smooth goalReached blend (zero pop on threshold crossing)
+    val goalBlend by animateFloatAsState(
+        targetValue = if (goalReached) 1f else 0f,
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
+        label = "steamGoalBlend"
+    )
+    val infinite = rememberInfiniteTransition(label = "steamBreath")
+    val rawPhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "steamPhase"
+    )
+    val steamPhase = rawPhase * goalBlend
+    val steamAlpha = 0.42f + (0.13f + 0.40f * rawPhase) * goalBlend
+    val steamLift = steamPhase * 2.0f
 
     Canvas(modifier = modifier.size(width = 88.dp, height = 52.dp)) {
         val sx = size.width / 84f
         val sy = size.height / 50f
-        val steamStroke = Stroke(width = (if (goalReached) 1.7f else 1.45f) * sx, cap = StrokeCap.Round)
-        val steamColor = if (goalReached) p.acc.copy(alpha = steamAlpha) else p.inkSub.copy(alpha = steamAlpha)
+        val steamStroke = Stroke(width = (1.45f + 0.25f * goalBlend) * sx, cap = StrokeCap.Round)
+        val steamColor = androidx.compose.ui.graphics.lerp(p.inkSub, p.acc, goalBlend).copy(alpha = steamAlpha)
 
         listOf(33f to 9.5f, 42f to 7.6f, 51f to 9.5f).forEachIndexed { idx, (x, baseY) ->
             val y = baseY - (if (idx == 1) steamLift * 1.25f else steamLift)
@@ -702,10 +706,10 @@ fun NivaConfirmDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 28.dp),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             color = p.tonal1,
             tonalElevation = 0.dp,
-            shadowElevation = 18.dp,
+            shadowElevation = if (p.isDark) 18.dp else 6.dp,
             border = BorderStroke(0.75.dp, p.hairline)
         ) {
             Column(
@@ -772,6 +776,109 @@ fun NivaConfirmDialog(
                             fontSize = 13.5.sp,
                             color = if (destructive) p.danger else p.accInk
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Sleek custom-content dialog matching NivaConfirmDialog (replaces raw Material AlertDialogs). */
+@Composable
+fun NivaDialog(
+    title: String,
+    subtitle: String? = null,
+    confirmLabel: String? = null,
+    confirmEnabled: Boolean = true,
+    dismissLabel: String? = "Cancel",
+    onConfirm: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val p = LocalNivaPalette.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = p.tonal1,
+            tonalElevation = 0.dp,
+            shadowElevation = if (p.isDark) 18.dp else 6.dp,
+            border = BorderStroke(0.75.dp, p.hairline)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 20.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = NivaFonts.Signature,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
+                    color = p.ink
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = subtitle,
+                        fontFamily = NivaFonts.Manrope,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = p.inkDim
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                content()
+                if (dismissLabel != null || (confirmLabel != null && onConfirm != null)) {
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (dismissLabel != null) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(p.tonal2)
+                                    .clickable(onClick = onDismiss),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = dismissLabel,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp,
+                                    color = p.inkSub
+                                )
+                            }
+                        }
+                        if (confirmLabel != null && onConfirm != null) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (confirmEnabled) p.acc else p.tonal2)
+                                    .then(if (confirmEnabled) Modifier.clickable(onClick = onConfirm) else Modifier),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = confirmLabel,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    color = if (confirmEnabled) p.accInk else p.inkDim
+                                )
+                            }
+                        }
                     }
                 }
             }

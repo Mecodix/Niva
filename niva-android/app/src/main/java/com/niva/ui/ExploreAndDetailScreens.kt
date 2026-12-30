@@ -2025,7 +2025,7 @@ private fun InsightRangeSpectrum(
                 .height(16.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            val dotSize = 12.dp
+            val dotSize = 13.dp
             val maxOffset = (maxWidth - dotSize).coerceAtLeast(0.dp)
             val markerOffset = maxOffset * scale.markerFraction.coerceIn(0f, 1f)
 
@@ -2053,14 +2053,15 @@ private fun InsightRangeSpectrum(
                 }
             }
 
-            // Live reading marker dot
+            // Live reading marker dot with crisp outer halo for OLED & Linen contrast
             Box(
                 modifier = Modifier
                     .offset(x = markerOffset)
                     .size(dotSize)
                     .clip(CircleShape)
                     .background(p.bg)
-                    .padding(2.dp)
+                    .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, CircleShape) else Modifier)
+                    .padding(2.5.dp)
                     .clip(CircleShape)
                     .background(p.ink)
             )

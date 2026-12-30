@@ -601,10 +601,10 @@ private fun NivaSnackbarOverlay(
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
                     .shadow(
-                        elevation = if (p.isDark) 6.dp else 8.dp,
+                        elevation = if (p.isDark) 6.dp else 4.dp,
                         shape = capsuleShape,
-                        ambientColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f),
-                        spotColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.14f)
+                        ambientColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.07f),
+                        spotColor = Color.Black.copy(alpha = if (p.isDark) 0.45f else 0.07f)
                     )
                     .clip(capsuleShape)
                     .background(if (p.isDark) p.tonal2 else p.tonal1)
@@ -1401,7 +1401,12 @@ private fun RefinedNavDock(
             .widthIn(max = 420.dp)
             .fillMaxWidth()
             .height(dockHeight)
-            .shadow(elevation = 14.dp, shape = RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.4f))
+            .shadow(
+                elevation = if (p.isDark) 14.dp else 5.dp,
+                shape = RoundedCornerShape(50),
+                ambientColor = Color.Black.copy(alpha = if (p.isDark) 0.40f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (p.isDark) 0.40f else 0.08f)
+            )
             .clip(RoundedCornerShape(50))
             .background(p.tonal1)
             .border(0.75.dp, p.hairline, RoundedCornerShape(50))

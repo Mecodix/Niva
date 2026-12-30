@@ -175,6 +175,7 @@ import com.niva.ui.theme.NivaEasing
 import com.niva.ui.theme.NivaFonts
 import com.niva.ui.theme.RollingNumberText
 import com.niva.ui.theme.NivaConfirmDialog
+import com.niva.ui.theme.NivaDialog
 import com.niva.ui.theme.NivaSurface
 import com.niva.ui.theme.LocalNivaPalette
 import com.niva.ui.theme.TopScrollFade
@@ -780,87 +781,68 @@ fun MoreHubScreen(
     if (ui.showAppUpdateDialog && updateInfo != null) {
         val dlProg = ui.apkDownloadProgress
         val isDownloading = dlProg != null
-        AlertDialog(
-            onDismissRequest = { if (!isDownloading) vm.dismissAppUpdateDialog() },
-            containerColor = p.tonal1,
-            titleContentColor = p.ink,
-            textContentColor = p.inkSub,
-            title = {
+        NivaDialog(
+            title = if (isDownloading) "Downloading v${updateInfo.latestVersion}" else "Niva v${updateInfo.latestVersion} Available",
+            confirmLabel = if (!isDownloading) "Install" else null,
+            dismissLabel = if (isDownloading) "Cancel" else "Later",
+            onConfirm = if (!isDownloading) {
+                {
+                    vm.downloadAppUpdate { apkFile ->
+                        runCatching {
+                            val uri = FileProvider.getUriForFile(
+                                hubContext,
+                                "${hubContext.packageName}.fileprovider",
+                                apkFile
+                            )
+                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            hubContext.startActivity(installIntent)
+                        }.onFailure {
+                            vm.onDriveAuthMessage("Could not open installer — try again")
+                        }
+                    }
+                }
+            } else null,
+            onDismiss = { if (!isDownloading) vm.dismissAppUpdateDialog() else vm.dismissAppUpdateDialog() }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = if (isDownloading) "Downloading v${updateInfo.latestVersion}" else "Niva v${updateInfo.latestVersion} Available",
-                    fontFamily = NivaFonts.Signature,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
-                    color = p.ink
+                    text = updateInfo.releaseNotes,
+                    fontFamily = NivaFonts.Manrope,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = p.inkSub
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = updateInfo.releaseNotes,
-                        fontFamily = NivaFonts.Manrope,
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.sp,
-                        color = p.inkSub
-                    )
-                    if (isDownloading) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isDownloading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(p.track)
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxWidth((dlProg ?: 0f).coerceIn(0.03f, 1f))
                                     .height(4.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(p.track)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth((dlProg ?: 0f).coerceIn(0.03f, 1f))
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(p.acc)
-                                )
-                            }
-                            Text(
-                                text = ui.apkDownloadLabel ?: "Downloading…",
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp,
-                                color = p.inkDim
+                                    .background(p.acc)
                             )
                         }
+                        Text(
+                            text = ui.apkDownloadLabel ?: "Downloading…",
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = p.inkDim
+                        )
                     }
-                }
-            },
-            confirmButton = {
-                if (!isDownloading) {
-                    TextButton(onClick = {
-                        vm.downloadAppUpdate { apkFile ->
-                            runCatching {
-                                val uri = FileProvider.getUriForFile(
-                                    hubContext,
-                                    "${hubContext.packageName}.fileprovider",
-                                    apkFile
-                                )
-                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, "application/vnd.android.package-archive")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                hubContext.startActivity(installIntent)
-                            }.onFailure {
-                                vm.onDriveAuthMessage("Could not open installer — try again")
-                            }
-                        }
-                    }) {
-                        Text("Download & Install", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.acc)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { vm.dismissAppUpdateDialog() }) {
-                    Text(if (isDownloading) "Cancel" else "Later", fontFamily = NivaFonts.Manrope, color = p.inkSub)
                 }
             }
-        )
+        }
     }
 
     // Clean Backup & Sync Modal (triggered from More -> Backup & Sync row)
@@ -1324,35 +1306,50 @@ fun MoreHubScreen(
 
     if (showRepoDialog) {
         var repoInput by remember(ui.githubRepo) { mutableStateOf(ui.githubRepo) }
-        AlertDialog(
-            onDismissRequest = { showRepoDialog = false },
-            containerColor = p.tonal1,
-            titleContentColor = p.ink,
-            title = { Text("GitHub OTA Sync Repo", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
-            text = {
-                OutlinedTextField(
+        val repoValid = repoInput.trim().contains("/") && repoInput.trim().length >= 3
+        NivaDialog(
+            title = "GitHub OTA Sync Repo",
+            subtitle = "Repository in owner/repo format for database updates.",
+            confirmLabel = "Save & Check",
+            confirmEnabled = repoValid,
+            dismissLabel = "Cancel",
+            onConfirm = {
+                vm.setGithubRepo(repoInput.trim())
+                vm.checkUsdaUpdateNow()
+                showRepoDialog = false
+            },
+            onDismiss = { showRepoDialog = false }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(p.tonal2)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
                     value = repoInput,
                     onValueChange = { repoInput = it },
-                    label = { Text("GitHub Repo (owner/repo)", fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    textStyle = TextStyle(
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.5.sp,
+                        color = p.ink
+                    ),
+                    cursorBrush = SolidColor(p.acc),
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        if (repoInput.isEmpty()) {
+                            Text("owner/repo", fontFamily = NivaFonts.Manrope, fontSize = 14.sp, color = p.inkDim)
+                        }
+                        inner()
+                    }
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.setGithubRepo(repoInput)
-                    vm.checkUsdaUpdateNow()
-                    showRepoDialog = false
-                }) {
-                    Text("Save & Check", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.acc)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRepoDialog = false }) {
-                    Text("Cancel", fontFamily = NivaFonts.Manrope, color = p.inkSub)
-                }
             }
-        )
+        }
     }
 }
 
@@ -1827,6 +1824,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         val serv = item.defaultGrams ?: 100
                         val kc = (IfctMath.scaledValue(item, "enerc", serv) / 4.184).roundToInt()
                         val pr = String.format(Locale.US, "%.1f", IfctMath.scaledValue(item, "protcnt", serv))
+                        Box(modifier = Modifier.animateItem()) {
                         RubberySwipeToDeleteRow(
                             entryKey = "saved_cf_${item.code}",
                             enabled = true,
@@ -1864,6 +1862,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
                                 }
                             }
+                        }
                         }
                     }
                 }

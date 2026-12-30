@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -193,7 +196,7 @@ fun ThaliHomeScreen(
             ) { focusManager.clearFocus() },
         contentPadding = PaddingValues(
             top = 12.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 144.dp
+            bottom = bottomPadding.calculateBottomPadding() + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 144.dp
         )
     ) {
         // 1. OPEN-CANVAS HERO CALORIE INSTRUMENT + FUNCTIONAL STEAMING BOWL

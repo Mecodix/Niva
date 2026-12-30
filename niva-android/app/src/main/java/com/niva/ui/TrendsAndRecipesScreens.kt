@@ -122,7 +122,11 @@ import com.niva.ui.theme.NivaChip
 import com.niva.ui.theme.NivaEasing
 import com.niva.ui.theme.NivaFonts
 import com.niva.ui.theme.RollingNumberText
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.niva.ui.theme.NivaConfirmDialog
+import com.niva.ui.theme.NivaDialog
 import com.niva.ui.theme.LocalNivaPalette
 import com.niva.ui.theme.TopScrollFade
 import java.util.Locale
@@ -425,7 +429,7 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             Spacer(Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 listOf(
                                     MacroAvgCol("${summary.avgProtG.roundToInt()}g", "/ ${targets.proteinG.roundToInt()}g", "Protein", p.mProt),
@@ -434,26 +438,27 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     MacroAvgCol("${summary.avgFiberG.roundToInt()}g", "/ ${targets.fiberG.roundToInt()}g", "Fiber", null)
                                 ).forEachIndexed { idx, col ->
                                     Column(
+                                        modifier = Modifier.weight(1f),
                                         horizontalAlignment = when (idx) {
                                             0 -> Alignment.Start
                                             3 -> Alignment.End
                                             else -> Alignment.CenterHorizontally
                                         }
                                     ) {
-                                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(
-                                                text = col.valText,
-                                                style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, fontFeatureSettings = "tnum", color = p.ink)
-                                            )
-                                            Text(
-                                                text = col.targetText,
-                                                style = TextStyle(fontFamily = NivaFonts.Manrope, fontSize = 11.5.sp, fontFeatureSettings = "tnum", color = p.inkDim)
-                                            )
-                                        }
-                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = col.valText,
+                                            maxLines = 1,
+                                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFeatureSettings = "tnum", color = p.ink)
+                                        )
+                                        Text(
+                                            text = col.targetText,
+                                            maxLines = 1,
+                                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontSize = 11.sp, fontFeatureSettings = "tnum", color = p.inkDim)
+                                        )
+                                        Spacer(Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                             if (col.dot != null) Box(Modifier.size(6.dp).clip(CircleShape).background(col.dot))
-                                            Text(col.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = p.inkSub)
+                                            Text(col.name, maxLines = 1, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = p.inkSub)
                                         }
                                     }
                                 }
@@ -1042,10 +1047,43 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 }
                             }
 
-                            // Minimalist Open-Canvas Weight Trend Line + Raw Scale Dots
+                            // Precision-Instrument Weight Trend Line + Hollow Raw Scale Dots + Drag Crosshair
                             val wPts = wtSummary.points
                             if (wPts.size >= 2) {
-                                Spacer(Modifier.height(14.dp))
+                                var scrubIdx by remember(wPts.size) { mutableStateOf<Int?>(null) }
+                                val activeScrub = scrubIdx?.let { wPts.getOrNull(it) }
+                                Spacer(Modifier.height(10.dp))
+                                if (activeScrub != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = activeScrub.shortLabel,
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.5.sp,
+                                            color = p.acc
+                                        )
+                                        val scrubDetail = buildString {
+                                            append("Trend ${String.format(Locale.US, "%.1f", activeScrub.trendKg)} kg")
+                                            activeScrub.scaleKg?.let { append("   Scale ${String.format(Locale.US, "%.1f", it)} kg") }
+                                        }
+                                        Text(
+                                            text = scrubDetail,
+                                            style = TextStyle(
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.5.sp,
+                                                fontFeatureSettings = "tnum",
+                                                color = p.inkSub
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    Spacer(Modifier.height(4.dp))
+                                }
                                 val allVals = wPts.flatMap { listOfNotNull(it.scaleKg, it.trendKg) }
                                 val rawMin = allVals.minOrNull() ?: trendKg
                                 val rawMax = allVals.maxOrNull() ?: trendKg
@@ -1054,39 +1092,96 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 val maxV = rawMax + pad
                                 val spanV = (maxV - minV).coerceAtLeast(0.5)
 
-                                Canvas(modifier = Modifier.fillMaxWidth().height(92.dp)) {
+                                Canvas(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(96.dp)
+                                        .pointerInput(wPts) {
+                                            detectTapGestures { offset ->
+                                                val idx = ((offset.x / size.width.coerceAtLeast(1)) * (wPts.size - 1))
+                                                    .roundToInt().coerceIn(0, wPts.lastIndex)
+                                                if (scrubIdx != idx) {
+                                                    scrubIdx = idx
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                } else {
+                                                    scrubIdx = null
+                                                }
+                                            }
+                                        }
+                                        .pointerInput(wPts) {
+                                            detectHorizontalDragGestures(
+                                                onDragEnd = { scrubIdx = null },
+                                                onDragCancel = { scrubIdx = null }
+                                            ) { change, _ ->
+                                                val idx = ((change.position.x / size.width.coerceAtLeast(1)) * (wPts.size - 1))
+                                                    .roundToInt().coerceIn(0, wPts.lastIndex)
+                                                if (scrubIdx != idx) {
+                                                    scrubIdx = idx
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            }
+                                        }
+                                ) {
                                     val w = size.width
                                     val h = size.height
                                     val stepX = w / (wPts.size - 1).coerceAtLeast(1)
-                                    fun yFor(v: Double): Float = (h * (1.0 - (v - minV) / spanV)).toFloat().coerceIn(4f, h - 4f)
+                                    fun yFor(v: Double): Float = (h * (1.0 - (v - minV) / spanV)).toFloat().coerceIn(6.dp.toPx(), h - 6.dp.toPx())
 
-                                    // Faint dots for actual raw scale weigh-ins
+                                    // Vertical hairline crosshair when scrubbing
+                                    val sIdx = scrubIdx
+                                    if (sIdx != null && sIdx in wPts.indices) {
+                                        val sx = sIdx * stepX
+                                        drawLine(
+                                            color = p.inkDim.copy(alpha = 0.42f),
+                                            start = Offset(sx, 2.dp.toPx()),
+                                            end = Offset(sx, h - 2.dp.toPx()),
+                                            strokeWidth = 0.9.dp.toPx()
+                                        )
+                                    }
+
+                                    // Faint hollow dots for actual raw daily scale weigh-ins
                                     wPts.forEachIndexed { idx, pt ->
                                         val sc = pt.scaleKg
                                         if (sc != null) {
+                                            val center = Offset(idx * stepX, yFor(sc))
+                                            val isSelected = idx == sIdx
+                                            drawCircle(color = p.bg, radius = (if (isSelected) 3.4f else 2.6f).dp.toPx(), center = center)
                                             drawCircle(
-                                                color = p.inkDim.copy(alpha = 0.36f),
-                                                radius = 2.8.dp.toPx(),
-                                                center = Offset(idx * stepX, yFor(sc))
+                                                color = if (isSelected) p.ink else p.inkDim.copy(alpha = 0.48f),
+                                                radius = (if (isSelected) 3.4f else 2.6f).dp.toPx(),
+                                                center = center,
+                                                style = Stroke(width = (if (isSelected) 1.5f else 1.15f).dp.toPx())
                                             )
                                         }
                                     }
 
-                                    // Crisp smooth Holt trend curve
+                                    // Smooth thin Holt trend curve (quadratic midpoint smoothing)
                                     val path = Path()
                                     wPts.forEachIndexed { idx, pt ->
                                         val x = idx * stepX
                                         val y = yFor(pt.trendKg)
-                                        if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                        if (idx == 0) {
+                                            path.moveTo(x, y)
+                                        } else {
+                                            val prevX = (idx - 1) * stepX
+                                            val prevY = yFor(wPts[idx - 1].trendKg)
+                                            val midX = (prevX + x) * 0.5f
+                                            val midY = (prevY + y) * 0.5f
+                                            path.quadraticTo(prevX, prevY, midX, midY)
+                                            if (idx == wPts.lastIndex) path.lineTo(x, y)
+                                        }
                                     }
                                     drawPath(
                                         path = path,
                                         color = p.acc,
-                                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                        style = Stroke(width = 1.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                                     )
-                                    val lastX = (wPts.size - 1) * stepX
-                                    val lastY = yFor(wPts.last().trendKg)
-                                    drawCircle(color = p.acc, radius = 3.8.dp.toPx(), center = Offset(lastX, lastY))
+
+                                    // Crisp active marker dot with p.bg halo ring
+                                    val focusIdx = sIdx ?: wPts.lastIndex
+                                    val focusCenter = Offset(focusIdx * stepX, yFor(wPts[focusIdx].trendKg))
+                                    drawCircle(color = p.bg, radius = 5.2.dp.toPx(), center = focusCenter)
+                                    drawCircle(color = p.acc, radius = 3.5.dp.toPx(), center = focusCenter)
                                 }
 
                                 Spacer(Modifier.height(4.dp))
@@ -1196,166 +1291,132 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
 
     if (showLogWeightDialog) {
         val todayIso = LocalDate.now().toString()
-        AlertDialog(
-            onDismissRequest = { showLogWeightDialog = false },
-            containerColor = p.tonal1,
-            titleContentColor = p.ink,
-            textContentColor = p.inkSub,
-            title = {
-                Text(
-                    text = "Log Body Weight",
-                    fontFamily = NivaFonts.Signature,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
-                    color = p.ink
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Morning weight for today ($todayIso) in kg.",
-                        fontFamily = NivaFonts.Manrope,
-                        fontSize = 13.sp,
-                        color = p.inkDim
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(p.tonal2)
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        BasicTextField(
-                            value = weightInputText,
-                            onValueChange = { raw ->
-                                val filtered = raw.filter { it.isDigit() || it == '.' }
-                                if (filtered.count { it == '.' } <= 1 && filtered.length <= 6) {
-                                    weightInputText = filtered
-                                }
-                            },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                fontFeatureSettings = "tnum",
-                                color = p.ink
-                            ),
-                            cursorBrush = SolidColor(p.acc),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        if (weightInputText.isEmpty()) {
-                                            Text("e.g. 70.5", fontFamily = NivaFonts.Manrope, fontSize = 15.sp, color = p.inkDim)
-                                        }
-                                        inner()
-                                    }
-                                    Text("kg", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.inkDim)
-                                }
-                            }
-                        )
-                    }
+        val parsedKg = weightInputText.toDoubleOrNull()
+        val isValidKg = parsedKg != null && parsedKg in 25.0..250.0
+        NivaDialog(
+            title = "Log Body Weight",
+            subtitle = "Morning weight for today ($todayIso) in kg.",
+            confirmLabel = "Save",
+            confirmEnabled = isValidKg,
+            dismissLabel = "Cancel",
+            onConfirm = {
+                if (isValidKg && parsedKg != null) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    vm.logWeight(todayIso, parsedKg)
+                    showLogWeightDialog = false
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val kg = weightInputText.toDoubleOrNull()
-                        if (kg != null && kg in 25.0..250.0) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            vm.logWeight(todayIso, kg)
-                            showLogWeightDialog = false
+            onDismiss = { showLogWeightDialog = false }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(p.tonal2)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = weightInputText,
+                    onValueChange = { raw ->
+                        val filtered = raw.filter { it.isDigit() || it == '.' }
+                        if (filtered.count { it == '.' } <= 1 && filtered.length <= 6) {
+                            weightInputText = filtered
+                        }
+                    },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        fontFeatureSettings = "tnum",
+                        color = p.ink
+                    ),
+                    cursorBrush = SolidColor(p.acc),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (weightInputText.isEmpty()) {
+                                    Text("e.g. 70.5", fontFamily = NivaFonts.Manrope, fontSize = 15.sp, color = p.inkDim)
+                                }
+                                inner()
+                            }
+                            Text("kg", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.inkDim)
                         }
                     }
-                ) {
-                    Text("Save", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.acc)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogWeightDialog = false }) {
-                    Text("Cancel", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, color = p.inkSub)
-                }
+                )
             }
-        )
+        }
     }
 
     if (showWeightHistoryDialog) {
-        AlertDialog(
-            onDismissRequest = { showWeightHistoryDialog = false },
-            containerColor = p.tonal1,
-            titleContentColor = p.ink,
-            textContentColor = p.inkSub,
-            title = {
-                Text(
-                    text = "Recent Weigh-ins",
-                    fontFamily = NivaFonts.Signature,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
-                    color = p.ink
-                )
-            },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (wtSummary.recentEntries.isEmpty()) {
-                        Text("No weigh-ins logged yet.", fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkDim)
-                    } else {
-                        wtSummary.recentEntries.forEachIndexed { idx, (dateIso, kg) ->
-                            val niceDate = try {
-                                LocalDate.parse(dateIso).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
-                            } catch (_: Exception) { dateIso }
+        NivaDialog(
+            title = "Recent Weigh-ins",
+            confirmLabel = "Done",
+            dismissLabel = null,
+            onConfirm = { showWeightHistoryDialog = false },
+            onDismiss = { showWeightHistoryDialog = false }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (wtSummary.recentEntries.isEmpty()) {
+                    Text("No weigh-ins logged yet.", fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkDim)
+                } else {
+                    wtSummary.recentEntries.forEachIndexed { idx, (dateIso, kg) ->
+                        val niceDate = try {
+                            LocalDate.parse(dateIso).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+                        } catch (_: Exception) { dateIso }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(niceDate, fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkSub)
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(niceDate, fontFamily = NivaFonts.Manrope, fontSize = 13.5.sp, color = p.inkSub)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = "${String.format(Locale.US, "%.1f", kg)} kg",
-                                        style = TextStyle(
-                                            fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            fontFeatureSettings = "tnum",
-                                            color = p.ink
-                                        )
+                                Text(
+                                    text = "${String.format(Locale.US, "%.1f", kg)} kg",
+                                    style = TextStyle(
+                                        fontFamily = NivaFonts.Manrope,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        fontFeatureSettings = "tnum",
+                                        color = p.ink
                                     )
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Delete weigh-in",
-                                        tint = p.inkDim,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clickable {
-                                                vm.deleteWeight(dateIso)
-                                            }
-                                    )
-                                }
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete weigh-in",
+                                    tint = p.inkDim,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            vm.deleteWeight(dateIso)
+                                        }
+                                )
                             }
-                            if (idx < wtSummary.recentEntries.lastIndex) {
-                                HorizontalDivider(thickness = 0.5.dp, color = p.sep)
-                            }
+                        }
+                        if (idx < wtSummary.recentEntries.lastIndex) {
+                            HorizontalDivider(thickness = 0.5.dp, color = p.sep)
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWeightHistoryDialog = false }) {
-                    Text("Done", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.acc)
-                }
             }
-        )
+        }
     }
 }
 
@@ -1626,6 +1687,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                             val serv = item.defaultGrams ?: 100
                             val kc = (IfctMath.scaledValue(item, "enerc", serv) / 4.184).roundToInt()
                             val pr = String.format(Locale.US, "%.1f", IfctMath.scaledValue(item, "protcnt", serv))
+                            Box(modifier = Modifier.animateItem()) {
                             RubberySwipeToDeleteRow(
                                 entryKey = "saved_rec_${item.code}",
                                 enabled = true,
@@ -1658,6 +1720,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -1697,6 +1760,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(editorScrollState)
+                        .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 360f))
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = navBottom + 88.dp)
                 ) {
                     // 1. Live Per-Serving Nutrition Hero (smoothly appears at top once 1+ ingredient is added)
