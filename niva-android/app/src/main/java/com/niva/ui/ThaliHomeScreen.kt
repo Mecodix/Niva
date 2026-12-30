@@ -208,7 +208,6 @@ fun ThaliHomeScreen(
                         .fillMaxWidth()
                         .clickable {
                             focusManager.clearFocus()
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             vm.openSubRoute(SubRoute.THALI_DETAIL)
                         }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -291,7 +290,6 @@ fun ThaliHomeScreen(
                             .fillMaxWidth()
                             .clickable {
                                 focusManager.clearFocus()
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.openSubRoute(SubRoute.THALI_DETAIL)
                             }
                             .padding(vertical = 18.dp),
@@ -426,7 +424,6 @@ fun ThaliHomeScreen(
                                 onDietChange = { vm.setGapDiet(it) },
                                 onBudgetChange = { vm.setGapCalBudget(it) },
                                 onFocusNutrient = { code ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.toggleGapFocus(code)
                                 },
                                 onInspectFood = { sug ->
@@ -434,7 +431,6 @@ fun ThaliHomeScreen(
                                     vm.openFoodInExplore(sug.food.code, sug.servingGrams)
                                 },
                                 onSkipFood = { sug ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.skipGapSuggestion(sug.food.code)
                                 }
                             )
@@ -495,7 +491,6 @@ fun ThaliHomeScreen(
                                 .fillMaxWidth()
                                 .clickable {
                                     focusManager.clearFocus()
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.openSearchForMeal(slot)
                                 }
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -547,7 +542,6 @@ fun ThaliHomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     collapsedMeals[slot.id] = !isMealCollapsed
                                 }
                                 .padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = if (isMealCollapsed) 14.dp else 6.dp),
@@ -593,7 +587,6 @@ fun ThaliHomeScreen(
                                         .clip(CircleShape)
                                         .clickable {
                                             focusManager.clearFocus()
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             vm.openSearchForMeal(slot)
                                         },
                                     contentAlignment = Alignment.Center
@@ -643,7 +636,6 @@ fun ThaliHomeScreen(
                             }
                             LaunchedEffect(isJustRestored) {
                                 if (isJustRestored) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
 
@@ -739,7 +731,6 @@ fun ThaliHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.copyPreviousDayToCurrent()
                             }
                             .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -1210,9 +1201,10 @@ private fun MacroTargetColumn(
 
 /** Rubbery, accidental-swipe-safe left-swipe-to-remove wrapper with haptic arming detent and spring-back. */
 @Composable
-private fun RubberySwipeToDeleteRow(
+internal fun RubberySwipeToDeleteRow(
     entryKey: String,
     enabled: Boolean,
+    confirmBeforeExit: Boolean = false,
     onDismissConfirmed: () -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -1346,17 +1338,27 @@ private fun RubberySwipeToDeleteRow(
                         },
                         onDragEnd = {
                             if (wasArmed && !isCommitting) {
-                                isCommitting = true
                                 isArmed = false
                                 focusManager.clearFocus()
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val curWidth = rowWidthPx.coerceAtLeast(fallbackWidthPx)
-                                scope.launch {
-                                    offsetX.animateTo(
-                                        -curWidth,
-                                        animationSpec = tween(200, easing = NivaEasing)
-                                    )
+                                if (confirmBeforeExit) {
                                     latestOnDismiss()
+                                    scope.launch {
+                                        offsetX.animateTo(
+                                            0f,
+                                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 260f)
+                                        )
+                                    }
+                                } else {
+                                    isCommitting = true
+                                    val curWidth = rowWidthPx.coerceAtLeast(fallbackWidthPx)
+                                    scope.launch {
+                                        offsetX.animateTo(
+                                            -curWidth,
+                                            animationSpec = tween(200, easing = NivaEasing)
+                                        )
+                                        latestOnDismiss()
+                                    }
                                 }
                             } else {
                                 wasArmed = false

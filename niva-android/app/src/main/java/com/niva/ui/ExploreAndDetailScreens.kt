@@ -649,7 +649,7 @@ fun ExploreScreen(
     val listState = rememberLazyListState()
     val db = ui.db ?: return
     val activeCode = forcedFoodCode ?: ui.selectedCode
-    val food = if (activeCode.isNotEmpty()) ui.foodsByCode[activeCode] else null
+    val food = if (activeCode.isNotEmpty()) (ui.foodsByCode[activeCode] ?: ui.recipePreviewFood?.takeIf { it.code == activeCode }) else null
     if (food == null) return
 
     LaunchedEffect(food.code) {
@@ -918,7 +918,6 @@ fun ExploreScreen(
                             .weight(1f, fill = false)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.toggleKcal()
                             }
                             .padding(end = 6.dp)
@@ -989,7 +988,6 @@ fun ExploreScreen(
                     rightLabel = "All Nutrients ($nonZeroCount)",
                     onSelect = { idx ->
                         focusManager.clearFocus()
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         vm.setExploreSubTab(if (idx == 0) ExploreSubTab.OVERVIEW else ExploreSubTab.ALL_NUTRIENTS)
                     }
                 )
@@ -1185,7 +1183,8 @@ fun ExploreScreen(
             animationSpec = spring(dampingRatio = 1f, stiffness = 460f),
             label = "floatMealChev"
         )
-        Box(
+        val isRecipePreview = ui.recipePreviewFood?.code == food.code
+        if (!isRecipePreview) Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -1252,7 +1251,6 @@ fun ExploreScreen(
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(50))
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     mealMenuOpen = true
                                 }
                                 .padding(start = 11.dp, end = 7.dp),
@@ -1293,7 +1291,6 @@ fun ExploreScreen(
                                         .fillMaxWidth()
                                         .clickable {
                                             mealMenuOpen = false
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             vm.setActiveMealSlot(slot)
                                         }
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1495,7 +1492,6 @@ private fun FoodInsightsGrid(
                             .then(
                                 if (r.detail.isNotEmpty()) {
                                     Modifier.clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelectInsight(r)
                                     }
                                 } else Modifier
@@ -1745,7 +1741,6 @@ fun RatioHorizontalStrip(
                             .then(
                                 if (r.detail.isNotEmpty()) {
                                     Modifier.clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelectInsight(r)
                                     }
                                 } else Modifier

@@ -419,7 +419,6 @@ fun NivaAppRoot(
                             RefinedNavDock(
                                 activeTab = ui.activeTab,
                                 onSelect = { tab ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     focusManager.clearFocus()
                                     vm.selectTab(tab)
                                 }
@@ -686,7 +685,6 @@ private fun LogDateHeaderBar(ui: NivaUiState, vm: NivaViewModel) {
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
                         focusManager.clearFocus()
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         vm.stepDate(-1L)
                     },
                 contentAlignment = Alignment.Center
@@ -704,7 +702,6 @@ private fun LogDateHeaderBar(ui: NivaUiState, vm: NivaViewModel) {
                     .clip(RoundedCornerShape(6.dp))
                     .clickable {
                         focusManager.clearFocus()
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         vm.jumpToToday()
                     }
                     .padding(horizontal = 6.dp, vertical = 4.dp)
@@ -715,7 +712,6 @@ private fun LogDateHeaderBar(ui: NivaUiState, vm: NivaViewModel) {
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
                         focusManager.clearFocus()
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         vm.stepDate(1L)
                     },
                 contentAlignment = Alignment.Center
@@ -961,7 +957,6 @@ private fun SearchFoodList(
                                 .background(if (active) p.tonal1 else Color.Transparent)
                                 .then(if (active && !p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.setSearchSource(src)
                                 }
                                 .padding(horizontal = 11.dp),
@@ -1136,7 +1131,6 @@ private fun SearchFoodList(
                                     .background(p.tonal2)
                                     .clickable {
                                         focusManager.clearFocus()
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         vm.openNewCustomFoodWithName(trimmedQ)
                                     }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1204,7 +1198,6 @@ private fun SearchFoodList(
                                 onRowClick = {
                                     focusManager.clearFocus()
                                     if (ui.recipePickerMode) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         vm.cacheCatalogFood(food)
                                         vm.openFoodForRecipe(food)
                                     } else if (ui.searchSource == "packaged" || (food.code.startsWith("OFF_") && food.code !in ui.foodsByCode)) {
@@ -1238,7 +1231,6 @@ private fun SearchFoodList(
                                     onRowClick = {
                                         focusManager.clearFocus()
                                         if (ui.recipePickerMode) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             vm.openFoodForRecipe(food)
                                         } else vm.openOnlineFoodInExplore(food)
                                     }

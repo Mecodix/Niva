@@ -92,6 +92,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -172,6 +173,8 @@ import com.niva.ui.theme.FoodMetaText
 import com.niva.ui.theme.NivaChip
 import com.niva.ui.theme.NivaEasing
 import com.niva.ui.theme.NivaFonts
+import com.niva.ui.theme.RollingNumberText
+import com.niva.ui.theme.NivaConfirmDialog
 import com.niva.ui.theme.NivaSurface
 import com.niva.ui.theme.LocalNivaPalette
 import com.niva.ui.theme.TopScrollFade
@@ -310,7 +313,6 @@ fun MoreHubScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             vm.openSubRoute(SubRoute.TRENDS)
                         }
                         .padding(horizontal = 20.dp, vertical = 12.dp)
@@ -460,7 +462,6 @@ fun MoreHubScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.openSubRoute(SubRoute.RECIPES)
                             }
                             .padding(vertical = 2.dp),
@@ -499,7 +500,6 @@ fun MoreHubScreen(
                                 .background(p.tonal1)
                                 .border(0.75.dp, p.hairline, CircleShape)
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.openNewRecipeDirectly()
                                 },
                             contentAlignment = Alignment.Center
@@ -527,7 +527,6 @@ fun MoreHubScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.clearCustomEditSeed()
                                 vm.openSubRoute(SubRoute.CUSTOM)
                             }
@@ -567,7 +566,6 @@ fun MoreHubScreen(
                                 .background(p.tonal1)
                                 .border(0.75.dp, p.hairline, CircleShape)
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.openNewCustomFoodDirectly()
                                 },
                             contentAlignment = Alignment.Center
@@ -605,7 +603,6 @@ fun MoreHubScreen(
                         value = "${String.format(Locale.US, "%,d", targets.kcalTarget)} kcal, ${targets.proteinG.roundToInt()}g P",
                         icon = Icons.Rounded.Tune,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             vm.openSubRoute(SubRoute.PROFILE)
                         }
                     )
@@ -615,7 +612,6 @@ fun MoreHubScreen(
                         value = "$modeName, $accentName",
                         icon = Icons.Rounded.Palette,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             vm.toggleAppearanceSheet(true)
                         }
                     )
@@ -625,7 +621,6 @@ fun MoreHubScreen(
                             .fillMaxWidth()
                             .heightIn(min = 58.dp)
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.toggleHideZeros()
                             }
                             .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -657,7 +652,6 @@ fun MoreHubScreen(
                         NivaToggle(
                             checked = ui.hideZeros,
                             onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 vm.toggleHideZeros()
                             }
                         )
@@ -678,7 +672,6 @@ fun MoreHubScreen(
                         valueColor = if (backupActive) p.good else p.inkDim,
                         icon = Icons.Rounded.Sync,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showBackupModal = true
                         }
                     )
@@ -688,7 +681,6 @@ fun MoreHubScreen(
                         value = "${String.format(Locale.US, "%,d", offlineTotal)} foods, v${ui.rulesVersion}",
                         icon = Icons.Rounded.MenuBook,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showDbModal = true
                         }
                     )
@@ -708,7 +700,6 @@ fun MoreHubScreen(
                         valueColor = if (ui.appUpdateInfo != null) p.acc else p.inkDim,
                         icon = Icons.Rounded.CheckCircleOutline,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             vm.openAppUpdateDialog()
                         }
                     )
@@ -1214,50 +1205,22 @@ fun MoreHubScreen(
     // Confirmation dialog for Delete backup (keeps Auto-Backup enabled so user can start fresh)
     if (pendingDeleteBackupTarget != null) {
         val isDrive = pendingDeleteBackupTarget == "drive"
-        AlertDialog(
-            onDismissRequest = { pendingDeleteBackupTarget = null },
-            containerColor = p.tonal1,
-            titleContentColor = p.ink,
-            textContentColor = p.inkSub,
-            title = {
-                Text(
-                    text = if (isDrive) "Delete Drive backup?" else "Delete local backup?",
-                    fontFamily = NivaFonts.Manrope,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = p.ink
-                )
+        NivaConfirmDialog(
+            title = if (isDrive) "Delete Drive backup?" else "Delete local backup?",
+            message = if (isDrive) {
+                "Removes the saved backup file from Google Drive. Your data on this phone stays untouched, and Auto-Backup stays on for your next sync."
+            } else {
+                "Removes niva_backup.json from your selected folder. Your data on this phone stays untouched, and Auto-Backup stays on for your next save."
             },
-            text = {
-                Text(
-                    text = if (isDrive) {
-                        "Removes the saved backup file from Google Drive. Your data on this phone stays untouched, and Auto-Backup remains on so your next sync starts fresh."
-                    } else {
-                        "Removes niva_backup.json from your selected folder. Your data on this phone stays untouched, and Auto-Backup remains on for your next save."
-                    },
-                    fontFamily = NivaFonts.Manrope,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                    color = p.inkSub
-                )
+            confirmLabel = "Delete",
+            destructive = true,
+            onConfirm = {
+                val target = pendingDeleteBackupTarget
+                pendingDeleteBackupTarget = null
+                if (target == "drive") triggerDriveAction("delete")
+                else vm.deleteLocalFolderBackup()
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteBackupTarget = null }) {
-                    Text("Cancel", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, color = p.inkSub)
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val target = pendingDeleteBackupTarget
-                        pendingDeleteBackupTarget = null
-                        if (target == "drive") triggerDriveAction("delete")
-                        else vm.deleteLocalFolderBackup()
-                    }
-                ) {
-                    Text("Delete", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.danger)
-                }
-            }
+            onDismiss = { pendingDeleteBackupTarget = null }
         )
     }
 
@@ -1544,7 +1507,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
     val focusManager = LocalFocusManager.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
-    val editorListState = rememberLazyListState()
+    val editorScrollState = rememberScrollState()
     val haptic = LocalHapticFeedback.current
     val customOnly = remember(ui.customFoods) { ui.customFoods.filter { !it.code.startsWith("REC_") } }
     var pendingDeleteFood by remember { mutableStateOf<FoodItem?>(null) }
@@ -1616,26 +1579,97 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
         showEditor = true
     }
 
+    var initialCustomSnapshot by remember { mutableStateOf("|false|100|vegetarian veg||||||") }
+    var showDiscardCustomDialog by remember { mutableStateOf(false) }
+
+    fun currentCustomSnapshot(): String =
+        "${name.trim()}|$isTablet|$serving|$dietTag|$prot|$carb|$fat|$fib|$kcal|" +
+            nutInputs.entries.sortedBy { it.key }.joinToString(",") { "${it.key}:${it.value}" }
+
     fun resetForm() {
         editingCode = null; seedBaseValues = emptyMap(); name = ""; isTablet = false; serving = "100"; lastGramsServing = "100"; dietTag = "vegetarian veg"
         prot = ""; carb = ""; fat = ""; fib = ""; kcal = ""; kcalManuallyEdited = false; nutInputs.clear(); openGroup = null
+        initialCustomSnapshot = "|false|100|vegetarian veg||||||"
     }
 
     LaunchedEffect(ui.customEditSeed, ui.customEditingCode) {
         ui.customEditSeed?.let { seed ->
             populateFromFood(seed, asEdit = ui.customEditingCode != null)
+            initialCustomSnapshot = currentCustomSnapshot()
         }
     }
 
-    // Intercept system Back while filling the editor so it returns 1 step to Custom Foods list instead of More
-    BackHandler(enabled = showEditor && ui.customEditSeed == null) {
-        showEditor = false
-        resetForm()
+    fun requestCloseCustomEditor() {
+        focusManager.clearFocus()
+        val isDirty = if (editingCode == null && ui.customEditSeed == null) {
+            name.isNotBlank() || prot.isNotBlank() || carb.isNotBlank() || fat.isNotBlank() ||
+                fib.isNotBlank() || kcal.isNotBlank() || nutInputs.values.any { it.isNotBlank() }
+        } else {
+            currentCustomSnapshot() != initialCustomSnapshot
+        }
+        if (isDirty) {
+            showDiscardCustomDialog = true
+        } else if (ui.customEditSeed == null) {
+            showEditor = false
+            resetForm()
+        } else {
+            vm.clearCustomEditSeed()
+            vm.navigateBack()
+        }
+    }
+
+    // Intercept system Back while filling the editor so unsaved edits are protected
+    BackHandler(enabled = showEditor) {
+        requestCloseCustomEditor()
     }
 
     val autoKcal = ((prot.toDoubleOrNull() ?: 0.0) * 4.0 +
         (carb.toDoubleOrNull() ?: 0.0) * 4.0 +
         (fat.toDoubleOrNull() ?: 0.0) * 9.0).roundToInt()
+
+    fun commitSaveCustomFood() {
+        if (name.isBlank()) return
+        focusManager.clearFocus()
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        val servG = if (isTablet) 100 else (serving.toIntOrNull() ?: 100).coerceIn(1, 1000)
+        val scaleTo100 = 100.0 / servG.toDouble()
+        val pVal = prot.toDoubleOrNull()
+        val cVal = carb.toDoubleOrNull()
+        val fVal = fat.toDoubleOrNull()
+        val fibVal = fib.toDoubleOrNull()
+        val kcVal = kcal.toDoubleOrNull() ?: ((pVal ?: 0.0) * 4.0 + (cVal ?: 0.0) * 4.0 + (fVal ?: 0.0) * 9.0)
+
+        val map100 = HashMap<String, Double>(seedBaseValues)
+        if (kcVal > 0.0 || kcal.isNotBlank()) map100["enerc"] = kcVal * 4.184 * scaleTo100 else map100.remove("enerc")
+        if (pVal != null) map100["protcnt"] = pVal * scaleTo100 else map100.remove("protcnt")
+        if (cVal != null) map100["choavldf"] = cVal * scaleTo100 else map100.remove("choavldf")
+        if (fVal != null) map100["fatce"] = fVal * scaleTo100 else map100.remove("fatce")
+        if (fibVal != null) map100["fibtg"] = fibVal * scaleTo100 else map100.remove("fibtg")
+
+        for ((_, specs) in CUSTOM_NUTRIENT_GROUPS) {
+            for (spec in specs) {
+                val rawStr = nutInputs[spec.code]?.trim().orEmpty()
+                val v = rawStr.toDoubleOrNull()
+                if (rawStr.isNotEmpty() && v != null && v >= 0.0) {
+                    map100[spec.code] = v * spec.toGramsMult * scaleTo100
+                } else {
+                    map100.remove(spec.code)
+                }
+            }
+        }
+
+        vm.saveFullCustomFood(
+            existingCode = editingCode,
+            name = name,
+            servingGrams = servG,
+            isTablet = isTablet,
+            dietTags = dietTag,
+            valuesPer100 = map100,
+            addToThaliNow = false
+        )
+        resetForm()
+        showEditor = false
+    }
 
     Column(
         modifier = Modifier
@@ -1657,15 +1691,40 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         else -> "New Food"
                     },
                     onBack = {
-                        if (showEditor && ui.customEditSeed == null) {
-                            showEditor = false
-                            resetForm()
+                        if (showEditor) {
+                            requestCloseCustomEditor()
                         } else {
                             vm.clearCustomEditSeed()
                             vm.navigateBack()
                         }
                     },
-                    trailing = if (!showEditor && customOnly.isNotEmpty()) {
+                    trailing = if (showEditor) {
+                        {
+                            val canSave = name.isNotBlank()
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (canSave) p.accBg else p.tonal1)
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = if (canSave) p.acc.copy(alpha = 0.45f) else p.hairline,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable(enabled = canSave) { commitSaveCustomFood() }
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Save",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (canSave) p.acc else p.inkDim
+                                )
+                            }
+                        }
+                    } else if (customOnly.isNotEmpty()) {
                         {
                             Box(
                                 modifier = Modifier
@@ -1674,7 +1733,6 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     .background(p.accBg)
                                     .border(0.75.dp, p.acc.copy(alpha = 0.45f), CircleShape)
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         resetForm()
                                         showEditor = true
                                     },
@@ -1689,7 +1747,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
 
         }
 
-        LaunchedEffect(showEditor) { if (showEditor) editorListState.scrollToItem(0) }
+        LaunchedEffect(showEditor) { if (showEditor) editorScrollState.scrollTo(0) }
         AnimatedContent(
             targetState = showEditor,
             transitionSpec = {
@@ -1768,40 +1826,43 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         val serv = item.defaultGrams ?: 100
                         val kc = (IfctMath.scaledValue(item, "enerc", serv) / 4.184).roundToInt()
                         val pr = String.format(Locale.US, "%.1f", IfctMath.scaledValue(item, "protcnt", serv))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { vm.openFoodInExplore(item.code, serv) }
+                        RubberySwipeToDeleteRow(
+                            entryKey = "saved_cf_${item.code}",
+                            enabled = true,
+                            confirmBeforeExit = true,
+                            onDismissConfirmed = { pendingDeleteFood = item }
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(p.bg)
+                                    .clickable { vm.openFoodInExplore(item.code, serv) }
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text(item.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Spacer(Modifier.height(3.dp))
-                                    FoodMetaText(
-                                        items = listOf("$kc kcal", "${pr}g P", IfctMath.formatQuantity(item, serv))
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                        Text(item.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(3.dp))
+                                        FoodMetaText(
+                                            items = listOf("$kc kcal", "${pr}g P", IfctMath.formatQuantity(item, serv))
+                                        )
+                                    }
                                     Box(
-                                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable { populateFromFood(item, asEdit = true) },
+                                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable {
+                                            populateFromFood(item, asEdit = true)
+                                            initialCustomSnapshot = currentCustomSnapshot()
+                                        },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Rounded.Edit, "Edit custom food", tint = p.inkSub, modifier = Modifier.size(17.dp))
                                     }
-                                    Box(
-                                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable { pendingDeleteFood = item },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, "Delete", tint = p.inkDim, modifier = Modifier.size(18.dp))
-                                    }
                                 }
-                            }
-                            if (idx < customOnly.lastIndex) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
+                                if (idx < customOnly.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
+                                }
                             }
                         }
                     }
@@ -1813,17 +1874,17 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                 TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = listScrolled)
             }
         } else {
-            // BORDERLESS EDITORIAL CUSTOM FOOD EDITOR (Unified #0F0F0E Canvas + Pinned Primary CTA)
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
-                    state = editorListState,
-                    modifier = Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focusManager.clearFocus() },
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = navBottom + 104.dp)
+            // BORDERLESS EDITORIAL CUSTOM FOOD EDITOR (Smooth verticalScroll + imePadding + RollingNumberText)
+            Box(modifier = Modifier.fillMaxSize().imePadding()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(editorScrollState)
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = navBottom + 48.dp)
                 ) {
                     // 1. Live Calorie Preview + Borderless Name Field + Segmented Controls + Compact 2x2 Macros
-                    item(key = "cf_core") {
+                    run {
                         val liveKcal = kcal.toDoubleOrNull()?.roundToInt() ?: autoKcal
-                        val animCfKcal by animateIntAsState(liveKcal, tween(260, easing = NivaEasing), label = "cfKcal")
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -1834,9 +1895,10 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 Row(verticalAlignment = Alignment.Bottom) {
-                                    Text(
-                                        text = String.format(Locale.US, "%,d", animCfKcal),
-                                        style = TextStyle(fontFamily = NivaFonts.Signature, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, lineHeight = 38.sp, fontFeatureSettings = "tnum", color = p.ink)
+                                    RollingNumberText(
+                                        text = String.format(Locale.US, "%,d", liveKcal),
+                                        numericValue = liveKcal.toDouble(),
+                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1.2).sp, fontFeatureSettings = "tnum", color = p.ink)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
@@ -2068,7 +2130,7 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
 
                     // 2. Flattened Expandable Accordion Rows (Flat on #0F0F0E canvas, separated by 1px hairlines)
-                    items(CUSTOM_NUTRIENT_GROUPS, key = { "cg_${it.first}" }) { (groupTitle, specs) ->
+                    CUSTOM_NUTRIENT_GROUPS.forEach { (groupTitle, specs) ->
                         val isOpen = openGroup == groupTitle
                         val filledCount = specs.count { (nutInputs[it.code]?.toDoubleOrNull() ?: 0.0) > 0.0 }
                         val chevRot: Float by animateFloatAsState(
@@ -2141,125 +2203,49 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     }
                 }
 
-                val editorScrolled by remember(editorListState) {
-                    derivedStateOf { editorListState.firstVisibleItemIndex > 0 || editorListState.firstVisibleItemScrollOffset > 2 }
+                val editorScrolled by remember(editorScrollState) {
+                    derivedStateOf { editorScrollState.value > 2 }
                 }
                 TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = editorScrolled)
 
-                // 3. Pinned Primary CTA at Bottom with Subtle Gradient Fade
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, p.bg.copy(alpha = 0.92f), p.bg)
-                            )
-                        )
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp)
-                ) {
-                    val canSave = name.isNotBlank()
-                    fun commitSave(logNow: Boolean) {
-                        if (!canSave) return
-                        val servG = if (isTablet) 100 else (serving.toIntOrNull() ?: 100).coerceIn(1, 1000)
-                        val scaleTo100 = 100.0 / servG.toDouble()
-                        val pVal = prot.toDoubleOrNull()
-                        val cVal = carb.toDoubleOrNull()
-                        val fVal = fat.toDoubleOrNull()
-                        val fibVal = fib.toDoubleOrNull()
-                        val kcVal = kcal.toDoubleOrNull() ?: ((pVal ?: 0.0) * 4.0 + (cVal ?: 0.0) * 4.0 + (fVal ?: 0.0) * 9.0)
 
-                        val map100 = HashMap<String, Double>(seedBaseValues)
-                        if (kcVal > 0.0 || kcal.isNotBlank()) map100["enerc"] = kcVal * 4.184 * scaleTo100 else map100.remove("enerc")
-                        if (pVal != null) map100["protcnt"] = pVal * scaleTo100 else map100.remove("protcnt")
-                        if (cVal != null) map100["choavldf"] = cVal * scaleTo100 else map100.remove("choavldf")
-                        if (fVal != null) map100["fatce"] = fVal * scaleTo100 else map100.remove("fatce")
-                        if (fibVal != null) map100["fibtg"] = fibVal * scaleTo100 else map100.remove("fibtg")
-
-                        for ((_, specs) in CUSTOM_NUTRIENT_GROUPS) {
-                            for (spec in specs) {
-                                val rawStr = nutInputs[spec.code]?.trim().orEmpty()
-                                val v = rawStr.toDoubleOrNull()
-                                if (rawStr.isNotEmpty() && v != null && v >= 0.0) {
-                                    map100[spec.code] = v * spec.toGramsMult * scaleTo100
-                                } else {
-                                    map100.remove(spec.code)
-                                }
-                            }
-                        }
-
-                        vm.saveFullCustomFood(
-                            existingCode = editingCode,
-                            name = name,
-                            servingGrams = servG,
-                            isTablet = isTablet,
-                            dietTags = dietTag,
-                            valuesPer100 = map100,
-                            addToThaliNow = logNow
-                        )
-                        resetForm()
-                        showEditor = false
-                    }
-
-                    NivaChip(
-                        active = canSave,
-                        backgroundColor = if (canSave) p.acc else p.tonal2,
-                        onClick = { commitSave(logNow = false) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Text(
-                            text = if (editingCode != null) "Save Changes" else "Save",
-                            fontFamily = NivaFonts.Manrope,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.5.sp,
-                            color = if (canSave) p.accInk else p.inkDim
-                        )
-                    }
-                }
             }
         }
         }
 
         pendingDeleteFood?.let { target ->
-            AlertDialog(
-                onDismissRequest = { pendingDeleteFood = null },
-                containerColor = p.tonal1,
-                titleContentColor = p.ink,
-                textContentColor = p.inkSub,
-                shape = RoundedCornerShape(24.dp),
-                title = {
-                    Text(
-                        text = "Delete custom food?",
-                        fontFamily = NivaFonts.Signature,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 20.sp
-                    )
+            NivaConfirmDialog(
+                title = "Delete custom food?",
+                message = "\"${target.name}\" will be removed from your saved custom foods.",
+                confirmLabel = "Delete",
+                destructive = true,
+                onConfirm = {
+                    vm.deleteCustomFood(target.code)
+                    pendingDeleteFood = null
                 },
-                text = {
-                    Text(
-                        text = "\"${target.name}\" will be removed from your saved custom foods.",
-                        fontFamily = NivaFonts.Manrope,
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.sp
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            vm.deleteCustomFood(target.code)
-                            pendingDeleteFood = null
-                        }
-                    ) {
-                        Text("Delete", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.danger)
+                onDismiss = { pendingDeleteFood = null }
+            )
+        }
+
+        if (showDiscardCustomDialog) {
+            NivaConfirmDialog(
+                title = "Discard changes?",
+                message = "Your unsaved edits to this food will be lost.",
+                confirmLabel = "Discard",
+                dismissLabel = "Keep editing",
+                destructive = true,
+                onConfirm = {
+                    showDiscardCustomDialog = false
+                    if (ui.customEditSeed == null) {
+                        resetForm()
+                        showEditor = false
+                    } else {
+                        resetForm()
+                        vm.clearCustomEditSeed()
+                        vm.navigateBack()
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { pendingDeleteFood = null }) {
-                        Text("Cancel", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, color = p.inkSub)
-                    }
-                }
+                onDismiss = { showDiscardCustomDialog = false }
             )
         }
     }
@@ -2770,7 +2756,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 options = listOf("Male" to null, "Female" to null),
                                 selectedIndex = if (bp.sex == "female") 1 else 0,
                                 onSelect = { idx ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.updateBodyProfile { it.copy(sex = if (idx == 1) "female" else "male") }
                                 }
                             )
@@ -2920,7 +2905,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .clickable {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                 vm.updateBodyProfile { it.copy(activity = key) }
                                                                 actMenuOpen = false
                                                             }
@@ -2986,7 +2970,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     options = goals.map { it.second to null },
                                     selectedIndex = gIdx,
                                     onSelect = { idx ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val nextGoal = goals[idx].first
                                         val defaultPace = if (nextGoal == "lose") 0.5 else 0.2
                                         vm.updateBodyProfile { it.copy(goal = nextGoal, paceKgPerWeek = defaultPace) }
@@ -3023,7 +3006,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                             options = paceOptions.map { it.second to null },
                                             selectedIndex = pIdx,
                                             onSelect = { idx ->
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 vm.updateBodyProfile { it.copy(paceKgPerWeek = paceOptions[idx].first) }
                                             }
                                         )
@@ -3054,7 +3036,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     options = protTiers.map { it.second to null },
                                     selectedIndex = ptIdx,
                                     onSelect = { idx ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         vm.updateBodyProfile { it.copy(proteinTier = protTiers[idx].first) }
                                     }
                                 )
@@ -3115,7 +3096,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     options = fatPresets.map { it.second to null },
                                     selectedIndex = if (presetIdx >= 0) presetIdx else -1,
                                     onSelect = { idx ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val next = fatPresets[idx].first
                                         fatPctText = next.toString()
                                         vm.updateBodyProfile { it.copy(fatPct = next) }
@@ -3221,7 +3201,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clickable {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             vm.setRdaStandard(std.key)
                                                             rdaMenuOpen = false
                                                         }
@@ -3332,7 +3311,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                     .align(Alignment.End)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .clickable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         customKcalText = ""
                                                         customProtText = ""
                                                         vm.updateBodyProfile { it.copy(customKcal = null, customProteinG = null) }

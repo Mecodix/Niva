@@ -40,6 +40,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
@@ -669,6 +676,103 @@ fun RollingNumberText(
                         maxLines = 1,
                         softWrap = false
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Sleek, border-crisp confirmation dialog unified across Niva (replaces clunky default Material AlertDialogs). */
+@Composable
+fun NivaConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    dismissLabel: String = "Cancel",
+    destructive: Boolean = false,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val p = LocalNivaPalette.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = p.tonal1,
+            tonalElevation = 0.dp,
+            shadowElevation = 18.dp,
+            border = BorderStroke(0.75.dp, p.hairline)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 20.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    color = p.ink
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    fontFamily = NivaFonts.Manrope,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = p.inkSub
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(p.tonal2)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = dismissLabel,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.5.sp,
+                            color = p.inkSub
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (destructive) p.danger.copy(alpha = 0.14f) else p.acc)
+                            .then(
+                                if (destructive) Modifier.border(0.75.dp, p.danger.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                else Modifier
+                            )
+                            .clickable(onClick = onConfirm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = confirmLabel,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            color = if (destructive) p.danger else p.accInk
+                        )
+                    }
                 }
             }
         }

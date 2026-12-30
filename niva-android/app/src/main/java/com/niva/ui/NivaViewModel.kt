@@ -165,6 +165,7 @@ data class NivaUiState(
     val recipeIngredientDetailMode: Boolean = false,
     val recipeIngredientExistingGrams: Int? = null,
     val recipeDraftGramsByCode: Map<String, Int> = emptyMap(),
+    val recipePreviewFood: FoodItem? = null,
     val pendingRecipeIngredient: Pair<FoodItem, Int>? = null,
     val searchDietFilter: String = "all",
     val searchSource: String = "all",
@@ -1208,7 +1209,8 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     selectedCode = "",
                     expandRegional = false,
                     recipeIngredientDetailMode = false,
-                    recipeIngredientExistingGrams = null
+                    recipeIngredientExistingGrams = null,
+                    recipePreviewFood = null
                 )
             }
             return true
@@ -1618,6 +1620,20 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openRecipePreview(previewFood: FoodItem, perServingGrams: Int) {
+        _ui.update {
+            it.copy(
+                recipePreviewFood = previewFood,
+                selectedCode = previewFood.code,
+                grams = perServingGrams.coerceIn(1, 2000),
+                exploreSubTab = ExploreSubTab.OVERVIEW,
+                expandRegional = false,
+                recipeIngredientDetailMode = false,
+                recipeIngredientExistingGrams = null
+            )
+        }
+    }
+
     fun consumePendingRecipeIngredient() {
         _ui.update { it.copy(pendingRecipeIngredient = null) }
     }
@@ -1665,6 +1681,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 recipeIngredientDetailMode = false,
                 recipeIngredientExistingGrams = null,
                 recipeDraftGramsByCode = emptyMap(),
+                recipePreviewFood = null,
                 expandRegional = false
             )
         }

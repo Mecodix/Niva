@@ -70,6 +70,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import org.json.JSONObject
@@ -82,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +122,7 @@ import com.niva.ui.theme.NivaChip
 import com.niva.ui.theme.NivaEasing
 import com.niva.ui.theme.NivaFonts
 import com.niva.ui.theme.RollingNumberText
+import com.niva.ui.theme.NivaConfirmDialog
 import com.niva.ui.theme.LocalNivaPalette
 import com.niva.ui.theme.TopScrollFade
 import java.util.Locale
@@ -183,7 +186,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                     .background(p.tonal1)
                     .border(0.75.dp, p.hairline, CircleShape)
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         vm.navigateBack()
                     },
                 contentAlignment = Alignment.Center
@@ -237,7 +239,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     indication = null
                                 ) {
                                     if (idx != trendsTab) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         trendsTab = idx
                                     }
                                 },
@@ -289,7 +290,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             onSelect = { idx ->
                                 val nextW = if (idx == 0) 7 else 30
                                 if (nextW != ui.trendsWindowDays) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.setTrendsWindow(nextW)
                                 }
                             }
@@ -341,7 +341,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             NivaChip(
                                 active = true,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.selectTab(NivaTab.THALI)
                                 },
                                 modifier = Modifier.height(38.dp)
@@ -506,7 +505,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                     shape = RoundedCornerShape(50)
                                                 )
                                                 .clickable {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     chartMetric = key
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -624,7 +622,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                     indication = null
                                                 ) {
                                                     if (pt.hasData) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         selectedIdx = idx
                                                     }
                                                 }
@@ -881,7 +878,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         .background(p.tonal1)
                                         .border(0.75.dp, p.hairline, RoundedCornerShape(50))
                                         .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             showAllShortfalls = !showAllShortfalls
                                         }
                                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -930,7 +926,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 showWeightHistoryDialog = true
                                             }
                                             .padding(horizontal = 6.dp, vertical = 4.dp)
@@ -1342,7 +1337,6 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         modifier = Modifier
                                             .size(18.dp)
                                             .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 vm.deleteWeight(dateIso)
                                             }
                                     )
@@ -1376,7 +1370,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
     val focusManager = LocalFocusManager.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val savedListState = rememberLazyListState()
-    val editorListState = rememberLazyListState()
+    val editorScrollState = rememberScrollState()
 
     LaunchedEffect(savedListState.isScrollInProgress, editorListState.isScrollInProgress) {
         if (savedListState.isScrollInProgress || editorListState.isScrollInProgress) focusManager.clearFocus()
@@ -1396,6 +1390,12 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
     var servingsText by remember { mutableStateOf("1") }
     var cookedWeightText by remember { mutableStateOf("") }
     val ingredients = remember { mutableStateListOf<Pair<FoodItem, Int>>() }
+    var initialRecipeSnapshot by remember { mutableStateOf("|1||") }
+    var showDiscardRecipeDialog by remember { mutableStateOf(false) }
+
+    fun currentRecipeSnapshot(): String =
+        "${recipeName.trim()}|$servingsText|$cookedWeightText|" +
+            ingredients.joinToString(",") { "${it.first.code}:${it.second}" }
 
     fun resetEditor() {
         editingRecipeCode = null
@@ -1403,6 +1403,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
         servingsText = "1"
         cookedWeightText = ""
         ingredients.clear()
+        initialRecipeSnapshot = "|1||"
     }
 
     LaunchedEffect(ui.pendingRecipeIngredient) {
@@ -1440,12 +1441,26 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                 }
             } catch (_: Exception) {}
         }
+        initialRecipeSnapshot = currentRecipeSnapshot()
         showEditor = true
     }
 
-    BackHandler(enabled = showEditor && !ui.recipePickerMode && ui.selectedCode.isEmpty()) {
+    fun requestCloseRecipeEditor() {
         focusManager.clearFocus()
-        showEditor = false
+        val isDirty = if (editingRecipeCode == null) {
+            recipeName.isNotBlank() || ingredients.isNotEmpty() || cookedWeightText.isNotBlank() || servingsText != "1"
+        } else {
+            currentRecipeSnapshot() != initialRecipeSnapshot
+        }
+        if (isDirty) {
+            showDiscardRecipeDialog = true
+        } else {
+            showEditor = false
+        }
+    }
+
+    BackHandler(enabled = showEditor && !ui.recipePickerMode && ui.selectedCode.isEmpty()) {
+        requestCloseRecipeEditor()
     }
 
     Column(
@@ -1466,7 +1481,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                     onBack = {
                         focusManager.clearFocus()
                         if (showEditor) {
-                            showEditor = false
+                            requestCloseRecipeEditor()
                         } else {
                             vm.navigateBack()
                         }
@@ -1493,7 +1508,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                             ingredients = ingredients.toList(),
                                             cookingMethod = CookingMethod.RAW,
                                             measuredCookedGrams = cookedWeightText.toIntOrNull()?.takeIf { it > 0 },
-                                            addToLogNow = editingRecipeCode == null,
+                                            addToLogNow = false,
                                             editingCode = editingRecipeCode
                                         )
                                         showEditor = false
@@ -1519,7 +1534,6 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                     .background(p.accBg)
                                     .border(0.75.dp, p.acc.copy(alpha = 0.45f), CircleShape)
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         resetEditor()
                                         showEditor = true
                                     },
@@ -1533,7 +1547,7 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
             }
         }
 
-        LaunchedEffect(showEditor) { if (showEditor) editorListState.scrollToItem(0) }
+        LaunchedEffect(showEditor) { if (showEditor) editorScrollState.scrollTo(0) }
         AnimatedContent(
             targetState = showEditor,
             transitionSpec = {
@@ -1609,38 +1623,38 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                             val serv = item.defaultGrams ?: 100
                             val kc = (IfctMath.scaledValue(item, "enerc", serv) / 4.184).roundToInt()
                             val pr = String.format(Locale.US, "%.1f", IfctMath.scaledValue(item, "protcnt", serv))
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { vm.openFoodInExplore(item.code, serv) }
+                            RubberySwipeToDeleteRow(
+                                entryKey = "saved_rec_${item.code}",
+                                enabled = true,
+                                confirmBeforeExit = true,
+                                onDismissConfirmed = { pendingDeleteRecipe = item }
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(p.bg)
+                                        .clickable { vm.openFoodInExplore(item.code, serv) }
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                        Text(item.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Spacer(Modifier.height(3.dp))
-                                        FoodMetaText(items = listOf("$kc kcal", "${pr}g P", "${serv}g / serving"))
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                            Text(item.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Spacer(Modifier.height(3.dp))
+                                            FoodMetaText(items = listOf("$kc kcal", "${pr}g P", "${serv}g / serving"))
+                                        }
                                         Box(
                                             modifier = Modifier.size(32.dp).clip(CircleShape).clickable { openRecipeForEdit(item) },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Rounded.Edit, "Edit recipe", tint = p.inkSub, modifier = Modifier.size(17.dp))
                                         }
-                                        Box(
-                                            modifier = Modifier.size(32.dp).clip(CircleShape).clickable { pendingDeleteRecipe = item },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Rounded.DeleteOutline, "Delete", tint = p.inkDim, modifier = Modifier.size(18.dp))
-                                        }
                                     }
-                                }
-                                if (idx < savedRecipes.lastIndex) {
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
+                                    if (idx < savedRecipes.lastIndex) {
+                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), thickness = 0.75.dp, color = p.sep)
+                                    }
                                 }
                             }
                         }
@@ -1677,54 +1691,116 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
             val fPct = if (macroCal > 0.0) (100 - pPct - cPct).coerceAtLeast(0) else 0
 
             Box(modifier = Modifier.fillMaxSize().imePadding()) {
-                LazyColumn(
-                    state = editorListState,
-                    modifier = Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focusManager.clearFocus() },
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = navBottom + 104.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(editorScrollState)
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = navBottom + 88.dp)
                 ) {
-                    // 1. Live Per-Serving Nutrition Hero (unified RollingNumberText — matches Today & Food Detail)
-                    item(key = "rec_preview") {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = ingredients.isNotEmpty(),
-                            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
-                            exit = fadeOut(tween(150)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
+                    // 1. Borderless Inline Recipe Name (clean editorial headline right at top)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (recipeName.isEmpty()) {
+                            Text(
+                                text = "Recipe name",
+                                fontFamily = NivaFonts.Signature,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 24.sp,
+                                lineHeight = 28.sp,
+                                color = p.inkDim.copy(alpha = 0.52f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = recipeName,
+                            onValueChange = { recipeName = it },
+                            singleLine = true,
+                            cursorBrush = SolidColor(p.acc),
+                            textStyle = TextStyle(
+                                fontFamily = NivaFonts.Signature,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 24.sp,
+                                lineHeight = 28.sp,
+                                color = p.ink
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+                    Spacer(Modifier.height(14.dp))
+
+                    // 2. Live Per-Serving Nutrition Hero (tap to preview full vitamins, minerals & ratios)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = ingredients.isNotEmpty(),
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(tween(150)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    focusManager.clearFocus()
+                                    val previewItem = FoodItem(
+                                        code = "__REC_PREVIEW__",
+                                        name = recipeName.trim().ifEmpty { "Recipe Preview" },
+                                        scientificName = "${mixed.cookedWeightGrams}g total, $servings serv",
+                                        localNames = ingredients.take(4).joinToString(", ") { "${it.first.name.substringBefore(",")} ${it.second}g" },
+                                        groupName = "Recipe Preview",
+                                        regions = 1,
+                                        tags = "vegetarian veg",
+                                        values = mixed.valuesPer100Cooked,
+                                        errors = emptyMap(),
+                                        defaultGrams = mixed.perServingGrams
+                                    )
+                                    vm.openRecipePreview(previewItem, mixed.perServingGrams)
+                                }
+                                .padding(bottom = 18.dp)
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    Column {
-                                        Row(verticalAlignment = Alignment.Bottom) {
-                                            RollingNumberText(
-                                                text = String.format(Locale.US, "%,d", perServKcal),
-                                                numericValue = perServKcal.toDouble(),
-                                                style = TextStyle(
-                                                    fontFamily = NivaFonts.Manrope,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 42.sp,
-                                                    lineHeight = 44.sp,
-                                                    letterSpacing = (-1.4).sp,
-                                                    fontFeatureSettings = "tnum",
-                                                    color = p.ink
-                                                )
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = "kcal / serving",
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Column {
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        RollingNumberText(
+                                            text = String.format(Locale.US, "%,d", perServKcal),
+                                            numericValue = perServKcal.toDouble(),
+                                            style = TextStyle(
                                                 fontFamily = NivaFonts.Manrope,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 13.5.sp,
-                                                color = p.acc,
-                                                modifier = Modifier.padding(bottom = 7.dp)
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 42.sp,
+                                                lineHeight = 44.sp,
+                                                letterSpacing = (-1.4).sp,
+                                                fontFeatureSettings = "tnum",
+                                                color = p.ink
                                             )
-                                        }
-                                        val yieldSummary = if (measuredCooked != null && rawTotalGrams > 0 && totalGrams != rawTotalGrams) {
-                                            "${mixed.perServingGrams}g / serving   ${rawTotalGrams}g → ${totalGrams}g cooked"
-                                        } else {
-                                            "${mixed.perServingGrams}g / serving"
-                                        }
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "kcal / serving",
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.5.sp,
+                                            color = p.acc,
+                                            modifier = Modifier.padding(bottom = 7.dp)
+                                        )
+                                    }
+                                    val yieldSummary = if (measuredCooked != null && rawTotalGrams > 0 && totalGrams != rawTotalGrams) {
+                                        "${mixed.perServingGrams}g / serving   ${rawTotalGrams}g → ${totalGrams}g cooked"
+                                    } else {
+                                        "${mixed.perServingGrams}g / serving"
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
                                         Text(
                                             text = yieldSummary,
                                             style = TextStyle(
@@ -1734,242 +1810,217 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
                                                 color = p.inkSub
                                             )
                                         )
-                                    }
-                                    NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 4.dp))
-                                }
-
-                                Spacer(Modifier.height(14.dp))
-                                MacroHairlineStrip(perServProt, pPct, perServCarb, cPct, perServFat, fPct)
-
-                                if (perServFiber >= 0.1) {
-                                    Spacer(Modifier.height(10.dp))
-                                    FoodMetaText(
-                                        items = listOf("Fiber ${String.format(Locale.US, "%.1f", perServFiber)}g"),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Recipe Name + Inline Ingredient Search (primary actions right at the top!)
-                    item(key = "rec_name_and_search") {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(p.tonal1)
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (recipeName.isEmpty()) {
-                                    Text(
-                                        text = "Recipe name (e.g., Palak Dal, Morning Shake)",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontSize = 14.sp,
-                                        color = p.inkDim.copy(alpha = 0.75f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = recipeName,
-                                    onValueChange = { recipeName = it },
-                                    singleLine = true,
-                                    cursorBrush = SolidColor(p.acc),
-                                    textStyle = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.ink),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            Spacer(Modifier.height(16.dp))
-
-                            // Ingredients Header with clean inline "+" trigger (matching Home meal headers)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        focusManager.clearFocus()
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.openRecipeIngredientPicker(ingredients.associate { it.first.code to it.second })
-                                    }
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("INGREDIENTS", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, letterSpacing = 0.9.sp, color = p.inkDim)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    if (ingredients.isNotEmpty()) {
+                                        Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "${ingredients.size} added, ${rawTotalGrams}g",
-                                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFeatureSettings = "tnum", color = p.inkSub)
+                                            text = "All nutrients",
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = p.acc
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = "Preview all nutrients",
+                                            tint = p.acc,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
-                                    Box(
-                                        modifier = Modifier.size(28.dp).clip(CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Rounded.Add, "Add ingredient", tint = p.inkSub, modifier = Modifier.size(18.dp))
-                                    }
                                 }
+                                NivaBowlArc(pPct, cPct, fPct, macroCal > 0.0, modifier = Modifier.padding(bottom = 4.dp))
                             }
-                            HorizontalDivider(thickness = 0.6.dp, color = p.sep)
-                            Spacer(Modifier.height(4.dp))
-                        }
-                    }
 
-                    // 3. Added Ingredients List (tap name to inspect/edit in Food Detail, or tweak grams inline)
-                    if (ingredients.isEmpty()) {
-                        item(key = "rec_no_ing") {
-                            Text(
-                                text = "Tap + to inspect and add ingredients — per-serving nutrition updates live.",
-                                fontFamily = NivaFonts.Manrope,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                color = p.inkDim,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        focusManager.clearFocus()
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        vm.openRecipeIngredientPicker(ingredients.associate { it.first.code to it.second })
-                                    }
-                                    .padding(top = 10.dp, bottom = 14.dp)
-                            )
-                        }
-                    } else {
-                        itemsIndexed(ingredients, key = { _, pair -> "ing_${pair.first.code}" }) { idx, (food, grams) ->
-                            val kc = (IfctMath.scaledValue(food, "enerc", grams) / 4.184).roundToInt()
-                            val pr = String.format(Locale.US, "%.1f", IfctMath.scaledValue(food, "protcnt", grams))
-                            Row(
-                                modifier = Modifier.fillMaxWidth().animateItem().padding(vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            focusManager.clearFocus()
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.openFoodForRecipe(food, existingGrams = grams)
-                                        }
-                                        .padding(end = 10.dp, top = 2.dp, bottom = 2.dp)
-                                ) {
-                                    Text(food.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Spacer(Modifier.height(2.dp))
-                                    FoodMetaText(items = listOf("$kc kcal", "${pr}g P"))
-                                }
-                                CompactQuantityPill(
-                                    grams = grams,
-                                    isTablet = IfctMath.isTabletSupplement(food),
-                                    onDirectChange = { newG ->
-                                        val curIdx = ingredients.indexOfFirst { it.first.code == food.code }
-                                        if (curIdx >= 0) ingredients[curIdx] = food to newG.coerceIn(1, 2000)
-                                    }
+                            Spacer(Modifier.height(14.dp))
+                            MacroHairlineStrip(perServProt, pPct, perServCarb, cPct, perServFat, fPct)
+
+                            if (perServFiber >= 0.1) {
+                                Spacer(Modifier.height(10.dp))
+                                FoodMetaText(
+                                    items = listOf("Fiber ${String.format(Locale.US, "%.1f", perServFiber)}g"),
+                                    fontSize = 12.sp
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier.size(28.dp).clip(CircleShape).clickable {
-                                        ingredients.removeAll { it.first.code == food.code }
-                                    },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Close, "Remove", tint = p.inkDim, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                            if (idx < ingredients.lastIndex) {
-                                HorizontalDivider(thickness = 0.6.dp, color = p.sep)
                             }
                         }
                     }
 
-                    // 4. Servings & Optional Cooked Weight (clean, zero retention guesswork)
-                    item(key = "rec_cooking_yield") {
-                        Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                            HorizontalDivider(thickness = 0.75.dp, color = p.sep)
-                            Spacer(Modifier.height(16.dp))
+                    // 3. Ingredients Header with clean inline "+" trigger
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                focusManager.clearFocus()
+                                vm.openRecipeIngredientPicker(ingredients.associate { it.first.code to it.second })
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("INGREDIENTS", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, letterSpacing = 0.9.sp, color = p.inkDim)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (ingredients.isNotEmpty()) {
+                                Text(
+                                    text = "${ingredients.size} added, ${rawTotalGrams}g",
+                                    style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFeatureSettings = "tnum", color = p.inkSub)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier.size(28.dp).clip(CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Add, "Add ingredient", tint = p.inkSub, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+                    Spacer(Modifier.height(4.dp))
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1.05f)
-                                        .height(64.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(p.tonal1)
-                                        .padding(horizontal = 13.dp, vertical = 9.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
+                    // 4. Added Ingredients List (smooth swipe-to-remove, tap name to inspect/edit in Food Detail)
+                    if (ingredients.isEmpty()) {
+                        Text(
+                            text = "Tap + to inspect and add ingredients — per-serving nutrition updates live.",
+                            fontFamily = NivaFonts.Manrope,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = p.inkDim,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    focusManager.clearFocus()
+                                    vm.openRecipeIngredientPicker(ingredients.associate { it.first.code to it.second })
+                                }
+                                .padding(top = 10.dp, bottom = 14.dp)
+                        )
+                    } else {
+                        ingredients.forEachIndexed { idx, (food, grams) ->
+                            key("ing_${food.code}") {
+                                val kc = (IfctMath.scaledValue(food, "enerc", grams) / 4.184).roundToInt()
+                                val pr = String.format(Locale.US, "%.1f", IfctMath.scaledValue(food, "protcnt", grams))
+                                RubberySwipeToDeleteRow(
+                                    entryKey = "rec_ing_${food.code}",
+                                    enabled = true,
+                                    onDismissConfirmed = {
+                                        ingredients.removeAll { it.first.code == food.code }
+                                    }
                                 ) {
-                                    Text(
-                                        text = "Servings",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                        color = p.inkSub
-                                    )
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(p.bg)
+                                            .padding(vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(
+                                        Column(
                                             modifier = Modifier
-                                                .size(26.dp)
-                                                .clip(CircleShape)
-                                                .background(p.tonal2)
-                                                .clickable(enabled = servings > 1) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    servingsText = (servings - 1).coerceAtLeast(1).toString()
-                                                },
-                                            contentAlignment = Alignment.Center
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    focusManager.clearFocus()
+                                                    vm.openFoodForRecipe(food, existingGrams = grams)
+                                                }
+                                                .padding(end = 10.dp, top = 2.dp, bottom = 2.dp)
                                         ) {
-                                            Icon(Icons.Rounded.Remove, "Decrease servings", tint = if (servings > 1) p.ink else p.inkDim.copy(alpha = 0.4f), modifier = Modifier.size(15.dp))
+                                            Text(food.name, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Spacer(Modifier.height(2.dp))
+                                            FoodMetaText(items = listOf("$kc kcal", "${pr}g P"))
                                         }
-                                        Text(
-                                            text = "$servings",
-                                            style = TextStyle(
-                                                fontFamily = NivaFonts.Manrope,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp,
-                                                fontFeatureSettings = "tnum",
-                                                color = p.ink
-                                            )
+                                        CompactQuantityPill(
+                                            grams = grams,
+                                            isTablet = IfctMath.isTabletSupplement(food),
+                                            onDirectChange = { newG ->
+                                                val curIdx = ingredients.indexOfFirst { it.first.code == food.code }
+                                                if (curIdx >= 0) ingredients[curIdx] = food to newG.coerceIn(1, 2000)
+                                            }
                                         )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(26.dp)
-                                                .clip(CircleShape)
-                                                .background(p.tonal2)
-                                                .clickable(enabled = servings < 20) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    servingsText = (servings + 1).coerceAtMost(20).toString()
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Rounded.Add, "Increase servings", tint = if (servings < 20) p.ink else p.inkDim.copy(alpha = 0.4f), modifier = Modifier.size(15.dp))
-                                        }
                                     }
                                 }
-                                CompactNumPill(
-                                    label = "Cooked Weight",
-                                    value = cookedWeightText,
-                                    placeholder = if (ingredients.isEmpty()) "Optional" else "${rawTotalGrams}",
-                                    unit = "g",
-                                    onChange = { cookedWeightText = it.filter { c -> c.isDigit() }.take(4) },
-                                    modifier = Modifier.weight(1.25f)
-                                )
+                                if (idx < ingredients.lastIndex) {
+                                    HorizontalDivider(thickness = 0.6.dp, color = p.sep)
+                                }
                             }
+                        }
+                    }
+
+                    // 5. Servings & Optional Cooked Weight (stable inside verticalScroll + imePadding)
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        HorizontalDivider(thickness = 0.75.dp, color = p.sep)
+                        Spacer(Modifier.height(16.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1.05f)
+                                    .height(64.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(p.tonal1)
+                                    .padding(horizontal = 13.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Servings",
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = p.inkSub
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(p.tonal2)
+                                            .clickable(enabled = servings > 1) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                servingsText = (servings - 1).coerceAtLeast(1).toString()
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Remove, "Decrease servings", tint = if (servings > 1) p.ink else p.inkDim.copy(alpha = 0.4f), modifier = Modifier.size(15.dp))
+                                    }
+                                    Text(
+                                        text = "$servings",
+                                        style = TextStyle(
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            fontFeatureSettings = "tnum",
+                                            color = p.ink
+                                        )
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(p.tonal2)
+                                            .clickable(enabled = servings < 20) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                servingsText = (servings + 1).coerceAtMost(20).toString()
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Add, "Increase servings", tint = if (servings < 20) p.ink else p.inkDim.copy(alpha = 0.4f), modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                            }
+                            CompactNumPill(
+                                label = "Cooked Weight",
+                                value = cookedWeightText,
+                                placeholder = if (ingredients.isEmpty()) "Optional" else "${rawTotalGrams}",
+                                unit = "g",
+                                onChange = { cookedWeightText = it.filter { c -> c.isDigit() }.take(4) },
+                                modifier = Modifier.weight(1.25f)
+                            )
                         }
                     }
                 }
 
-                val editorScrolled by remember(editorListState) {
-                    derivedStateOf { editorListState.firstVisibleItemIndex > 0 || editorListState.firstVisibleItemScrollOffset > 2 }
+                val editorScrolled by remember(editorScrollState) {
+                    derivedStateOf { editorScrollState.value > 2 }
                 }
                 TopScrollFade(modifier = Modifier.align(Alignment.TopCenter), visible = editorScrolled)
 
@@ -1980,43 +2031,32 @@ fun RecipeBuilderScreen(ui: NivaUiState, vm: NivaViewModel) {
     }
 
     pendingDeleteRecipe?.let { target ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteRecipe = null },
-            containerColor = p.tonal1,
-            titleContentColor = p.ink,
-            textContentColor = p.inkSub,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Text(
-                    text = "Delete recipe?",
-                    fontFamily = NivaFonts.Signature,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp
-                )
+        NivaConfirmDialog(
+            title = "Delete recipe?",
+            message = "\"${target.name}\" will be removed from your saved recipes.",
+            confirmLabel = "Delete",
+            destructive = true,
+            onConfirm = {
+                vm.deleteCustomFood(target.code)
+                pendingDeleteRecipe = null
             },
-            text = {
-                Text(
-                    text = "\"${target.name}\" will be removed from your saved recipes.",
-                    fontFamily = NivaFonts.Manrope,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp
-                )
+            onDismiss = { pendingDeleteRecipe = null }
+        )
+    }
+
+    if (showDiscardRecipeDialog) {
+        NivaConfirmDialog(
+            title = "Discard changes?",
+            message = "Your unsaved edits to this recipe will be lost.",
+            confirmLabel = "Discard",
+            dismissLabel = "Keep editing",
+            destructive = true,
+            onConfirm = {
+                showDiscardRecipeDialog = false
+                resetEditor()
+                showEditor = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.deleteCustomFood(target.code)
-                        pendingDeleteRecipe = null
-                    }
-                ) {
-                    Text("Delete", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, color = p.danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteRecipe = null }) {
-                    Text("Cancel", fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.SemiBold, color = p.inkSub)
-                }
-            }
+            onDismiss = { showDiscardRecipeDialog = false }
         )
     }
 }
