@@ -684,7 +684,7 @@ private fun InlineNutrientContributors(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "No lab data in database",
+                                text = "Untested",
                                 fontFamily = NivaFonts.Manrope,
                                 fontSize = 11.5.sp,
                                 color = p.inkDim
@@ -724,8 +724,8 @@ private fun InlineNutrientContributors(
         val isValid = parsedDisp != null && parsedDisp >= 0.0
 
         NivaDialog(
-            title = meta.name,
-            subtitle = "${food.name} (per 100g)",
+            title = IfctMath.commonNutrientName(meta.code, meta.name),
+            subtitle = food.name,
             onDismiss = { overrideTarget = null },
             confirmLabel = "Save",
             confirmEnabled = isValid,
