@@ -1187,6 +1187,48 @@ object IfctMath {
         "ca", "fe", "mg", "p", "k", "na", "zn", "cu", "mn"
     )
 
+    private val USDA_UNTESTED_CODES = setOf("cr", "biot", "mo")
+    private val ANIMAL_B12_KEYWORDS = listOf(
+        "milk", "dairy", "curd", "paneer", "cheese", "butter", "ghee", "khoa", "lassi", "yogurt", "whey",
+        "egg", "meat", "poultry", "chicken", "mutton", "lamb", "goat", "beef", "pork", "fish", "marine", "seafood", "prawn", "shrimp", "crab"
+    )
+
+    /** Returns true only when the food's database genuinely lacks lab data for [nutrientCode] (not a true zero). */
+    fun isFoodUntestedForNutrient(food: FoodItem, nutrientCode: String): Boolean {
+        if (food.values.containsKey(nutrientCode)) return false
+        val code = food.code
+        return when {
+            code.startsWith("REC_") || code.startsWith("CUST_") || code.startsWith("DSLD_") -> false
+            code.startsWith("OFF_") -> nutrientCode in IfctConstants.CORE_MICROS || nutrientCode == "choln"
+            code.startsWith("USDA_") -> nutrientCode in USDA_UNTESTED_CODES
+            else -> {
+                // IFCT / INDB: Choline is never tested; B12 is never tested (only relevant for animal/dairy foods)
+                when (nutrientCode) {
+                    "choln" -> true
+                    "vitb12" -> {
+                        val hay = "${food.groupName} ${food.name}".lowercase(Locale.US)
+                        ANIMAL_B12_KEYWORDS.any { it in hay }
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    /** Returns (displayUnit, multiplierFromInternalGrams) matching formatNutrient canonical units. */
+    fun displayUnitAndMultiplier(code: String, meta: NutrientMeta?, useKcal: Boolean): Pair<String, Double> {
+        if (code == "enerc") return if (useKcal) ("kcal" to (1.0 / 4.184)) else ("kJ" to 1.0)
+        return when (code) {
+            in CANONICAL_UG_CODES -> "µg" to 1_000_000.0
+            in CANONICAL_MG_CODES -> "mg" to 1_000.0
+            else -> {
+                val rawUnit = meta?.unit ?: "g"
+                val unit = if (rawUnit == "ug") "µg" else rawUnit
+                unit to (meta?.factor ?: 1.0)
+            }
+        }
+    }
+
     fun databaseBadgeLabel(food: FoodItem): String = when {
         food.code.startsWith("REC_") -> "My Recipe"
         food.code.startsWith("CUST_") -> "Custom"

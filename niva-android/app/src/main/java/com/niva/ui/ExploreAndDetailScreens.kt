@@ -118,6 +118,11 @@ import com.niva.ui.theme.NivaFonts
 import com.niva.ui.theme.RollingNumberText
 import com.niva.ui.theme.NivaSurface
 import com.niva.ui.theme.LocalNivaPalette
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardType
+import com.niva.ui.theme.NivaDialog
 import com.niva.ui.theme.TopScrollFade
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -484,7 +489,8 @@ fun ThaliDetailScreen(
                     meta = meta,
                     ui = ui,
                     indentDepth = depth,
-                    onInspectFood = { food, grams -> vm.openFoodInExplore(food.code, grams) }
+                    onInspectFood = { food, grams -> vm.openFoodInExplore(food.code, grams) },
+                    onSaveOverride = { foodCode, rawPer100 -> vm.setNutrientOverride(foodCode, meta.code, rawPer100) }
                 )
             }
         )
@@ -500,11 +506,12 @@ private fun InlineNutrientContributors(
     meta: NutrientMeta,
     ui: NivaUiState,
     indentDepth: Int = 0,
-    onInspectFood: (FoodItem, Int) -> Unit
+    onInspectFood: (FoodItem, Int) -> Unit,
+    onSaveOverride: (String, Double?) -> Unit
 ) {
     val p = LocalNivaPalette.current
     val totalVal = ui.thaliTotals[meta.code] ?: 0.0
-    val contributors = remember(meta.code, ui.thali) {
+    val contributors = remember(meta.code, ui.thali, ui.foodsByCode) {
         ui.thali.mapNotNull { entry ->
             val f = ui.foodsByCode[entry.code] ?: return@mapNotNull null
             val v = IfctMath.scaledValue(f, meta.code, entry.grams)
@@ -512,6 +519,16 @@ private fun InlineNutrientContributors(
             Triple(f, entry.grams, v)
         }.sortedByDescending { it.third }
     }
+    val untestedFoods = remember(meta.code, ui.thali, ui.foodsByCode) {
+        val seen = HashSet<String>()
+        ui.thali.mapNotNull { entry ->
+            if (!seen.add(entry.code)) return@mapNotNull null
+            val f = ui.foodsByCode[entry.code] ?: return@mapNotNull null
+            if (!IfctMath.isFoodUntestedForNutrient(f, meta.code)) return@mapNotNull null
+            f to entry.grams
+        }
+    }
+    var overrideTarget by remember(meta.code) { mutableStateOf<Pair<FoodItem, Int>?>(null) }
 
     var barsVisible by remember(meta.code) { mutableStateOf(false) }
     LaunchedEffect(meta.code) { barsVisible = true }
@@ -532,7 +549,7 @@ private fun InlineNutrientContributors(
             color = p.inkDim
         )
 
-        if (contributors.isEmpty()) {
+        if (contributors.isEmpty() && untestedFoods.isEmpty()) {
             Text(
                 text = "None of your logged foods contain this nutrient.",
                 fontFamily = NivaFonts.Manrope,
@@ -545,6 +562,7 @@ private fun InlineNutrientContributors(
                     val share = if (totalVal > 0.0) (v / totalVal).toFloat().coerceIn(0f, 1f) else 0f
                     val sharePct = (share * 100f).roundToInt()
                     val shareLabel = if (share > 0f && sharePct == 0) "<1%" else "$sharePct%"
+                    val isOverridden = ui.nutrientOverrides[food.code]?.containsKey(meta.code) == true
                     val animShare by animateFloatAsState(
                         targetValue = if (barsVisible) share.coerceAtLeast(0.03f) else 0f,
                         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
@@ -563,16 +581,39 @@ private fun InlineNutrientContributors(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = food.name,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp,
-                                color = p.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(end = 10.dp)
-                            )
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = food.name,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = p.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isOverridden) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(p.acc.copy(alpha = 0.14f))
+                                            .clickable { overrideTarget = food to grams }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "Edited",
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 10.sp,
+                                            color = p.acc
+                                        )
+                                    }
+                                }
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -584,43 +625,84 @@ private fun InlineNutrientContributors(
                                         fontWeight = FontWeight.Normal,
                                         fontSize = 11.5.sp,
                                         fontFeatureSettings = "tnum",
-                                        color = p.inkDim
-                                    ),
-                                    maxLines = 1
+                                        color = p.inkSub
+                                    )
                                 )
                                 Text(
                                     text = shareLabel,
                                     style = TextStyle(
                                         fontFamily = NivaFonts.Manrope,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
                                         fontFeatureSettings = "tnum",
                                         color = p.acc
-                                    ),
-                                    maxLines = 1
+                                    )
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.ChevronRight,
                                     contentDescription = null,
-                                    tint = p.inkDim.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(14.dp)
+                                    tint = p.inkDim,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(4.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(2.5.dp)
-                                .clip(RoundedCornerShape(50))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(p.track)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(animShare)
-                                    .height(2.5.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(p.acc.copy(alpha = 0.85f))
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(p.acc)
+                            )
+                        }
+                    }
+                }
+
+                untestedFoods.forEach { (food, grams) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = food.name,
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = p.inkSub,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "No lab data in database",
+                                fontFamily = NivaFonts.Manrope,
+                                fontSize = 11.5.sp,
+                                color = p.inkDim
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(p.tonal2)
+                                .clickable { overrideTarget = food to grams }
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "+ Add",
+                                fontFamily = NivaFonts.Manrope,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                color = p.acc
                             )
                         }
                     }
@@ -628,17 +710,106 @@ private fun InlineNutrientContributors(
             }
         }
     }
+
+    overrideTarget?.let { (food, grams) ->
+        val (unitLabel, mult) = IfctMath.displayUnitAndMultiplier(meta.code, meta, ui.useKcal)
+        val existingRaw = ui.nutrientOverrides[food.code]?.get(meta.code)
+        val initialText = if (existingRaw != null) {
+            val disp = existingRaw * mult
+            if (disp >= 100.0) String.format(Locale.US, "%.0f", disp)
+            else String.format(Locale.US, "%.2f", disp).trimEnd('0').trimEnd('.')
+        } else ""
+        var inputText by remember(food.code, meta.code) { mutableStateOf(initialText) }
+        val parsedDisp = inputText.trim().toDoubleOrNull()
+        val isValid = parsedDisp != null && parsedDisp >= 0.0
+
+        NivaDialog(
+            title = meta.name,
+            subtitle = "${food.name} (per 100g)",
+            onDismiss = { overrideTarget = null },
+            confirmLabel = "Save",
+            confirmEnabled = isValid,
+            onConfirm = {
+                val v = parsedDisp ?: return@NivaDialog
+                onSaveOverride(food.code, v / mult)
+                overrideTarget = null
+            },
+            dismissLabel = "Cancel"
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(p.tonal2)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    BasicTextField(
+                        value = inputText,
+                        onValueChange = { s ->
+                            if (s.isEmpty() || s.matches(Regex("^\d*\.?\d*$"))) inputText = s
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        cursorBrush = SolidColor(p.acc),
+                        textStyle = TextStyle(
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            fontFeatureSettings = "tnum",
+                            color = p.ink
+                        ),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (inputText.isEmpty()) {
+                                Text("0", fontFamily = NivaFonts.Manrope, fontSize = 15.sp, color = p.inkDim)
+                            }
+                            inner()
+                        }
+                    )
+                    Text(
+                        text = "$unitLabel / 100g",
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        color = p.inkDim
+                    )
+                }
+                if (parsedDisp != null && parsedDisp > 0.0) {
+                    val forServing = parsedDisp * (grams / 100.0)
+                    val sStr = if (forServing >= 100.0) String.format(Locale.US, "%.0f", forServing)
+                    else String.format(Locale.US, "%.2f", forServing).trimEnd('0').trimEnd('.')
+                    Text(
+                        text = "Adds $sStr $unitLabel for your ${grams}g logged today",
+                        fontFamily = NivaFonts.Manrope,
+                        fontSize = 12.sp,
+                        color = p.inkSub
+                    )
+                }
+                if (existingRaw != null) {
+                    Text(
+                        text = "Reset to database value",
+                        fontFamily = NivaFonts.Manrope,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
+                        color = p.danger,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onSaveOverride(food.code, null)
+                                overrideTarget = null
+                            }
+                            .padding(vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
 }
 
-/**
- * Architectural Editorial Food Explorer:
- * - "In Thali" badge if already logged
- * - Horizontal scrollable regional names
- * - Context-aware portion presets (oil tsp/tbsp, eggs, milk glass, whey scoop, bowl)
- * - Centered easy-tap inline quantity stepper
- * - Edge-to-edge All Nutrients ledger
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExploreScreen(
     ui: NivaUiState,
@@ -2443,10 +2614,8 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
                             getValue("vita") > 1e-6 &&
                             (getValue("retol") + getValue("cartbeq") / 12.0) < getValue("vita") * 0.78
                         val rawV = getValue(meta.code)
-                        val covCount = coverageCounts?.get(meta.code) ?: 0
-                        val covHint = if (totalLoggedCount > 1 && rawV > 0.0 && covCount in 1 until totalLoggedCount) {
-                            "$covCount/$totalLoggedCount tested"
-                        } else null
+                        val untestedCount = coverageCounts?.get(meta.code) ?: 0
+                        val covHint = if (untestedCount > 0) "$untestedCount untested" else null
                         NutrientMetricRow(
                             meta = meta,
                             rawVal = rawV,

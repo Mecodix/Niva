@@ -260,6 +260,40 @@ class IfctRepository(private val context: Context) {
         prefs.edit().putString("custom_foods_v2", arr.toString()).apply()
     }
 
+    fun loadNutrientOverrides(): Map<String, Map<String, Double>> {
+        val raw = prefs.getString("nutrient_overrides_v1", null) ?: return emptyMap()
+        return try {
+            val root = JSONObject(raw)
+            val out = LinkedHashMap<String, Map<String, Double>>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val foodCode = keys.next()
+                val inner = root.optJSONObject(foodCode) ?: continue
+                val map = LinkedHashMap<String, Double>()
+                val nKeys = inner.keys()
+                while (nKeys.hasNext()) {
+                    val nk = nKeys.next()
+                    val v = inner.optDouble(nk, Double.NaN)
+                    if (v.isFinite() && v >= 0.0) map[nk] = v
+                }
+                if (map.isNotEmpty()) out[foodCode] = map
+            }
+            out
+        } catch (_: Exception) { emptyMap() }
+    }
+
+    fun saveNutrientOverrides(overrides: Map<String, Map<String, Double>>) {
+        val root = JSONObject()
+        overrides.forEach { (foodCode, map) ->
+            if (map.isNotEmpty()) {
+                val inner = JSONObject()
+                map.forEach { (nk, v) -> if (v.isFinite() && v >= 0.0) inner.put(nk, v) }
+                if (inner.length() > 0) root.put(foodCode, inner)
+            }
+        }
+        prefs.edit().putString("nutrient_overrides_v1", root.toString()).apply()
+    }
+
     fun loadBodyProfile(): UserBodyProfile {
         val raw = prefs.getString("body_profile_v4", null) ?: return UserBodyProfile()
         return try {
@@ -373,6 +407,7 @@ class IfctRepository(private val context: Context) {
         root.put("weightLogs", weightLogsObj)
         root.put("customFoods", try { JSONArray(prefs.getString("custom_foods_v2", "[]") ?: "[]") } catch (_: Exception) { JSONArray() })
         root.put("templates", try { JSONObject(prefs.getString("templates_v2", "{}") ?: "{}") } catch (_: Exception) { JSONObject() })
+        root.put("nutrientOverrides", try { JSONObject(prefs.getString("nutrient_overrides_v1", "{}") ?: "{}") } catch (_: Exception) { JSONObject() })
         val onlineArr = JSONArray()
         userDb.getAllOnlineFoods().forEach { f ->
             val vObj = JSONObject()
@@ -552,6 +587,23 @@ class IfctRepository(private val context: Context) {
             obj.optJSONArray("cachedOnlineFoods")?.let { onArr ->
                 userDb.replaceAllOnlineFoods(parseOnlineFoodArray(onArr))
                 editor.remove("online_cache_v3")
+            }
+            obj.optJSONObject("nutrientOverrides")?.let { ovObj ->
+                val cleanOv = JSONObject()
+                val fKeys = ovObj.keys()
+                while (fKeys.hasNext()) {
+                    val fc = fKeys.next()
+                    val inner = ovObj.optJSONObject(fc) ?: continue
+                    val cleanInner = JSONObject()
+                    val nKeys = inner.keys()
+                    while (nKeys.hasNext()) {
+                        val nk = nKeys.next()
+                        val v = inner.optDouble(nk, Double.NaN)
+                        if (v.isFinite() && v >= 0.0) cleanInner.put(nk, v)
+                    }
+                    if (cleanInner.length() > 0) cleanOv.put(fc, cleanInner)
+                }
+                editor.putString("nutrient_overrides_v1", cleanOv.toString())
             }
             obj.optJSONObject("userProfile")?.let { bpObj ->
                 editor.putString("body_profile_v4", sanitizeBodyProfileJson(bpObj).toString())

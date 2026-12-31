@@ -226,6 +226,7 @@ data class NivaUiState(
     val thaliTotals: Map<String, Double> = emptyMap(),
     val thaliReportedNutrients: Set<String> = emptySet(),
     val thaliNutrientCoverage: Map<String, Int> = emptyMap(),
+    val nutrientOverrides: Map<String, Map<String, Double>> = emptyMap(),
     val thaliRatios: List<RatioCardData> = emptyList(),
     val activeInsight: Pair<RatioCardData, String>? = null,
     val microsMetCount: Int = 0,
@@ -366,6 +367,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
             if (neededCodes.isNotEmpty()) {
                 fullLookup.putAll(repo.getCatalogFoodsByCodes(neededCodes))
             }
+            val overrides = repo.loadNutrientOverrides()
+            overrides.forEach { (fc, ovMap) ->
+                fullLookup[fc]?.let { f -> fullLookup[fc] = f.copy(values = f.values + ovMap) }
+            }
             val validThali = thali.filter { fullLookup.containsKey(it.code) }
 
             val base = NivaUiState(
@@ -378,6 +383,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                 rulesVersion = rules.version,
                 githubRepo = ghRepo,
                 foodsByCode = fullLookup,
+                nutrientOverrides = overrides,
                 customFoods = custom,
                 cachedOnlineFoods = cachedOnline,
                 recentFoodCodes = recentCodes,
@@ -418,14 +424,24 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val db = state.db ?: return state
         val totals = HashMap<String, Double>()
         val reported = HashSet<String>(64)
-        val coverage = HashMap<String, Int>(64)
+        val coverage = HashMap<String, Int>(16)
+        val seenFoodCodes = HashSet<String>(state.thali.size + 4)
         for (entry in state.thali) {
             val food = state.foodsByCode[entry.code] ?: continue
             val mult = entry.grams / 100.0
             for ((k, v) in food.values) {
                 reported.add(k)
-                coverage[k] = (coverage[k] ?: 0) + 1
                 totals[k] = (totals[k] ?: 0.0) + v * mult
+            }
+            if (seenFoodCodes.add(food.code)) {
+                for (code in IfctConstants.CORE_MICROS) {
+                    if (IfctMath.isFoodUntestedForNutrient(food, code)) {
+                        coverage[code] = (coverage[code] ?: 0) + 1
+                    }
+                }
+                if (IfctMath.isFoodUntestedForNutrient(food, "choln")) {
+                    coverage["choln"] = (coverage["choln"] ?: 0) + 1
+                }
             }
             // Fallback energy for oils where raw enerc is missing
             if ((food.values["enerc"] ?: 0.0) <= 0.0) {
@@ -3123,6 +3139,10 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         if (restoreMissing.isNotEmpty()) {
             fullLookup.putAll(repo.getCatalogFoodsByCodesSync(restoreMissing))
         }
+        val restoredOverrides = repo.loadNutrientOverrides()
+        restoredOverrides.forEach { (fc, ovMap) ->
+            fullLookup[fc]?.let { f -> fullLookup[fc] = f.copy(values = f.values + ovMap) }
+        }
         val restoredThali = restoreThaliRaw.filter { fullLookup.containsKey(it.code) }
         val restoredLastGrams = HashMap<String, Int>()
         repo.loadHistoryRange(LocalDate.now(), 14).forEach { (_, entries) ->
@@ -3136,6 +3156,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                     cachedOnlineFoods = cachedOnline,
                     allFoods = merged,
                     foodsByCode = fullLookup,
+                    nutrientOverrides = restoredOverrides,
                     lastGramsByCode = restoredLastGrams,
                     thali = restoredThali,
                     bodyProfile = bodyProfile,
@@ -3152,6 +3173,45 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         }
         triggerLocalSearch()
         return true
+    }
+
+    fun setNutrientOverride(foodCode: String, nutrientCode: String, rawPer100g: Double?) {
+        val cur = _ui.value
+        val nextOverrides = cur.nutrientOverrides.mapValues { it.value.toMutableMap() }.toMutableMap()
+        if (rawPer100g == null) {
+            nextOverrides[foodCode]?.remove(nutrientCode)
+            if (nextOverrides[foodCode]?.isEmpty() == true) nextOverrides.remove(foodCode)
+        } else {
+            val inner = nextOverrides.getOrPut(foodCode) { LinkedHashMap() }
+            inner[nutrientCode] = rawPer100g.coerceAtLeast(0.0)
+        }
+        val immutableOverrides: Map<String, Map<String, Double>> = nextOverrides.mapValues { it.value.toMap() }
+        repo.saveNutrientOverrides(immutableOverrides)
+
+        val baseFood = cur.db?.foods?.firstOrNull { it.code == foodCode }
+            ?: cur.customFoods.firstOrNull { it.code == foodCode }
+            ?: cur.cachedOnlineFoods.firstOrNull { it.code == foodCode }
+            ?: repo.getCatalogFoodsByCodesSync(listOf(foodCode))[foodCode]
+            ?: cur.foodsByCode[foodCode]
+
+        val nextLookup = cur.foodsByCode.toMutableMap()
+        if (baseFood != null) {
+            val ovForFood = immutableOverrides[foodCode]
+            nextLookup[foodCode] = if (ovForFood.isNullOrEmpty()) baseFood else baseFood.copy(values = baseFood.values + ovForFood)
+        }
+
+        _ui.update { s ->
+            val updated = recomputeThaliMetrics(
+                s.copy(
+                    foodsByCode = nextLookup,
+                    nutrientOverrides = immutableOverrides,
+                    snackMessage = if (rawPer100g == null) "Reset to database value" else "Saved custom estimate",
+                    snackHasUndo = false
+                )
+            )
+            updated.copy(trendsSummary = buildTrendsSummary(updated, updated.trendsWindowDays))
+        }
+        scheduleAutoDriveSync()
     }
 
     fun consumeSnack() {
