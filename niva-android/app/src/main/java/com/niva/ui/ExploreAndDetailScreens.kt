@@ -2484,7 +2484,7 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (onTapNutrient != null) Modifier.clickable { onTapNutrient(meta.code) } else Modifier)
-                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                                .padding(horizontal = 20.dp, vertical = if (adjustedDepth > 0) 8.dp else 14.dp)
                         ) {
                             val isPartialVitA = meta.code in setOf("retol", "cartbeq", "cartb", "carta", "crypxb") &&
                                 getValue("vita") > 1e-6 &&
@@ -2608,7 +2608,7 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onTapNutrient(meta.code) }
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                            .padding(horizontal = 20.dp, vertical = if (adjustedDepth > 0) 8.dp else 14.dp)
                     ) {
                         val isPartialVitA = meta.code in setOf("retol", "cartbeq", "cartb", "carta", "crypxb") &&
                             getValue("vita") > 1e-6 &&
@@ -2717,15 +2717,18 @@ fun NutrientMetricRow(
                     Text(
                         text = displayName,
                         fontFamily = NivaFonts.Manrope,
-                        fontWeight = if (meta.isAggregate) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = p.ink,
+                        fontWeight = when {
+                            indentDepth > 0 -> FontWeight.Medium
+                            meta.isAggregate -> FontWeight.Bold
+                            else -> FontWeight.SemiBold
+                        },
+                        fontSize = if (indentDepth > 0) 13.sp else 14.sp,
+                        color = if (indentDepth > 0) p.inkSub else p.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     val effChemSub = when {
-                        coverageHint != null -> coverageHint
                         meta.code == "nia" && trpVal > 0.0 -> "Niacin Eq"
                         isPartialBreakdown && chemSub != null -> "$chemSub (partial)"
                         isPartialBreakdown -> "partial"
@@ -2800,6 +2803,11 @@ fun NutrientMetricRow(
                             append("  UL ${rda?.ulStr}")
                         }
                     }
+                    if (coverageHint != null) {
+                        withStyle(SpanStyle(fontFamily = NivaFonts.Manrope, color = p.inkDim.copy(alpha = 0.85f), fontWeight = FontWeight.Normal, fontSize = 11.5.sp)) {
+                            append("  $coverageHint")
+                        }
+                    }
                 }
                 Text(
                     text = annotatedAmount,
@@ -2813,6 +2821,7 @@ fun NutrientMetricRow(
             }
 
             val displayPctStr = when {
+                pct == null && indentDepth > 0 -> ""
                 pct == null -> "—"
                 pct >= 1.0 -> "$animPctInt%"
                 else -> rda.pctStr.ifEmpty { "—" }

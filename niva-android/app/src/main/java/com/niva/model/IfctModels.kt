@@ -458,7 +458,7 @@ object IfctConstants {
         "pantac" to ("Vitamin B5" to "Pantothenic acid"),
         "vitb6c" to ("Vitamin B6" to "Pyridoxine"),
         "biot" to ("Vitamin B7" to "Biotin"),
-        "folsum" to ("Vitamin B9 (Folate)" to "Folates"),
+        "folsum" to ("Vitamin B9" to "Folate"),
         "vitb12" to ("Vitamin B12" to "Cobalamin"),
         "choln" to ("Choline" to "Total Choline"),
         "vitc" to ("Vitamin C" to "Ascorbic acid"),
