@@ -411,7 +411,7 @@ class IfctRepository(private val context: Context) {
         val onlineArr = JSONArray()
         userDb.getAllOnlineFoods().forEach { f ->
             val vObj = JSONObject()
-            f.values.forEach { (k, v) -> if (v.isFinite() && v > 0.0) vObj.put(k, v) }
+            f.values.forEach { (k, v) -> if (v.isFinite() && v >= 0.0) vObj.put(k, v) }
             onlineArr.put(
                 JSONObject()
                     .put("code", f.code)

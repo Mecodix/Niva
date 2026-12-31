@@ -1200,7 +1200,11 @@ object IfctMath {
         return when {
             code.startsWith("REC_") || code.startsWith("CUST_") || code.startsWith("DSLD_") -> false
             code.startsWith("OFF_") -> nutrientCode in IfctConstants.CORE_MICROS || nutrientCode == "choln"
-            code.startsWith("USDA_") -> nutrientCode in USDA_UNTESTED_CODES
+            code.startsWith("USDA_") -> {
+                val hasExplicitZeros = food.values.values.any { it == 0.0 }
+                if (hasExplicitZeros) nutrientCode in IfctConstants.CORE_MICROS || nutrientCode == "choln"
+                else nutrientCode in USDA_UNTESTED_CODES
+            }
             else -> {
                 // IFCT / INDB: Choline is never tested; B12 is never tested (only relevant for animal/dairy foods)
                 when (nutrientCode) {

@@ -129,7 +129,7 @@ def parse_usda_zip(zip_bytes: bytes, source_tag: str):
                 nut = fn.get("nutrient") or {}
                 num = str(nut.get("number") or "")
                 amt = fn.get("amount")
-                if amt is None or amt <= 0:
+                if amt is None or amt < 0:
                     continue
                 unit = str(nut.get("unitName") or "g").strip().lower()
                 code = USDA_NUM_TO_IFCT.get(num)

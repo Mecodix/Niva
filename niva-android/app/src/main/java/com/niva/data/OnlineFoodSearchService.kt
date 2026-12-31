@@ -282,8 +282,9 @@ object OnlineFoodSearchService {
         else if (kj > 0) values["enerc"] = kj
 
         fun putG(offKey: String, ifctKey: String) {
-            val v = nut.optDouble(offKey, -1.0)
-            if (v > 0.0) values[ifctKey] = v
+            if (!nut.has(offKey)) return
+            val v = nut.optDouble(offKey, Double.NaN)
+            if (v.isFinite() && v >= 0.0) values[ifctKey] = v
         }
         putG("proteins_100g", "protcnt")
         putG("carbohydrates_100g", "choavldf")
