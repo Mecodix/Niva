@@ -106,6 +106,7 @@ import com.niva.model.IfctConstants
 import com.niva.model.IfctDatabase
 import com.niva.model.IfctMath
 import com.niva.model.NutrientMeta
+import com.niva.model.InsightBarItem
 import com.niva.model.RatioCardData
 import com.niva.model.RatioScale
 import com.niva.model.RatioTone
@@ -467,6 +468,8 @@ fun ThaliDetailScreen(
             db = db,
             getValue = { ui.thaliTotals[it] ?: 0.0 },
             reportedCodes = ui.thaliReportedNutrients,
+            coverageCounts = ui.thaliNutrientCoverage,
+            totalLoggedCount = ui.thali.size,
             openChapters = ui.openDetailChapters,
             hideZeros = ui.hideZeros,
             profileKey = ui.profileKey,
@@ -1931,6 +1934,124 @@ fun InsightDetailScreen(
                 }
             }
 
+            if (insight.breakdownBars.isNotEmpty()) {
+                item(key = "insight_breakdown") {
+                    Spacer(Modifier.height(24.dp))
+                    HorizontalDivider(thickness = 0.75.dp, color = p.sep)
+                    Spacer(Modifier.height(20.dp))
+                    if (insight.breakdownTitle.isNotEmpty()) {
+                        Text(
+                            text = insight.breakdownTitle,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.1.sp,
+                            color = p.inkDim
+                        )
+                        Spacer(Modifier.height(14.dp))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        insight.breakdownBars.forEach { bar ->
+                            val barColor = when {
+                                bar.isLimiting && bar.pct < 100 -> p.warn
+                                bar.isLimiting -> p.acc
+                                bar.pct >= 100 -> p.good
+                                bar.pct >= 75 -> p.inkSub
+                                else -> p.warn
+                            }
+                            val fillFrac = (bar.pct / 120f).coerceIn(0.03f, 1f)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = bar.label,
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = if (bar.isLimiting) FontWeight.SemiBold else FontWeight.Medium,
+                                            fontSize = 13.5.sp,
+                                            color = if (bar.isLimiting) p.ink else p.inkSub
+                                        )
+                                        if (bar.isLimiting) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(barColor.copy(alpha = 0.14f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (bar.pct < 100) "Limiting" else "Lowest",
+                                                    fontFamily = NivaFonts.Manrope,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 10.sp,
+                                                    color = barColor
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = bar.valueText,
+                                            style = TextStyle(
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = FontWeight.Normal,
+                                                fontSize = 12.sp,
+                                                fontFeatureSettings = "tnum",
+                                                color = p.inkDim
+                                            )
+                                        )
+                                        Text(
+                                            text = "${bar.pct}%",
+                                            style = TextStyle(
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.5.sp,
+                                                fontFeatureSettings = "tnum",
+                                                color = barColor
+                                            )
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(p.track)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(fillFrac)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(barColor)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (insight.breakdownNote.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = insight.breakdownNote,
+                            fontFamily = NivaFonts.Manrope,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            color = p.inkDim
+                        )
+                    }
+                }
+            }
+
             if (insight.detail.isNotEmpty()) {
                 item(key = "insight_why") {
                     Spacer(Modifier.height(24.dp))
@@ -2224,6 +2345,8 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
     db: IfctDatabase,
     getValue: (String) -> Double,
     reportedCodes: Set<String>? = null,
+    coverageCounts: Map<String, Int>? = null,
+    totalLoggedCount: Int = 0,
     openChapters: Set<String>,
     hideZeros: Boolean,
     profileKey: String,
@@ -2313,16 +2436,22 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
                         val isPartialVitA = meta.code in setOf("retol", "cartbeq", "cartb", "carta", "crypxb") &&
                             getValue("vita") > 1e-6 &&
                             (getValue("retol") + getValue("cartbeq") / 12.0) < getValue("vita") * 0.78
+                        val rawV = getValue(meta.code)
+                        val covCount = coverageCounts?.get(meta.code) ?: 0
+                        val covHint = if (totalLoggedCount > 1 && rawV > 0.0 && covCount in 1 until totalLoggedCount) {
+                            "$covCount/$totalLoggedCount tested"
+                        } else null
                         NutrientMetricRow(
                             meta = meta,
-                            rawVal = getValue(meta.code),
+                            rawVal = rawV,
                             profileKey = profileKey,
                             useKcal = useKcal,
                             indentDepth = adjustedDepth,
                             onClick = null,
                             trpVal = getValue("trp"),
                             isPartialBreakdown = isPartialVitA,
-                            isReported = reportedCodes == null || meta.code in reportedCodes
+                            isReported = reportedCodes == null || meta.code in reportedCodes,
+                            coverageHint = covHint
                         )
                     }
                     if (expandedContent != null) {
@@ -2359,7 +2488,8 @@ fun NutrientMetricRow(
     trpVal: Double = 0.0,
     isPartialBreakdown: Boolean = false,
     showRdaSuffix: Boolean = true,
-    isReported: Boolean = true
+    isReported: Boolean = true,
+    coverageHint: String? = null
 ) {
     val p = LocalNivaPalette.current
     val displayName = IfctMath.commonNutrientName(meta.code, meta.name)
@@ -2420,6 +2550,7 @@ fun NutrientMetricRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     val effChemSub = when {
+                        coverageHint != null -> coverageHint
                         meta.code == "nia" && trpVal > 0.0 -> "Niacin Eq"
                         isPartialBreakdown && chemSub != null -> "$chemSub (partial)"
                         isPartialBreakdown -> "partial"

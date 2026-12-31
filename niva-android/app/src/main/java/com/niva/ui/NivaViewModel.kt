@@ -225,6 +225,7 @@ data class NivaUiState(
     // Precomputed Thali aggregates
     val thaliTotals: Map<String, Double> = emptyMap(),
     val thaliReportedNutrients: Set<String> = emptySet(),
+    val thaliNutrientCoverage: Map<String, Int> = emptyMap(),
     val thaliRatios: List<RatioCardData> = emptyList(),
     val activeInsight: Pair<RatioCardData, String>? = null,
     val microsMetCount: Int = 0,
@@ -417,11 +418,13 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         val db = state.db ?: return state
         val totals = HashMap<String, Double>()
         val reported = HashSet<String>(64)
+        val coverage = HashMap<String, Int>(64)
         for (entry in state.thali) {
             val food = state.foodsByCode[entry.code] ?: continue
             val mult = entry.grams / 100.0
             for ((k, v) in food.values) {
                 reported.add(k)
+                coverage[k] = (coverage[k] ?: 0) + 1
                 totals[k] = (totals[k] ?: 0.0) + v * mult
             }
             // Fallback energy for oils where raw enerc is missing
@@ -481,6 +484,7 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
         return state.copy(
             thaliTotals = totals,
             thaliReportedNutrients = reported,
+            thaliNutrientCoverage = coverage,
             thaliRatios = ratios,
             microsMetCount = met,
             microsTrackedCount = trackedCodes.size,
@@ -3281,7 +3285,14 @@ class NivaViewModel(app: Application) : AndroidViewModel(app) {
                         .mapNotNull { (code, _) -> lookup[code] ?: hydrated[code] }
                         .filter { matchesSource(it) && IfctMath.matchesDietFilter(it.tags, diet) }
                     val hydratedRanked = rankedMeta.map { f -> if (f.values.isNotEmpty()) f else (lookup[f.code] ?: hydrated[f.code] ?: f) }
-                    Triple((topPersonal + hydratedRanked).distinctBy { it.code }.take(45), hydrated, historyGrams)
+                    val personalAndCustom = (topPersonal + custom.filter { matchesSource(it) && IfctMath.matchesDietFilter(it.tags, diet) })
+                        .distinctBy { it.code }
+                    val emptyQueryList = if (src == "all" && personalAndCustom.isNotEmpty()) {
+                        personalAndCustom.take(45)
+                    } else {
+                        (topPersonal + hydratedRanked).distinctBy { it.code }.take(45)
+                    }
+                    Triple(emptyQueryList, hydrated, historyGrams)
                 } else {
                     val missingCodes = rankedMeta.filter { it.values.isEmpty() }.map { it.code }.filter { it !in lookup }
                     val hydrated = if (missingCodes.isNotEmpty()) repo.getCatalogFoodsByCodes(missingCodes) else emptyMap()

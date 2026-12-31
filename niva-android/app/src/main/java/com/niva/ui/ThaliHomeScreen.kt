@@ -1142,18 +1142,14 @@ private fun MacroTargetColumn(
         else -> String.format(Locale.US, "%.1f", grams)
     }
     Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = label,
-                fontFamily = NivaFonts.Manrope,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.5.sp,
-                letterSpacing = 0.7.sp,
-                color = p.inkDim
-            )
-        }
+        Text(
+            text = label,
+            fontFamily = NivaFonts.Manrope,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.5.sp,
+            letterSpacing = 0.7.sp,
+            color = p.inkDim
+        )
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             RollingNumberText(

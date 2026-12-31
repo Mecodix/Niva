@@ -81,6 +81,14 @@ data class RatioScale(
 )
 
 @Immutable
+data class InsightBarItem(
+    val label: String,
+    val valueText: String,
+    val pct: Int,
+    val isLimiting: Boolean = false
+)
+
+@Immutable
 data class RatioCardData(
     val label: String,
     val value: String,
@@ -90,7 +98,10 @@ data class RatioCardData(
     val benchmark: String = "",
     val guidance: String = "",
     val source: String = "",
-    val scale: RatioScale? = null
+    val scale: RatioScale? = null,
+    val breakdownTitle: String = "",
+    val breakdownBars: List<InsightBarItem> = emptyList(),
+    val breakdownNote: String = ""
 )
 
 @Immutable
@@ -1631,13 +1642,45 @@ object IfctMath {
                     Triple("Limiting: $lim", RatioTone.WARN, pairTip)
                 }
             }
+            val eaaVals = mapOf(
+                "his" to getVal("his"),
+                "ile" to getVal("ile"),
+                "leu" to getVal("leu"),
+                "lys" to getVal("lys"),
+                "saa" to (getVal("met") + getVal("cys")),
+                "aaa" to (getVal("phe") + getVal("tyr")),
+                "thr" to getVal("thr"),
+                "trp" to getVal("trp"),
+                "val" to getVal("val")
+            )
+            val eaaSumVal = eaaVals.values.sum()
+            val effProtForBars = if (eaaSumVal / totalProt < 0.22) (eaaSumVal / 0.42).coerceAtLeast(0.5) else totalProt
+            val eaaBars = currentFaoPattern().map { (code, label, refMgPerG) ->
+                val mgPerG = ((eaaVals[code] ?: 0.0) * 1000.0) / effProtForBars
+                val pctVal = ((mgPerG / refMgPerG) * 100.0).roundToInt().coerceIn(0, 250)
+                InsightBarItem(
+                    label = label,
+                    valueText = "${mgPerG.roundToInt()} / ${refMgPerG.roundToInt()} mg/g",
+                    pct = pctVal,
+                    isLimiting = label == lim
+                )
+            }.sortedBy { it.pct }
+            val totalLeuG = getVal("leu")
+            val leuNote = if (totalLeuG > 0.05) {
+                val leuStr = String.format(Locale.US, "%.1f", totalLeuG)
+                if (isWholeDay) {
+                    "Total Leucine: ${leuStr}g today (muscle synthesis trigger is ~2.5–3.0g per meal)."
+                } else {
+                    "Leucine: ${leuStr}g in this serving (muscle synthesis trigger is ~2.5–3.0g per meal)."
+                }
+            } else ""
             ratios.add(
                 RatioCardData(
                     label = "Protein Quality (AAS)",
                     value = eaaVal,
                     subtitle = eaaSub,
                     tone = eaaTone,
-                    detail = "Scores the single lowest of the 9 essential amino acids (mg per g of protein) against the FAO/WHO 2013 adult reference pattern—that limiting amino acid caps net protein utilization. Caveat: AAS is a chemical score and does not adjust for true ileal digestibility (DIAAS), where intact plant proteins (~70–85%) digest lower than dairy or eggs (~95–100%).",
+                    detail = "Your score equals the lowest of the 9 essential amino acids (mg per g of protein) vs. the FAO/WHO 2013 adult benchmark—that bottleneck sets how much protein your body can build with. Note: AAS is a chemical score and doesn't adjust for digestibility (DIAAS), which is typically ~70–85% for whole plant proteins (higher when soaked/cooked) vs. ~95–100% for dairy and eggs.",
                     benchmark = "≥ 100% complete",
                     guidance = eaaGuidance,
                     source = "FAO/WHO/UNU Expert Consultation (2013)",
@@ -1645,7 +1688,10 @@ object IfctMath {
                         markerFraction = (aas.first / 120f).coerceIn(0.03f, 0.97f),
                         segments = listOf(0.625f to RatioTone.WARN, 0.208f to RatioTone.NEUTRAL, 0.167f to RatioTone.GOOD),
                         ticks = listOf("0%", "75%", "100%", "120%+")
-                    )
+                    ),
+                    breakdownTitle = "ESSENTIAL AMINO ACIDS (MG / G PROTEIN)",
+                    breakdownBars = eaaBars,
+                    breakdownNote = leuNote
                 )
             )
         }
@@ -2148,10 +2194,14 @@ object IfctMath {
         val r = IfctConstants.activeRules
         if (entries.isNotEmpty() && foodsByCode.isNotEmpty()) {
             val byMeal = entries.groupBy { MealSlot.fromId(it.meal) }
+            fun shortFoodName(raw: String): String {
+                val head = raw.substringBefore(",").trim().ifEmpty { raw.trim() }
+                return if (head.length > 26) head.take(25).trimEnd() + "…" else head
+            }
             fun vitCFoodExample(mg: Int): String = when {
-                mg <= 35 -> "1 fresh lemon or ½ orange"
-                mg <= 85 -> "1–2 amlas, ½ guava, or ½ bell pepper"
-                else -> "1 whole guava or 2–3 amlas; soaking or fermenting also cuts phytate first"
+                mg <= 35 -> "1 lemon or ½ orange"
+                mg <= 85 -> "1–2 amlas or ½ guava"
+                else -> "1 guava or 2–3 amlas"
             }
             for (slot in MealSlot.values()) {
                 val mEntries = byMeal[slot] ?: continue
@@ -2171,9 +2221,9 @@ object IfctMath {
                     mVitc += (f.values["vitc"] ?: 0.0) * mult
                     mPoly += fPoly
                     mCa += fCa
-                    if (fPhyt > topPhytVal) { topPhytVal = fPhyt; topPhytName = f.name }
-                    if (fPoly > topPolyVal) { topPolyVal = fPoly; topPolyName = f.name }
-                    if (fCa > topCaVal) { topCaVal = fCa; topCaName = f.name }
+                    if (fPhyt > topPhytVal) { topPhytVal = fPhyt; topPhytName = shortFoodName(f.name) }
+                    if (fPoly > topPolyVal) { topPolyVal = fPoly; topPolyName = shortFoodName(f.name) }
+                    if (fCa > topCaVal) { topCaVal = fCa; topCaName = shortFoodName(f.name) }
                     val lowName = f.name.lowercase(Locale.US)
                     if ("tea" in lowName || "coffee" in lowName || "cocoa" in lowName || "chai" in lowName) hasTeaCoffee = true
                 }
@@ -2186,12 +2236,13 @@ object IfctMath {
                         if (rawNeedMg >= 5.0) {
                             val neededMg = rawNeedMg.roundToInt()
                             val haveMg = (mVitc * 1000.0).roundToInt()
-                            val phytSrc = if (topPhytName.isNotBlank()) " (mainly from $topPhytName)" else ""
+                            val phytSrc = if (topPhytName.isNotBlank()) " in $topPhytName" else ""
                             val vitcEx = vitCFoodExample(neededMg)
+                            val soakHint = if (neededMg > 85) " Soaking or fermenting also cuts phytate beforehand." else ""
                             val msg = if (haveMg >= 5) {
-                                "Phytic acid$phytSrc binds non-heme Fe³⁺ into insoluble complexes in your stomach. You have ~${haveMg} mg Vitamin C here; adding ~${neededMg} mg more ($vitcEx) reduces Fe³⁺ to absorbable Fe²⁺ and lifts uptake 2–3×."
+                                "Phytates$phytSrc block plant iron absorption. You have ~${haveMg} mg Vitamin C here—adding ~${neededMg} mg more ($vitcEx) can boost iron uptake 2–3×.$soakHint"
                             } else {
-                                "Phytic acid$phytSrc binds non-heme Fe³⁺ into insoluble complexes in your stomach. Adding ~${neededMg} mg Vitamin C ($vitcEx) in the same meal reduces Fe³⁺ to soluble Fe²⁺ and lifts uptake 2–3×."
+                                "Phytates$phytSrc block plant iron absorption. Adding ~${neededMg} mg Vitamin C ($vitcEx) with this meal can boost iron uptake 2–3×.$soakHint"
                             }
                             out.add(
                                 BioNudge(
@@ -2204,11 +2255,11 @@ object IfctMath {
                 }
                 if (mFe >= 0.003 && mPoly >= 0.12 && mVitcFe < r.vitcFeTarget) {
                     val polyMg = (mPoly * 1000.0).roundToInt()
-                    val polySrc = if (topPolyName.isNotBlank()) " (mainly from $topPolyName)" else ""
+                    val polySrc = if (topPolyName.isNotBlank()) " from $topPolyName" else ""
                     val msg = if (hasTeaCoffee) {
-                        "Polyphenols (~$polyMg mg$polySrc) form non-absorbable iron complexes in the gut. Spacing tea or coffee ~1 hr away from iron-rich meals—or pairing Vitamin C—preserves uptake."
+                        "~$polyMg mg polyphenols$polySrc can bind plant iron in your gut. Keep tea or coffee ~1 hr away from iron-rich meals, or pair with Vitamin C."
                     } else {
-                        "Polyphenols (~$polyMg mg$polySrc) chelate non-heme iron alongside phytates. Unlike tea or coffee, whole-food polyphenols are worth keeping—pairing Vitamin C in the same meal directly counters their binding."
+                        "~$polyMg mg polyphenols$polySrc also bind plant iron. Whole-food polyphenols are healthy to keep—just add Vitamin C to the same meal to offset it."
                     }
                     out.add(
                         BioNudge(
@@ -2218,11 +2269,11 @@ object IfctMath {
                     )
                 } else if (dailyFePct < 100.0 && mFe >= 0.0035 && mCa >= 0.35) {
                     val caMg = (mCa * 1000.0).roundToInt()
-                    val caSrc = if (topCaName.isNotBlank()) " (mostly from $topCaName)" else ""
+                    val caSrc = if (topCaName.isNotBlank()) " from $topCaName" else ""
                     out.add(
                         BioNudge(
                             "${slot.label}: Calcium & Iron Timing",
-                            "~$caMg mg calcium$caSrc can acutely reduce single-meal iron uptake by down-regulating intestinal iron transporters (DMT1/ferroportin). Whole-diet studies show your gut adapts when iron stores are healthy, so spacing dairy 1–2 hrs mainly matters if your ferritin or daily iron is low."
+                            "~$caMg mg calcium$caSrc can lower iron uptake in this meal. Your body adapts when iron stores are healthy, so spacing dairy 1–2 hrs mainly matters if your iron or ferritin is low."
                         )
                     )
                 }
@@ -2256,7 +2307,7 @@ object IfctMath {
                 out.add(
                     BioNudge(
                         "Zinc Absorption (~${tazStr} mg absorbed)",
-                        "Phytate (IP6) in grains and dals binds zinc in the small intestine, leaving ~${tazStr} mg absorbed out of your total intake (physiological target ~${String.format(Locale.US, "%.1f", znTargetAbsMg)} mg). Soaking, sprouting, or fermenting (idli/dosa/sourdough) activates phytase to break down IP6, and dairy or eggs add amino-acid ligands that lift uptake."
+                        "Phytates in grains and dals limit zinc uptake to ~${tazStr} mg absorbed (target ~${String.format(Locale.US, "%.1f", znTargetAbsMg)} mg). Soaking, sprouting, or fermenting cuts phytates, and pairing dairy or eggs lifts absorption."
                     )
                 )
             }
@@ -2287,14 +2338,14 @@ object IfctMath {
         val fatG = totals["fatce"] ?: 0.0
         val hasFatSoluble = (totals["vita"] ?: 0.0) > 200e-6 || (totals["vitk"] ?: 0.0) > 20e-6 || (totals["vite"] ?: 0.0) > 3e-3
         if (totalKcal > 350.0 && fatG < IfctConstants.activeRules.lowFatAlertG && hasFatSoluble) {
-            out.add(BioNudge("Fat-Soluble Absorption", "Fat-soluble vitamins (A, D, E, K) require dietary fat to form bile-salt micelles for intestinal absorption. At ${String.format(Locale.US, "%.1f", fatG)}g fat so far, adding ~1 tsp oil/ghee or a handful of nuts meaningfully improves uptake."))
+            out.add(BioNudge("Fat-Soluble Absorption", "Vitamins A, D, E, and K need fat to be absorbed. At ${String.format(Locale.US, "%.1f", fatG)}g fat so far, adding ~1 tsp oil/ghee or a handful of nuts noticeably improves uptake."))
         }
 
         // 7. Vitamin D & Calcium Synergy
         val vitdPct = getRdaInfo("vitd", totals["vitd"] ?: 0.0, nutrientsByCode["vitd"], profileKey, useKcal)?.pct ?: 0.0
         val caPct = getRdaInfo("ca", totals["ca"] ?: 0.0, nutrientsByCode["ca"], profileKey, useKcal)?.pct ?: 0.0
         if (caPct >= 50.0 && vitdPct < 25.0) {
-            out.add(BioNudge("Vitamin D & Calcium Synergy", "Calcium intake is strong (${caPct.roundToInt()}%), but active Vitamin D (calcitriol) regulates intestinal calcium transport proteins—food alone supplied ${vitdPct.roundToInt()}%. 15–20 min midday sun or D3 ensures that calcium is actually absorbed."))
+            out.add(BioNudge("Vitamin D & Calcium Synergy", "Calcium is strong (${caPct.roundToInt()}%), but Vitamin D from food is only ${vitdPct.roundToInt()}%—and your gut needs Vitamin D to absorb calcium. 15–20 min midday sun or a D3 supplement closes the gap."))
         }
 
         // 9. Direct EPA + DHA vs Plant ALA (ICMR-NIN 2024 vegetarian n-3 gap)
@@ -2304,7 +2355,7 @@ object IfctMath {
             out.add(
                 BioNudge(
                     "Direct Omega-3 (EPA+DHA)",
-                    "Human conversion of plant ALA (flax, walnuts, soy) to EPA is typically ~5–8% and to DHA <1–4%, and high omega-6 competes for the same desaturase enzyme. Oily fish 2×/week or a microalgae EPA+DHA oil covers direct long-chain omega-3."
+                    "Only ~5–8% of plant ALA (flax, walnuts, soy) converts to EPA and <4% to DHA. Oily fish 2×/week or an algae EPA+DHA supplement gives direct long-chain omega-3."
                 )
             )
         }

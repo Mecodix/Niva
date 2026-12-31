@@ -100,6 +100,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -895,26 +896,31 @@ private fun SearchFoodList(
             }
     }
 
-    // Subtle non-blanking GPU glide on database / diet / meal-context switch (starts at 0.72f so list never flashes blank)
-    val sourceGlidePx = with(LocalDensity.current) { 6.dp.toPx() }
+    // Buttery directional horizontal glide + smooth spring fade when switching databases
+    val sourceOrder = remember { listOf("all", "offline", "recipes", "usda", "supplements", "packaged", "custom") }
+    val sourceSlidePx = with(LocalDensity.current) { 22.dp.toPx() }
     val isSearchVisible = ui.activeTab == NivaTab.EXPLORE || ui.recipePickerMode
     val mealKeyPart = if (ui.searchQuery.isBlank()) ui.activeMealSlot.id else "_"
     val listTransitionKey = "${ui.searchSource}|$mealKeyPart|${ui.searchDietFilter}"
     var hasMountedOnce by remember { mutableStateOf(false) }
-    val listAlpha = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) 0.72f else 1f) }
-    val listOffsetY = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) sourceGlidePx else 0f) }
+    var prevSourceIdx by remember { mutableIntStateOf(sourceOrder.indexOf(ui.searchSource).coerceAtLeast(0)) }
+    val curSourceIdx = sourceOrder.indexOf(ui.searchSource).coerceAtLeast(0)
+    val slideDir = if (curSourceIdx >= prevSourceIdx) 1f else -1f
+    val listAlpha = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) 0.18f else 1f) }
+    val listOffsetX = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) sourceSlidePx * slideDir else 0f) }
     LaunchedEffect(listTransitionKey) {
         if (!hasMountedOnce) {
             hasMountedOnce = true
         } else if (isSearchVisible) {
+            prevSourceIdx = curSourceIdx
             if (mainListState.firstVisibleItemIndex != 0 || mainListState.firstVisibleItemScrollOffset != 0) {
                 mainListState.scrollToItem(0)
             }
             if (dsldListState.firstVisibleItemIndex != 0 || dsldListState.firstVisibleItemScrollOffset != 0) {
                 dsldListState.scrollToItem(0)
             }
-            launch { listAlpha.animateTo(1f, tween(170, easing = FastOutSlowInEasing)) }
-            launch { listOffsetY.animateTo(0f, spring(dampingRatio = 1.0f, stiffness = 500f)) }
+            launch { listAlpha.animateTo(1f, tween(210, easing = FastOutSlowInEasing)) }
+            launch { listOffsetX.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f)) }
         }
     }
 
@@ -951,13 +957,24 @@ private fun SearchFoodList(
                         "custom" to "Custom"
                     ).forEach { (src, label) ->
                         val active = ui.searchSource == src
+                        val chipBg by animateColorAsState(
+                            targetValue = if (active) p.tonal1 else Color.Transparent,
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            label = "srcBg_$src"
+                        )
+                        val chipInk by animateColorAsState(
+                            targetValue = if (active) p.ink else p.inkDim,
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            label = "srcInk_$src"
+                        )
                         Box(
                             modifier = Modifier
                                 .height(30.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) p.tonal1 else Color.Transparent)
+                                .background(chipBg)
                                 .then(if (active && !p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
                                 .clickable {
+                                    if (!active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     vm.setSearchSource(src)
                                 }
                                 .padding(horizontal = 11.dp),
@@ -968,7 +985,7 @@ private fun SearchFoodList(
                                 fontFamily = NivaFonts.Manrope,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 12.5.sp,
-                                color = if (active) p.ink else p.inkDim,
+                                color = chipInk,
                                 maxLines = 1
                             )
                         }
@@ -986,17 +1003,7 @@ private fun SearchFoodList(
 
         when {
             isLiveSource && ui.searchQuery.trim().length < 2 -> {
-                Text(
-                    text = if (ui.searchSource == "supplements") {
-                        "Type 2+ letters to search 200k+ NIH supplements (Centrum, Vitamin D3, Omega-3, Whey)…"
-                    } else {
-                        "Type 2+ letters to search Amul, MuscleBlaze, Pintola, Quaker…"
-                    },
-                    fontFamily = NivaFonts.Manrope,
-                    fontSize = 13.5.sp,
-                    color = p.inkSub,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
-                )
+                Spacer(Modifier.weight(1f))
             }
             isLiveSource && ui.isSearchingOnline -> {
                 Row(
@@ -1049,7 +1056,7 @@ private fun SearchFoodList(
                             .fillMaxWidth()
                             .graphicsLayer {
                                 alpha = listAlpha.value
-                                translationY = listOffsetY.value
+                                translationX = listOffsetX.value
                             },
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {
@@ -1162,7 +1169,7 @@ private fun SearchFoodList(
                             .fillMaxSize()
                             .graphicsLayer {
                                 alpha = listAlpha.value
-                                translationY = listOffsetY.value
+                                translationX = listOffsetX.value
                             },
                         contentPadding = PaddingValues(bottom = listBottomPad)
                     ) {

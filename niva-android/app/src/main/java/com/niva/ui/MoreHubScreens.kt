@@ -1881,44 +1881,12 @@ fun CustomFoodsScreen(ui: NivaUiState, vm: NivaViewModel) {
                         .verticalScroll(editorScrollState)
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = navBottom + 48.dp)
                 ) {
-                    // 1. Live Calorie Preview + Borderless Name Field + Segmented Controls + Compact 2x2 Macros
+                    // 1. Borderless Name Field + Segmented Controls + Compact 2x2 Macros
                     run {
-                        val liveKcal = kcal.toDoubleOrNull()?.roundToInt() ?: autoKcal
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                Row(verticalAlignment = Alignment.Bottom) {
-                                    RollingNumberText(
-                                        text = String.format(Locale.US, "%,d", liveKcal),
-                                        numericValue = liveKcal.toDouble(),
-                                        style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1.2).sp, fontFeatureSettings = "tnum", color = p.ink)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isTablet) "kcal / tab" else "kcal / ${serving.ifBlank { "100" }}g",
-                                        fontFamily = NivaFonts.Manrope,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 13.5.sp,
-                                        color = p.inkDim,
-                                        modifier = Modifier.padding(bottom = 6.dp)
-                                    )
-                                }
-                                FoodMetaText(
-                                    items = listOf(
-                                        "${prot.ifBlank { "0" }}g P",
-                                        "${carb.ifBlank { "0" }}g C",
-                                        "${fat.ifBlank { "0" }}g F"
-                                    ),
-                                    fontSize = 13.5.sp,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                            }
                             // Food / Supplement Name (Borderless filled pill with clean top label)
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
@@ -2510,10 +2478,6 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
 
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) focusManager.clearFocus()
-    }
-
     val bp = ui.bodyProfile
     val targets = IfctMath.effectiveTargets(ui.profileKey, bp)
 
@@ -3072,12 +3036,12 @@ fun ProfileAndDataScreen(ui: NivaUiState, vm: NivaViewModel) {
                                 var fatPctText by remember { mutableStateOf(curFatPct.toString()) }
                                 var carbPctText by remember { mutableStateOf(actualCarbPct.toString()) }
                                 LaunchedEffect(curFatPct) {
-                                    if (fatPctText.toIntOrNull() != curFatPct) {
+                                    if (fatPctText.isNotEmpty() && fatPctText.toIntOrNull() != curFatPct) {
                                         fatPctText = curFatPct.toString()
                                     }
                                 }
                                 LaunchedEffect(actualCarbPct) {
-                                    if (carbPctText.toIntOrNull() != actualCarbPct) {
+                                    if (carbPctText.isNotEmpty() && carbPctText.toIntOrNull() != actualCarbPct) {
                                         carbPctText = actualCarbPct.toString()
                                     }
                                 }

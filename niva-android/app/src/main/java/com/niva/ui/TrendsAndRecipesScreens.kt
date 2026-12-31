@@ -429,16 +429,15 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                             Spacer(Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 listOf(
-                                    MacroAvgCol("${summary.avgProtG.roundToInt()}g", "/ ${targets.proteinG.roundToInt()}g", "Protein", p.mProt),
-                                    MacroAvgCol("${summary.avgCarbG.roundToInt()}g", "/ ${targets.carbsG.roundToInt()}g", "Carbs", p.mCarb),
-                                    MacroAvgCol("${summary.avgFatG.roundToInt()}g", "/ ${targets.fatG.roundToInt()}g", "Fat", p.mFat),
-                                    MacroAvgCol("${summary.avgFiberG.roundToInt()}g", "/ ${targets.fiberG.roundToInt()}g", "Fiber", null)
+                                    MacroAvgCol("${summary.avgProtG.roundToInt()}", "/${targets.proteinG.roundToInt()}g", "PROTEIN", p.mProt),
+                                    MacroAvgCol("${summary.avgCarbG.roundToInt()}", "/${targets.carbsG.roundToInt()}g", "CARBS", p.mCarb),
+                                    MacroAvgCol("${summary.avgFatG.roundToInt()}", "/${targets.fatG.roundToInt()}g", "FAT", p.mFat),
+                                    MacroAvgCol("${summary.avgFiberG.roundToInt()}", "/${targets.fiberG.roundToInt()}g", "FIBER", null)
                                 ).forEachIndexed { idx, col ->
                                     Column(
-                                        modifier = Modifier.weight(1f),
                                         horizontalAlignment = when (idx) {
                                             0 -> Alignment.Start
                                             3 -> Alignment.End
@@ -446,19 +445,26 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                         }
                                     ) {
                                         Text(
-                                            text = col.valText,
+                                            text = col.name,
                                             maxLines = 1,
-                                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFeatureSettings = "tnum", color = p.ink)
+                                            fontFamily = NivaFonts.Manrope,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.5.sp,
+                                            letterSpacing = 0.7.sp,
+                                            color = p.inkDim
                                         )
-                                        Text(
-                                            text = col.targetText,
-                                            maxLines = 1,
-                                            style = TextStyle(fontFamily = NivaFonts.Manrope, fontSize = 11.sp, fontFeatureSettings = "tnum", color = p.inkDim)
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            if (col.dot != null) Box(Modifier.size(6.dp).clip(CircleShape).background(col.dot))
-                                            Text(col.name, maxLines = 1, fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, color = p.inkSub)
+                                        Spacer(Modifier.height(3.dp))
+                                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = col.valText,
+                                                maxLines = 1,
+                                                style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, fontFeatureSettings = "tnum", color = p.ink)
+                                            )
+                                            Text(
+                                                text = col.targetText,
+                                                maxLines = 1,
+                                                style = TextStyle(fontFamily = NivaFonts.Manrope, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, fontFeatureSettings = "tnum", color = p.inkDim)
+                                            )
                                         }
                                     }
                                 }
