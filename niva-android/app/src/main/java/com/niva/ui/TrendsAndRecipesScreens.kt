@@ -448,12 +448,12 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
-                                            if (col.dotColor != null) {
+                                            if (col.dot != null) {
                                                 Box(
                                                     modifier = Modifier
                                                         .size(6.dp)
                                                         .clip(CircleShape)
-                                                        .background(col.dotColor)
+                                                        .background(col.dot)
                                                 )
                                             }
                                             Text(
