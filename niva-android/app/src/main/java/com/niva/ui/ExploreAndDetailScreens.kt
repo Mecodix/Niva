@@ -2247,7 +2247,10 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
     Column(modifier = Modifier.fillMaxWidth()) {
         IfctConstants.CHAPTERS.forEach { ch ->
             val chNutrients = IfctConstants.orderedChapterNutrients(ch.id, db.nutrientsByChapter[ch.id] ?: emptyList())
-            val nonZero = chNutrients.count { getValue(it.code) > 0.0 }
+            val countedNutrients = chNutrients.filter {
+                IfctConstants.displayNutrientDepth(ch.id, it, VITAMIN_SUBCOMPONENTS) == 0
+            }.ifEmpty { chNutrients }
+            val nonZero = countedNutrients.count { getValue(it.code) > 0.0 }
             val visible = if (hideZeros) chNutrients.filter { getValue(it.code) > 0.0 } else chNutrients
             val isOpen = ch.id in openChapters && visible.isNotEmpty()
             val chevronRot: Float by animateFloatAsState(
@@ -2275,7 +2278,7 @@ private fun EdgeToEdgeNutrientAccordionsColumn(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "$nonZero/${chNutrients.size}",
+                        text = "$nonZero/${countedNutrients.size}",
                         fontFamily = NivaFonts.Manrope,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.5.sp,
@@ -2358,7 +2361,10 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
 ) {
     IfctConstants.CHAPTERS.forEachIndexed { _, ch ->
         val chNutrients = IfctConstants.orderedChapterNutrients(ch.id, db.nutrientsByChapter[ch.id] ?: emptyList())
-        val nonZero = chNutrients.count { getValue(it.code) > 0.0 }
+        val countedNutrients = chNutrients.filter {
+            IfctConstants.displayNutrientDepth(ch.id, it, VITAMIN_SUBCOMPONENTS) == 0
+        }.ifEmpty { chNutrients }
+        val nonZero = countedNutrients.count { getValue(it.code) > 0.0 }
         val visible = if (hideZeros) chNutrients.filter { getValue(it.code) > 0.0 } else chNutrients
         val isOpen = ch.id in openChapters && visible.isNotEmpty()
 
@@ -2391,7 +2397,7 @@ fun LazyListScope.edgeToEdgeNutrientAccordions(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "$nonZero/${chNutrients.size}",
+                            text = "$nonZero/${countedNutrients.size}",
                             fontFamily = NivaFonts.Manrope,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.5.sp,

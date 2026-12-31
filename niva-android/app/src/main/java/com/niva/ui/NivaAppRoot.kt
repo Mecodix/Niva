@@ -10,6 +10,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -896,31 +900,30 @@ private fun SearchFoodList(
             }
     }
 
-    // Buttery directional horizontal glide + smooth spring fade when switching databases
+    // Smooth connected motion strictly on database tab switch (never on typing/clearing search)
     val sourceOrder = remember { listOf("all", "offline", "recipes", "usda", "supplements", "packaged", "custom") }
-    val sourceSlidePx = with(LocalDensity.current) { 22.dp.toPx() }
+    val density = LocalDensity.current
+    val sourceSlidePx = with(density) { 26.dp.toPx() }
     val isSearchVisible = ui.activeTab == NivaTab.EXPLORE || ui.recipePickerMode
-    val mealKeyPart = if (ui.searchQuery.isBlank()) ui.activeMealSlot.id else "_"
-    val listTransitionKey = "${ui.searchSource}|$mealKeyPart|${ui.searchDietFilter}"
-    var hasMountedOnce by remember { mutableStateOf(false) }
     var prevSourceIdx by remember { mutableIntStateOf(sourceOrder.indexOf(ui.searchSource).coerceAtLeast(0)) }
     val curSourceIdx = sourceOrder.indexOf(ui.searchSource).coerceAtLeast(0)
-    val slideDir = if (curSourceIdx >= prevSourceIdx) 1f else -1f
-    val listAlpha = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) 0.18f else 1f) }
-    val listOffsetX = remember(listTransitionKey) { Animatable(if (hasMountedOnce && isSearchVisible) sourceSlidePx * slideDir else 0f) }
-    LaunchedEffect(listTransitionKey) {
-        if (!hasMountedOnce) {
-            hasMountedOnce = true
-        } else if (isSearchVisible) {
-            prevSourceIdx = curSourceIdx
+    val listAlpha = remember { Animatable(1f) }
+    val listOffsetX = remember { Animatable(0f) }
+    LaunchedEffect(ui.searchSource) {
+        val prev = prevSourceIdx
+        prevSourceIdx = curSourceIdx
+        if (isSearchVisible && prev != curSourceIdx) {
+            val dir = if (curSourceIdx > prev) 1f else -1f
             if (mainListState.firstVisibleItemIndex != 0 || mainListState.firstVisibleItemScrollOffset != 0) {
                 mainListState.scrollToItem(0)
             }
             if (dsldListState.firstVisibleItemIndex != 0 || dsldListState.firstVisibleItemScrollOffset != 0) {
                 dsldListState.scrollToItem(0)
             }
-            launch { listAlpha.animateTo(1f, tween(210, easing = FastOutSlowInEasing)) }
-            launch { listOffsetX.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f)) }
+            listAlpha.snapTo(0.25f)
+            listOffsetX.snapTo(sourceSlidePx * dir)
+            launch { listAlpha.animateTo(1f, tween(190, easing = FastOutSlowInEasing)) }
+            launch { listOffsetX.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f)) }
         }
     }
 
@@ -938,56 +941,89 @@ private fun SearchFoodList(
             verticalAlignment = Alignment.CenterVertically
         ) {
 
+            val tabScrollState = rememberScrollState()
+            val tabBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+            val activeBounds = tabBounds[ui.searchSource]
+            val pillX by animateFloatAsState(
+                targetValue = activeBounds?.first ?: 0f,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
+                label = "srcPillX"
+            )
+            val pillW by animateFloatAsState(
+                targetValue = activeBounds?.second ?: 0f,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
+                label = "srcPillW"
+            )
+            LaunchedEffect(ui.searchSource, activeBounds) {
+                val b = activeBounds ?: return@LaunchedEffect
+                val targetScroll = (b.first - with(density) { 48.dp.toPx() }).roundToInt().coerceAtLeast(0)
+                tabScrollState.animateScrollTo(targetScroll, spring(dampingRatio = 0.88f, stiffness = 360f))
+            }
             Box(modifier = Modifier.weight(1f)) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(end = rowPadH + 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .horizontalScroll(tabScrollState)
+                        .padding(end = rowPadH + 14.dp)
                 ) {
-                    listOf(
-                        "all" to "All",
-                        "offline" to "IFCT",
-                        "recipes" to "Recipes",
-                        "usda" to "USDA",
-                        "supplements" to "Supplements",
-                        "packaged" to "Packaged",
-                        "custom" to "Custom"
-                    ).forEach { (src, label) ->
-                        val active = ui.searchSource == src
-                        val chipBg by animateColorAsState(
-                            targetValue = if (active) p.tonal1 else Color.Transparent,
-                            animationSpec = tween(180, easing = FastOutSlowInEasing),
-                            label = "srcBg_$src"
-                        )
-                        val chipInk by animateColorAsState(
-                            targetValue = if (active) p.ink else p.inkDim,
-                            animationSpec = tween(180, easing = FastOutSlowInEasing),
-                            label = "srcInk_$src"
-                        )
+                    if (pillW > 1f) {
                         Box(
                             modifier = Modifier
+                                .offset { IntOffset(pillX.roundToInt(), 0) }
+                                .width(with(density) { pillW.toDp() })
                                 .height(30.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(chipBg)
-                                .then(if (active && !p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
-                                .clickable {
-                                    if (!active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    vm.setSearchSource(src)
-                                }
-                                .padding(horizontal = 11.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                fontFamily = NivaFonts.Manrope,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 12.5.sp,
-                                color = chipInk,
-                                maxLines = 1
+                                .background(p.tonal1)
+                                .then(if (!p.isDark) Modifier.border(0.75.dp, p.hairline, RoundedCornerShape(50)) else Modifier)
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            "all" to "All",
+                            "offline" to "IFCT",
+                            "recipes" to "Recipes",
+                            "usda" to "USDA",
+                            "supplements" to "Supplements",
+                            "packaged" to "Packaged",
+                            "custom" to "Custom"
+                        ).forEach { (src, label) ->
+                            val active = ui.searchSource == src
+                            val chipInk by animateColorAsState(
+                                targetValue = if (active) p.ink else p.inkDim,
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                label = "srcInk_$src"
                             )
+                            Box(
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .onGloballyPositioned { coords ->
+                                        val x = coords.positionInParent().x
+                                        val w = coords.size.width.toFloat()
+                                        val prev = tabBounds[src]
+                                        if (prev == null || kotlin.math.abs(prev.first - x) > 0.5f || kotlin.math.abs(prev.second - w) > 0.5f) {
+                                            tabBounds[src] = x to w
+                                        }
+                                    }
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        if (!active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.setSearchSource(src)
+                                    }
+                                    .padding(horizontal = 11.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontFamily = NivaFonts.Manrope,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 12.5.sp,
+                                    color = chipInk,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

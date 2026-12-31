@@ -444,15 +444,28 @@ fun TrendsScreen(ui: NivaUiState, vm: NivaViewModel) {
                                             else -> Alignment.CenterHorizontally
                                         }
                                     ) {
-                                        Text(
-                                            text = col.name,
-                                            maxLines = 1,
-                                            fontFamily = NivaFonts.Manrope,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.5.sp,
-                                            letterSpacing = 0.7.sp,
-                                            color = p.inkDim
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            if (col.dotColor != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(col.dotColor)
+                                                )
+                                            }
+                                            Text(
+                                                text = col.name,
+                                                maxLines = 1,
+                                                fontFamily = NivaFonts.Manrope,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.5.sp,
+                                                letterSpacing = 0.7.sp,
+                                                color = p.inkDim
+                                            )
+                                        }
                                         Spacer(Modifier.height(3.dp))
                                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
