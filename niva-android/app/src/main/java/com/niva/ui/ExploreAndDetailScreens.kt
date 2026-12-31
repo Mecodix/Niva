@@ -750,7 +750,7 @@ private fun InlineNutrientContributors(
                     BasicTextField(
                         value = inputText,
                         onValueChange = { s ->
-                            if (s.isEmpty() || s.matches(Regex("^\d*\.?\d*$"))) inputText = s
+                            if (s.isEmpty() || s.matches(Regex("""^\d*\.?\d*$"""))) inputText = s
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
